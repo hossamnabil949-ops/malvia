@@ -11,6 +11,7 @@ interface Props {
   parts: AutoPart[];
   warehouses: Warehouse[];
   stockLevels: StockLevel[];
+  auditorName: string;
   onAddError: (error: InventoryDiscrepancyError) => void;
 }
 
@@ -38,7 +39,7 @@ const getDraftKey = () => {
 };
 
 // جرد متعدد الطرق. لا يغيّر الأرصدة؛ يسجل الفروقات للمراجعة والتسوية المنفصلة.
-export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts, warehouses, stockLevels, onAddError }) => {
+export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts, warehouses, stockLevels, auditorName, onAddError }) => {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [snapshotStocks, setSnapshotStocks] = useState<Record<string, number>>({});
   const [warehouseId, setWarehouseId] = useState<string>(MAIN_WAREHOUSE_ID);
@@ -121,6 +122,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
   const addFiltered = () => {
     const candidates = filteredParts.filter(p => !order.includes(p.id));
     setOrder(o => [...candidates.map(p => p.id), ...o]);
+    setSnapshotStocks(s => { const next = { ...s }; candidates.forEach(p => { if (next[p.id] === undefined) next[p.id] = availableIn(p.stockQuantity, stockLevels, p.id, warehouseId); }); return next; });
     setCounts(c => {
       const next = { ...c };
       candidates.forEach(p => { if (next[p.id] === undefined) next[p.id] = 0; });
@@ -147,20 +149,21 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
   };
   const submit = () => {
     const today = new Date().toISOString().slice(0, 10);
+    const sessionId = `STK-${Date.now()}`;
     diffRows.forEach(({ part, snapshot, counted, diff }, i) => onAddError({
       id: `err-stocktake-${Date.now()}-${i}`,
       errorNumber: `STK-${Date.now().toString().slice(-6)}-${i + 1}`,
       partId: part.id, partNumber: part.partNumber, partName: part.name,
       warehouseId, warehouseName: warehouseId === MAIN_WAREHOUSE_ID ? MAIN_WAREHOUSE_NAME : warehouses.find(w => w.id === warehouseId)?.name,
       snapshotWarehouseStock: snapshot,
-      stocktakeSessionId: `STK-${Date.now()}`,
+      stocktakeSessionId: sessionId,
       shelfLocation: part.shelfLocation, systemStock: part.stockQuantity,
       actualPhysicalStock: counted, differenceQty: diff,
       errorType: diff < 0 ? 'عجز / نقص مخزني' : 'فائض غير مسجل',
       estimatedFinancialImpact: Math.abs(diff) * (part.costPrice || 0),
       recordedDate: today, isCorrected: false, correctionAction: 'قيد انتظار',
       notes: `جلسة جرد متعددة الطرق (${mode}) — ${blind ? 'جرد أعمى' : 'عرض رصيد النظام'} — ${diff > 0 ? `فائض +${diff}` : `عجز ${diff}`}`,
-      auditorName: 'مستخدم الجرد',
+      auditorName,
     }));
     try { localStorage.removeItem(getDraftKey()); } catch { /* no-op */ }
     setDone(true);
