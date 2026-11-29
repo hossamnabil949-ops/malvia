@@ -2637,6 +2637,10 @@ export default function App() {
   ) => {
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
     if (!errorRecord || errorRecord.isCorrected) return;
+    if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
+      window.alert('اعتماد فروقات الجرد متاح للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
+      return;
+    }
 
     // Financial and employee-liability settlements must be posted through the
     // accounting/payroll source workflow; never disguise them as cash receipts.
@@ -2673,7 +2677,7 @@ export default function App() {
     const date = at.slice(0, 10);
     const updatedPart = { ...targetPart, stockQuantity: adjustedStock, updatedAt: date };
     const updatedRecord: InventoryDiscrepancyError = {
-      ...errorRecord, isCorrected: true, correctionAction: action, correctedDate: date,
+      ...errorRecord, isCorrected: true, correctionAction: action, correctedDate: date, correctedBy: currentUser?.employeeName || 'مدير النظام', stocktakeApprovedBy: currentUser?.employeeName || 'مدير النظام',
     };
     const nextParts = parts.map(p => p.id === targetPart.id ? updatedPart : p);
     const nextErrors = inventoryErrors.map(e => e.id === errorId ? updatedRecord : e);
