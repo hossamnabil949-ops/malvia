@@ -27,6 +27,7 @@ interface InventoryErrorsModalProps {
   errors: InventoryDiscrepancyError[];
   onAddError: (error: InventoryDiscrepancyError) => void;
   onCorrectError: (errorId: string, action: InventoryDiscrepancyError['correctionAction']) => void;
+  onReviewError: (errorId: string) => void;
   onDeleteError: (errorId: string) => void;
 }
 
@@ -37,6 +38,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
   errors,
   onAddError,
   onCorrectError,
+  onReviewError,
   onDeleteError,
 }) => {
   const [showAddForm, setShowAddForm] = useState(false);
@@ -301,13 +303,26 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                         <div className="flex items-center justify-center gap-1.5">
                           {/* Correct error button */}
                           {!err.isCorrected ? (
-                            <button
-                              onClick={() => onCorrectError(err.id, 'تعديل رصيد المخزن')}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[#ffffff] text-[10px] font-bold shadow-sm"
-                              title="تصحيح رصيد المخزن فوراً لمطابقة الواقع الفعلي"
-                            >
-                              تصحيح المخزن
-                            </button>
+                            <>
+                              {err.stocktakeSessionId && !err.stocktakeReviewedBy ? (
+                                <button
+                                  onClick={() => onReviewError(err.id)}
+                                  className="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-[10px] font-bold shadow-sm"
+                                  title="تسجيل مراجعة مستقلة قبل الاعتماد"
+                                >
+                                  مراجعة الجرد
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => onCorrectError(err.id, 'تعديل رصيد المخزن')}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[#ffffff] text-[10px] font-bold shadow-sm"
+                                  title="اعتماد تسوية فرق الجرد بعد المراجعة"
+                                >
+                                  {err.stocktakeSessionId ? 'اعتماد التسوية' : 'تصحيح المخزن'}
+                                </button>
+                              )}
+                              {err.stocktakeReviewedBy && <span className="text-[9px] text-sky-300">راجع: {err.stocktakeReviewedBy}</span>}
+                            </>
                           ) : (
                             <button
                               onClick={() => onCorrectError(err.id, 'تسوية جردية أرباح وخسائر')}
