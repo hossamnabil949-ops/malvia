@@ -252,6 +252,8 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
     return list;
   }, [modelsForBrand, carModelInput]);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [saleInvoiceDate, setSaleInvoiceDate] = useState<string>(() => cairoDateKey(new Date()));
+  const todayInvoiceDate = cairoDateKey(new Date());
 
   // قفل تعديل السعر: يُفتح بباسورد المالك لفاتورة واحدة فقط ثم يُقفل تلقائياً
   const [priceUnlocked, setPriceUnlocked] = useState(false);
@@ -443,6 +445,7 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
     setSplitAmount('');
     setCashGiven('');
     setDiscountAmount(0);
+    setSaleInvoiceDate(todayInvoiceDate);
     setRedeemPoints(0);
     setSelectedCustomerId('cash');
     setCustomerNameInput('زبون نقدي (قطاعي)');
@@ -552,7 +555,7 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
       id: `inv-${Date.now()}`,
       invoiceNumber: nextSalesInvoiceNumber(invoices),
       warehouseId: saleWarehouseId === MAIN_WAREHOUSE_ID ? undefined : saleWarehouseId,
-      date: cairoDateKey(new Date()),
+      date: saleInvoiceDate,
       time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }),
       customerName: finalCustomerName,
       customerPhone: phone,
@@ -1280,6 +1283,18 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
               <span className={`font-mono ${applyVat ? 'text-amber-400 font-bold' : 'text-neutral-500'}`}>
                 {applyVat ? `${tax.toFixed(2)} ج.م (${vatRate}%)` : 'معفى / 0.00 ج.م'}
               </span>
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-surface-1 border border-amber-500/30 px-3 py-2.5">
+              <label htmlFor="malvia-sale-invoice-date" className="text-xs font-bold text-neutral-300">تاريخ إصدار الفاتورة</label>
+              <input
+                id="malvia-sale-invoice-date"
+                type="date"
+                value={saleInvoiceDate}
+                max={todayInvoiceDate}
+                onChange={(e) => setSaleInvoiceDate(e.target.value || todayInvoiceDate)}
+                className="h-9 rounded-lg bg-surface-2 border border-neutral-700 px-3 text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-400"
+                aria-label="تاريخ إصدار فاتورة البيع"
+              />
             </div>
             <div className="flex justify-between text-base font-black text-white pt-1.5 border-t border-neutral-800">
               <span>الإجمالي النهائي المستحق:</span>
