@@ -58,7 +58,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
       if (!q) return true;
       return [p.name, p.partNumber, p.id, p.brand, p.category, p.compatibleModels]
         .some(v => String(v || '').toLocaleLowerCase().includes(q));
-    }).slice(0, 80);
+    });
   }, [parts, search, scope, category, brand]);
 
   useEffect(() => {
@@ -129,8 +129,8 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
   };
   const exportCsv = () => {
     const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const csv = ['كود الصنف,اسم الصنف,التصنيف,الماركة,رصيد النظام,الكمية الفعلية,الفرق',
-      ...rows.map(({ part, counted, diff }) => [part.partNumber, part.name, part.category, part.brand, part.stockQuantity, counted, diff].map(escape).join(','))]
+    const csv = [blind ? 'كود الصنف,اسم الصنف,التصنيف,الماركة,الكمية الفعلية' : 'كود الصنف,اسم الصنف,التصنيف,الماركة,رصيد النظام,الكمية الفعلية,الفرق',
+      ...rows.map(({ part, counted, diff }) => (blind ? [part.partNumber, part.name, part.category, part.brand, counted] : [part.partNumber, part.name, part.category, part.brand, part.stockQuantity, counted, diff]).map(escape).join(','))]
       .join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -215,7 +215,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
               {unknown.length > 0 && <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-200 space-y-1"><p className="font-bold flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" /> أكواد غير مسجّلة:</p><p className="font-mono break-all">{unknown.join(' • ')}</p></div>}
             </div>
             <div className="p-3 border-t border-neutral-800 flex items-center justify-between gap-3">
-              <p className="text-[11px] text-neutral-400">{rows.length} صنف • {diffRows.length} فروقات <span className="block text-neutral-500">الاعتماد هنا يسجل الفروقات فقط ولا يغيّر رصيد المخزن.</span></p>
+              <p className="text-[11px] text-neutral-400">{rows.length} صنف • {blind ? 'تم إخفاء الفروقات' : `${diffRows.length} فروقات`} <span className="block text-neutral-500">الاعتماد هنا يسجل الفروقات فقط ولا يغيّر رصيد المخزن.</span></p>
               <button onClick={submit} disabled={rows.length === 0} className="px-5 h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-neutral-950 text-xs font-bold">إنهاء العد وتسجيل الفروقات</button>
             </div>
           </>
