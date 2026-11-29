@@ -185,7 +185,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
               </div>
               {(scope === 'category' || scope === 'brand') && <div className="flex gap-2">
                 {scope === 'category' ? <select value={category} onChange={e => setCategory(e.target.value)} className="h-10 flex-1 rounded-lg bg-surface-1 border border-neutral-700 text-white px-2 text-xs"><option value="">اختر التصنيف</option>{categories.map(v => <option key={v} value={v}>{v}</option>)}</select> : <select value={brand} onChange={e => setBrand(e.target.value)} className="h-10 flex-1 rounded-lg bg-surface-1 border border-neutral-700 text-white px-2 text-xs"><option value="">اختر الماركة</option>{brands.map(v => <option key={v} value={v}>{v}</option>)}</select>}
-                <button onClick={addFiltered} className="px-3 rounded-lg bg-sky-700 text-white text-xs">إضافة المجموعة للجرد</button>
+                <button onClick={addFiltered} disabled={scope === 'category' ? !category : !brand} className="px-3 rounded-lg bg-sky-700 text-white text-xs disabled:opacity-40">إضافة المجموعة للجرد</button>
               </div>}
               {scope === 'all' && <button onClick={addFiltered} className="px-3 py-2 rounded-lg bg-sky-700 text-white text-xs">إضافة كل الأصناف ({filteredParts.length} معروض من نتائج البحث)</button>}
               <div className="flex flex-wrap gap-2">
