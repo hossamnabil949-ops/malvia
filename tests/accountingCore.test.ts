@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   buildTrialBalanceRows, createDefaultChartOfAccounts, createJournalEntry, createReversalEntry, createOpeningBalanceEntry,
-  makeSourceKey, roundCurrency,
+  makeSourceKey, roundCurrency, ensureAccountingPeriodForDocument,
   type AccountingContext, type AccountingPeriod, type CreateJournalInput,
   type JournalEntry, type LedgerAccount, type OpeningBalanceReconciliation,
 } from '../src/utils/accountingCore.ts';
@@ -157,6 +157,22 @@ const archivedTrial = buildTrialBalanceRows(
 assert.equal(archivedTrial.length, 1, 'inactive accounts with balances must remain visible');
 assert.equal(archivedTrial[0].closingDebit, 1000);
 
+
+// A period belonging to another tenant must not suppress this tenant's default period.
+const foreignTenantPeriod = { ...period, tenantId: 'tenant-other', branchId: 'MAIN' };
+const scopedPeriods = ensureAccountingPeriodForDocument(context, '2026-11-29', [foreignTenantPeriod]);
+assert.equal(scopedPeriods.length, 2);
+assert.equal(scopedPeriods[1].tenantId, context.tenantId);
+assert.equal(scopedPeriods[1].branchId, context.branchId);
+assert.equal(scopedPeriods[1].currency, 'EGP');
+assert.equal(scopedPeriods[1].status, 'open');
+// Never bypass a closed period or create a second overlapping period for the same context.
+const closedScopedPeriod = { ...period, status: 'closed' as const };
+const stillClosed = ensureAccountingPeriodForDocument(context, '2026-11-29', [closedScopedPeriod]);
+assert.equal(stillClosed.length, 1);
+assert.equal(stillClosed[0].status, 'closed');
+const outOfRangePeriods = ensureAccountingPeriodForDocument(context, '2027-01-02', [period]);
+assert.equal(outOfRangePeriods.length, 1, 'do not silently create a new period when this context already has a period');
 
 console.log('accountingCore: all tests passed');
 
