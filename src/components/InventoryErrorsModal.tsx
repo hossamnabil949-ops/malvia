@@ -95,8 +95,9 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
       `⚠️ *تقرير خطأ وفارق جرد مخزني - نظام MALVIA*\n` +
       `رقم الخطأ: ${err.errorNumber}\n` +
       `الصنف: ${err.partName} (${err.partNumber})\n` +
+      `المخزن: ${err.warehouseName || 'المخزن الرئيسي'}\n` +
       `الرف: ${err.shelfLocation}\n` +
-      `الرصيد الدفتري بالنظام: ${err.systemStock}\n` +
+      `الرصيد الدفتري بالمخزن: ${err.snapshotWarehouseStock ?? err.systemStock}\n` +
       `الرصيد الفعلي المعدود: ${err.actualPhysicalStock}\n` +
       `الفارق: ${err.differenceQty > 0 ? `+${err.differenceQty} فائض` : `${err.differenceQty} عجز`}\n` +
       `نوع الخطأ: ${err.errorType}\n` +
@@ -261,7 +262,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                       <td className="p-3">
                         <div className="font-bold text-white">{err.partName}</div>
                         <div className="text-[10px] text-neutral-400 font-mono">
-                          {err.partNumber} · الرف: <span className="text-amber-300 font-bold">{err.shelfLocation}</span>
+                          {err.partNumber} · المخزن: <span className="text-sky-300">{err.warehouseName || 'المخزن الرئيسي'}</span> · الرف: <span className="text-amber-300 font-bold">{err.shelfLocation}</span>
                         </div>
                       </td>
                       <td className="p-3">
@@ -273,7 +274,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                           {err.errorType}
                         </span>
                       </td>
-                      <td className="p-3 text-center font-mono font-bold text-neutral-300">{err.systemStock}</td>
+                      <td className="p-3 text-center font-mono font-bold text-neutral-300">{err.snapshotWarehouseStock ?? err.systemStock}</td>
                       <td className="p-3 text-center font-mono font-bold text-white">{err.actualPhysicalStock}</td>
                       <td className="p-3 text-center font-mono font-black">
                         <span className={err.differenceQty < 0 ? 'text-rose-400' : 'text-emerald-400'}>
@@ -287,7 +288,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                         {err.isCorrected ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>مصحح ({err.correctionAction})</span>
+                            <span>مصحح ({err.correctionAction})</span>{err.correctedBy && <span className="block text-[9px] text-neutral-400">بواسطة {err.correctedBy}</span>}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
