@@ -1314,16 +1314,11 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   />
                 </div>
 
-                <div>
+                {!editingSupplierId && <div>
                   <label className="block text-slate-300 font-bold mb-1">رصيد افتتاحي مؤجل (علينا)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newInitialDebt}
-                    onChange={(e) => setNewInitialDebt(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-rose-400 font-bold focus:outline-none focus:border-amber-500"
-                  />
-                </div>
+                  <input type="number" min="0" value={newInitialDebt} onChange={(e) => setNewInitialDebt(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-rose-400 font-bold focus:outline-none focus:border-amber-500" />
+                </div>}
               </div>
 
               <div>
@@ -1340,7 +1335,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={() => { setShowAddModal(false); setEditingSupplierId(null); }}
                   className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
                 >
                   إلغاء
