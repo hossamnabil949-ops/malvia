@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, ScanBarcode, Trash2, CheckCircle2, AlertTriangle, Minus, Plus, Search, ClipboardList, Download, Save } from 'lucide-react';
-import { AutoPart, InventoryDiscrepancyError } from '../types/autoParts';
+import { AutoPart, InventoryDiscrepancyError, Warehouse, StockLevel } from '../types/autoParts';
+import { MAIN_WAREHOUSE_ID, MAIN_WAREHOUSE_NAME, availableIn } from '../utils/warehouseLogic';
 import { BarcodeScanButton, useBarcodeWedge } from './BarcodeScanner';
 import { beep, cleanBarcode, findPartByBarcode } from '../utils/barcodeLookup';
 
@@ -8,6 +9,8 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   parts: AutoPart[];
+  warehouses: Warehouse[];
+  stockLevels: StockLevel[];
   onAddError: (error: InventoryDiscrepancyError) => void;
 }
 
@@ -15,6 +18,8 @@ type CountMode = 'barcode' | 'manual' | 'mixed';
 type ScopeMode = 'selected' | 'category' | 'brand' | 'all';
 interface SavedDraft {
   counts: Record<string, number>;
+  snapshotStocks: Record<string, number>;
+  warehouseId: string;
   order: string[];
   unknown: string[];
   mode: CountMode;
@@ -33,8 +38,10 @@ const getDraftKey = () => {
 };
 
 // جرد متعدد الطرق. لا يغيّر الأرصدة؛ يسجل الفروقات للمراجعة والتسوية المنفصلة.
-export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts, onAddError }) => {
+export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts, warehouses, stockLevels, onAddError }) => {
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [snapshotStocks, setSnapshotStocks] = useState<Record<string, number>>({});
+  const [warehouseId, setWarehouseId] = useState<string>(MAIN_WAREHOUSE_ID);
   const [order, setOrder] = useState<string[]>([]);
   const [unknown, setUnknown] = useState<string[]>([]);
   const [manual, setManual] = useState('');
@@ -68,7 +75,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
       if (raw) {
         const saved = JSON.parse(raw) as SavedDraft;
         if (saved && saved.counts && Array.isArray(saved.order)) {
-          setCounts(saved.counts); setOrder(saved.order); setUnknown(saved.unknown || []);
+          setCounts(saved.counts); setSnapshotStocks(saved.snapshotStocks || {}); setWarehouseId(saved.warehouseId || MAIN_WAREHOUSE_ID); setOrder(saved.order); setUnknown(saved.unknown || []);
           setMode(saved.mode || 'mixed'); setScope(saved.scope || 'selected');
           setCategory(saved.category || ''); setBrand(saved.brand || '');
           setBlind(Boolean(saved.blind));
@@ -82,11 +89,12 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
   const rows = useMemo(() => order
     .map(id => parts.find(p => p.id === id))
     .filter((p): p is AutoPart => Boolean(p))
-    .map(p => ({ part: p, counted: counts[p.id] ?? 0, diff: (counts[p.id] ?? 0) - p.stockQuantity })),
-  [order, counts, parts]);
+    .map(p => { const snapshot = snapshotStocks[p.id] ?? availableIn(p.stockQuantity, stockLevels, p.id, warehouseId); return { part: p, snapshot, counted: counts[p.id] ?? 0, diff: (counts[p.id] ?? 0) - snapshot }; }),
+  [order, counts, parts, snapshotStocks, stockLevels, warehouseId]);
   const diffRows = rows.filter(r => r.diff !== 0);
 
   const addPart = (part: AutoPart) => {
+    setSnapshotStocks(prev => prev[part.id] === undefined ? { ...prev, [part.id]: availableIn(part.stockQuantity, stockLevels, part.id, warehouseId) } : prev);
     setOrder(prev => prev.includes(part.id) ? prev : [part.id, ...prev]);
     setCounts(prev => prev[part.id] === undefined ? { ...prev, [part.id]: 0 } : prev);
   };
@@ -121,7 +129,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
     setStatus(`تمت إضافة ${candidates.length} صنف إلى قائمة الجرد.`);
   };
   const saveDraft = () => {
-    const draft: SavedDraft = { counts, order, unknown, mode, scope, category, brand, blind, updatedAt: new Date().toISOString() };
+    const draft: SavedDraft = { counts, snapshotStocks, warehouseId, order, unknown, mode, scope, category, brand, blind, updatedAt: new Date().toISOString() };
     try {
       localStorage.setItem(getDraftKey(), JSON.stringify(draft));
       setStatus('تم حفظ مسودة الجرد على هذا الجهاز ويمكن استكمالها لاحقاً.');
@@ -129,8 +137,8 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
   };
   const exportCsv = () => {
     const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const csv = [blind ? 'كود الصنف,اسم الصنف,التصنيف,الماركة,الكمية الفعلية' : 'كود الصنف,اسم الصنف,التصنيف,الماركة,رصيد النظام,الكمية الفعلية,الفرق',
-      ...rows.map(({ part, counted, diff }) => (blind ? [part.partNumber, part.name, part.category, part.brand, counted] : [part.partNumber, part.name, part.category, part.brand, part.stockQuantity, counted, diff]).map(escape).join(','))]
+    const csv = [blind ? 'كود الصنف,اسم الصنف,التصنيف,الماركة,الكمية الفعلية' : 'كود الصنف,اسم الصنف,التصنيف,الماركة,رصيد المخزن,الكمية الفعلية,الفرق',
+      ...rows.map(({ part, snapshot, counted, diff }) => (blind ? [part.partNumber, part.name, part.category, part.brand, counted] : [part.partNumber, part.name, part.category, part.brand, snapshot, counted, diff]).map(escape).join(','))]
       .join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -139,10 +147,13 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
   };
   const submit = () => {
     const today = new Date().toISOString().slice(0, 10);
-    diffRows.forEach(({ part, counted, diff }, i) => onAddError({
+    diffRows.forEach(({ part, snapshot, counted, diff }, i) => onAddError({
       id: `err-stocktake-${Date.now()}-${i}`,
       errorNumber: `STK-${Date.now().toString().slice(-6)}-${i + 1}`,
       partId: part.id, partNumber: part.partNumber, partName: part.name,
+      warehouseId, warehouseName: warehouseId === MAIN_WAREHOUSE_ID ? MAIN_WAREHOUSE_NAME : warehouses.find(w => w.id === warehouseId)?.name,
+      snapshotWarehouseStock: snapshot,
+      stocktakeSessionId: `STK-${Date.now()}`,
       shelfLocation: part.shelfLocation, systemStock: part.stockQuantity,
       actualPhysicalStock: counted, differenceQty: diff,
       errorType: diff < 0 ? 'عجز / نقص مخزني' : 'فائض غير مسجل',
@@ -155,7 +166,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
     setDone(true);
   };
   const reset = () => {
-    setCounts({}); setOrder([]); setUnknown([]); setStatus(''); setDone(false);
+    setCounts({}); setSnapshotStocks({}); setOrder([]); setUnknown([]); setStatus(''); setDone(false);
     try { localStorage.removeItem(getDraftKey()); } catch { /* no-op */ }
   };
 
@@ -177,6 +188,11 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
           <>
             <div className="p-3 border-b border-neutral-800 space-y-3">
               <div className="flex flex-wrap gap-2 items-center">
+                <label className="text-[11px] text-neutral-400">المخزن</label>
+                <select value={warehouseId} onChange={e => { if (order.length && !window.confirm('تغيير المخزن سيبدأ لقطة رصيد جديدة للأصناف المضافة. هل تريد المتابعة؟')) return; setWarehouseId(e.target.value); setSnapshotStocks({}); setCounts({}); setOrder([]); }} className="h-9 min-w-[150px] rounded-lg bg-surface-1 border border-neutral-700 text-white px-2 text-xs">
+                  <option value={MAIN_WAREHOUSE_ID}>{MAIN_WAREHOUSE_NAME}</option>
+                  {warehouses.filter(w => w.active).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
                 <label className="text-[11px] text-neutral-400">طريقة العد</label>
                 {(['barcode','manual','mixed'] as CountMode[]).map(v => <button key={v} onClick={() => setMode(v)} className={`px-3 py-2 rounded-lg text-xs ${mode === v ? 'bg-amber-500 text-neutral-950 font-bold' : 'bg-neutral-800 text-neutral-200'}`}>{v === 'barcode' ? 'باركود' : v === 'manual' ? 'يدوي' : 'مختلط'}</button>)}
                 <span className="mx-1 text-neutral-700">|</span>
@@ -207,7 +223,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
             <div className="flex-grow overflow-y-auto p-3 space-y-2">
               {!rows.length && <p className="text-center text-xs text-neutral-500 py-10">ابحث عن صنف وأضفه، أو امسح الباركود، أو اختر مجموعة جرد.</p>}
               {rows.map(({ part, counted, diff }) => <div key={part.id} className="p-3 rounded-xl bg-surface-1 border border-neutral-800 flex items-center gap-3">
-                <div className="flex-grow min-w-0"><p className="text-xs font-bold text-white truncate">{part.name}</p><p className="text-[11px] text-neutral-400 font-mono">{part.partNumber} • {part.category} • {part.brand}</p>{!blind && <p className="text-[11px] text-neutral-500">رصيد النظام وقت فتح الشاشة: {part.stockQuantity}</p>}</div>
+                <div className="flex-grow min-w-0"><p className="text-xs font-bold text-white truncate">{part.name}</p><p className="text-[11px] text-neutral-400 font-mono">{part.partNumber} • {part.category} • {part.brand}</p>{!blind && <p className="text-[11px] text-neutral-500">رصيد المخزن وقت العد: {snapshot}</p>}</div>
                 <div className="flex items-center gap-1"><button onClick={() => setQty(part.id, counted - 1)} className="w-7 h-7 rounded-lg bg-neutral-800 text-white flex items-center justify-center"><Minus className="w-3.5 h-3.5" /></button><input type="number" min={0} value={counted} onChange={e => setQty(part.id, Number(e.target.value))} className="w-16 h-8 text-center rounded-lg bg-surface-2 border border-neutral-700 text-white text-xs" /><button onClick={() => setQty(part.id, counted + 1)} className="w-7 h-7 rounded-lg bg-neutral-800 text-white flex items-center justify-center"><Plus className="w-3.5 h-3.5" /></button></div>
                 <span className={`w-12 text-center text-xs font-bold ${diff === 0 ? 'text-emerald-400' : diff < 0 ? 'text-rose-400' : 'text-amber-300'}`}>{blind ? '•••' : diff > 0 ? `+${diff}` : diff}</span>
                 <button onClick={() => remove(part.id)} className="p-1.5 text-neutral-500 hover:text-rose-400"><Trash2 className="w-4 h-4" /></button>
