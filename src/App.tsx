@@ -49,7 +49,7 @@ import {
   Shift
 } from './types/autoParts';
 import type { OpeningBalanceRecord } from './utils/openingBalanceLogic';
-import { createDefaultChartOfAccounts } from './utils/accountingCore';
+import { createDefaultChartOfAccounts, ensureAccountingPeriodForDocument } from './utils/accountingCore';
 import type { LedgerAccount, AccountingPeriod, JournalEntry } from './utils/accountingCore';
 import { prepareAccountingDocumentPosting, type AccountingDocumentKind } from './utils/accountingDocumentPosting';
 import type { BankAccount, CardSettlementBatch, BankLedgerEntry } from './utils/bankLedger';
@@ -462,14 +462,9 @@ export default function App() {
         });
       }
     });
-    let nextPeriods = [...accountingPeriods];
-    if (!nextPeriods.length && /^\\d{4}-\\d{2}-\\d{2}$/.test(documentDate)) {
-      const year = documentDate.slice(0, 4);
-      nextPeriods = [{
-        ...context, id: 'FY-' + year, name: 'السنة المالية ' + year,
-        startDate: year + '-01-01', endDate: year + '-12-31', status: 'open',
-      }];
-    }
+    // لا تدع فترات تخص محلًا/فرعًا/عملة أخرى تمنع إنشاء الفترة الافتراضية لهذا السياق.
+    // إذا كانت هناك فترة لهذا السياق لكنها مغلقة أو لا تغطي التاريخ، نرفض الترحيل ولا نتجاوز الإغلاق.
+    const nextPeriods = ensureAccountingPeriodForDocument(context, documentDate, accountingPeriods);
     const result = prepareAccountingDocumentPosting({
       kind, document, context, accounts: nextAccounts, periods: nextPeriods,
       existingEntries: accountingJournalEntries,
