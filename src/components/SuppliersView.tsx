@@ -28,7 +28,8 @@ import {
   RotateCcw,
   BadgeAlert,
   Wallet,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Edit3
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { generateSupplierScheduleDates, splitSupplierScheduleAmount } from '../utils/supplierPaymentSchedule';
