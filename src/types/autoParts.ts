@@ -108,6 +108,34 @@ export interface CartItem {
   customPrice?: number; // متاح تعديل سعر البيع من خلال الفاتورة
 }
 
+export interface SalesDraft {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  items: CartItem[];
+  customerId?: string;
+  customerName: string;
+  customerPhone?: string;
+  customerType: 'تجزئة' | 'ورشة' | 'شركة نقليات';
+  carBrand?: string;
+  carModel?: string;
+  carYear?: string;
+  carDetails?: string;
+  warehouseId?: string;
+  subtotal: number;
+  discountAmount: number;
+  redeemPoints: number;
+  paymentMethod: PaymentMethod | string;
+  cashGiven?: string;
+  splitEnabled: boolean;
+  splitMethod: string;
+  splitAmount?: string;
+  paymentBankAccountId?: string;
+  splitBankAccountId?: string;
+  cashierId?: string;
+  cashierName: string;
+}
+
 export type PaymentMethod = 
   | 'كاش (نقدي)' 
   | 'نقدي'
