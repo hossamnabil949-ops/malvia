@@ -2623,6 +2623,28 @@ export default function App() {
     });
   };
 
+  const handleReviewInventoryError = (errorId: string) => {
+    const errorRecord = inventoryErrors.find(e => e.id === errorId);
+    if (!errorRecord || errorRecord.isCorrected || !errorRecord.stocktakeSessionId) return;
+    const reviewer = currentUser?.employeeName || 'مدير النظام';
+    if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
+      window.alert('مراجعة الجرد متاحة للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
+      return;
+    }
+    if (reviewer === errorRecord.auditorName) {
+      window.alert('يجب أن تكون المراجعة بواسطة موظف مختلف عن الذي نفّذ العد.');
+      return;
+    }
+    const updated = inventoryErrors.map(e => e.id === errorId
+      ? { ...e, stocktakeReviewedBy: reviewer }
+      : e);
+    if (!persistChanges({ inventoryErrors: updated })) {
+      window.alert('تعذر حفظ مراجعة الجرد. لم يتم تغيير حالة السجل.');
+      return;
+    }
+    setInventoryErrors(updated);
+  };
+
   const handleDeleteInventoryError = (errorId: string) => {
     setInventoryErrors(prev => {
       const updated = prev.filter(e => e.id !== errorId);
@@ -2637,6 +2659,14 @@ export default function App() {
   ) => {
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
     if (!errorRecord || errorRecord.isCorrected) return;
+    if (errorRecord.stocktakeSessionId && !errorRecord.stocktakeReviewedBy) {
+      window.alert('لا يمكن اعتماد فرق الجرد قبل تسجيل مراجعة مستقلة بواسطة موظف آخر.');
+      return;
+    }
+    if (errorRecord.stocktakeSessionId && errorRecord.stocktakeReviewedBy === errorRecord.auditorName) {
+      window.alert('المراجع يجب أن يكون شخصاً مختلفاً عن منفذ العد.');
+      return;
+    }
     if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
       window.alert('اعتماد فروقات الجرد متاح للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
       return;
@@ -4221,6 +4251,7 @@ export default function App() {
           errors={inventoryErrors}
           onAddError={handleAddInventoryError}
           onCorrectError={handleCorrectInventoryError}
+          onReviewError={handleReviewInventoryError}
           onDeleteError={handleDeleteInventoryError}
         />
       )}
