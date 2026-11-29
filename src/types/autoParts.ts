@@ -73,6 +73,11 @@ export interface InventoryDiscrepancyError {
   imageUrl?: string;
   notes: string;
   auditorName: string;
+  /** Warehouse-specific stocktake snapshot; missing on legacy discrepancies means main warehouse. */
+  warehouseId?: string;
+  warehouseName?: string;
+  stocktakeSessionId?: string;
+  snapshotWarehouseStock?: number;
 }
 
 export interface AutoPart {
