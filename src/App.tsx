@@ -68,7 +68,7 @@ import { uniqueTransactionNumber } from './utils/uniqueTransactionNumber';
 import { SaleError, computeVoidPlan, computeTotals, deductStock, isCreditPayment, weightedAverageUnitCost } from './utils/saleLogic';
 import { cairoDateKey } from './utils/reportsLogic';
 import type { AuditEntry, StockMovement, InvoicePayment, Warehouse, StockLevel, StockTransfer } from './types/autoParts';
-import { MAIN_WAREHOUSE_ID, normalizeWarehouseId, availableIn, adjustLevels, validateTransfer, applyTransfer, TransferError } from './utils/warehouseLogic';
+import { MAIN_WAREHOUSE_ID, normalizeWarehouseId, availableIn, adjustLevel, adjustLevels, validateTransfer, applyTransfer, TransferError } from './utils/warehouseLogic';
 import { WarehousesView } from './components/WarehousesView';
 import { hasTabAccess, firstAllowedTab, isSimpleCashier, SIMPLE_MODE_TABS } from './utils/permissions';
 import { resolveLoyalty, earnedPoints, loyaltyAfterReturn, addMonths, availableBalances, pendingExpiryEntries } from './utils/loyaltyLogic';
@@ -2650,15 +2650,20 @@ export default function App() {
       window.alert('الصنف غير موجود. لم يتم اعتماد فرق الجرد.');
       return;
     }
-    // The count is a snapshot. If stock moved after counting, require a fresh
-    // count instead of applying a stale delta to a changed balance.
-    if (targetPart.stockQuantity !== errorRecord.systemStock) {
-      window.alert('رصيد الصنف تغيّر بعد تسجيل الجرد. أعد الجرد قبل اعتماد الفرق؛ لم يتم تعديل أي رصيد.');
+    // Compare the selected warehouse snapshot, not the global item total.
+    // Any intervening movement in that warehouse invalidates this count.
+    const targetWarehouseId = normalizeWarehouseId(errorRecord.warehouseId);
+    const currentWarehouseStock = availableIn(targetPart.stockQuantity, stockLevels, targetPart.id, targetWarehouseId);
+    const snapshotWarehouseStock = errorRecord.snapshotWarehouseStock ?? errorRecord.systemStock;
+    if (currentWarehouseStock !== snapshotWarehouseStock) {
+      window.alert('رصيد المخزن تغيّر بعد تسجيل الجرد. أعد الجرد قبل اعتماد الفرق؛ لم يتم تعديل أي رصيد.');
       return;
     }
+    const adjustedWarehouseStock = currentWarehouseStock + errorRecord.differenceQty;
     const adjustedStock = targetPart.stockQuantity + errorRecord.differenceQty;
-    if (!Number.isFinite(adjustedStock) || adjustedStock < 0
-      || adjustedStock !== errorRecord.actualPhysicalStock) {
+    if (!Number.isFinite(adjustedWarehouseStock) || adjustedWarehouseStock < 0
+      || adjustedWarehouseStock !== errorRecord.actualPhysicalStock
+      || !Number.isFinite(adjustedStock) || adjustedStock < 0) {
       window.alert('فرق الجرد لا ينتج رصيداً صحيحاً. لم يتم اعتماد التسوية.');
       return;
     }
@@ -2672,6 +2677,7 @@ export default function App() {
     };
     const nextParts = parts.map(p => p.id === targetPart.id ? updatedPart : p);
     const nextErrors = inventoryErrors.map(e => e.id === errorId ? updatedRecord : e);
+    const nextStockLevels = adjustLevel(stockLevels, targetPart.id, targetWarehouseId, errorRecord.differenceQty);
     const delta = adjustedStock - targetPart.stockQuantity;
     const movement: StockMovement = {
       id: `MOV-STOCKTAKE-${errorRecord.id}`, at, partId: targetPart.id,
@@ -2693,7 +2699,7 @@ export default function App() {
     // Persist all stocktake effects together so a partial local write cannot
     // leave the discrepancy marked corrected while stock remains unchanged.
     if (!persistChanges({
-      parts: nextParts, inventoryErrors: nextErrors,
+      parts: nextParts, inventoryErrors: nextErrors, stockLevels: nextStockLevels,
       stockMovements: nextMovements, auditLog: nextAudit,
     })) {
       window.alert('تعذر حفظ تسوية الجرد. لم يتم اعتمادها؛ راجع مساحة التخزين وخذ نسخة احتياطية.');
@@ -2701,6 +2707,7 @@ export default function App() {
     }
     setParts(nextParts);
     setInventoryErrors(nextErrors);
+    setStockLevels(nextStockLevels);
     setStockMovements(nextMovements);
     setAuditLog(nextAudit);
   };
@@ -4220,6 +4227,8 @@ export default function App() {
           isOpen={showBarcodeStocktake}
           onClose={() => setShowBarcodeStocktake(false)}
           parts={parts}
+          warehouses={warehouses}
+          stockLevels={stockLevels}
           onAddError={handleAddInventoryError}
         />
       )}
