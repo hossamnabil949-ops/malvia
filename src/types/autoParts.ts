@@ -78,6 +78,9 @@ export interface InventoryDiscrepancyError {
   warehouseName?: string;
   stocktakeSessionId?: string;
   snapshotWarehouseStock?: number;
+  correctedBy?: string;
+  stocktakeReviewedBy?: string;
+  stocktakeApprovedBy?: string;
 }
 
 export interface AutoPart {
