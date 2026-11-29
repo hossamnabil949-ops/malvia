@@ -2632,58 +2632,77 @@ export default function App() {
   };
 
   const handleCorrectInventoryError = (
-    errorId: string, 
+    errorId: string,
     action: InventoryDiscrepancyError['correctionAction']
   ) => {
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
-    if (!errorRecord) return;
+    if (!errorRecord || errorRecord.isCorrected) return;
 
-    // 1. Update the error record
+    // Financial and employee-liability settlements must be posted through the
+    // accounting/payroll source workflow; never disguise them as cash receipts.
+    if (action !== 'تعديل رصيد المخزن') {
+      window.alert('التسوية المالية أو تحميل أمين المخزن غير متاحين قبل ربطهما بقيد محاسبي ومستند اعتماد. لم يتم تسجيل أي حركة مالية.');
+      return;
+    }
+
+    const targetPart = parts.find(p => p.id === errorRecord.partId);
+    if (!targetPart) {
+      window.alert('الصنف غير موجود. لم يتم اعتماد فرق الجرد.');
+      return;
+    }
+    // The count is a snapshot. If stock moved after counting, require a fresh
+    // count instead of applying a stale delta to a changed balance.
+    if (targetPart.stockQuantity !== errorRecord.systemStock) {
+      window.alert('رصيد الصنف تغيّر بعد تسجيل الجرد. أعد الجرد قبل اعتماد الفرق؛ لم يتم تعديل أي رصيد.');
+      return;
+    }
+    const adjustedStock = targetPart.stockQuantity + errorRecord.differenceQty;
+    if (!Number.isFinite(adjustedStock) || adjustedStock < 0
+      || adjustedStock !== errorRecord.actualPhysicalStock) {
+      window.alert('فرق الجرد لا ينتج رصيداً صحيحاً. لم يتم اعتماد التسوية.');
+      return;
+    }
+
+    const now = new Date();
+    const at = now.toISOString();
+    const date = at.slice(0, 10);
+    const updatedPart = { ...targetPart, stockQuantity: adjustedStock, updatedAt: date };
     const updatedRecord: InventoryDiscrepancyError = {
-      ...errorRecord,
-      isCorrected: true,
-      correctionAction: action,
-      correctedDate: new Date().toISOString().split('T')[0]
+      ...errorRecord, isCorrected: true, correctionAction: action, correctedDate: date,
     };
+    const nextParts = parts.map(p => p.id === targetPart.id ? updatedPart : p);
+    const nextErrors = inventoryErrors.map(e => e.id === errorId ? updatedRecord : e);
+    const delta = adjustedStock - targetPart.stockQuantity;
+    const movement: StockMovement = {
+      id: `MOV-STOCKTAKE-${errorRecord.id}`, at, partId: targetPart.id,
+      partNumber: targetPart.partNumber, partName: targetPart.name, type: 'adjustment',
+      qtyDelta: delta, balanceAfter: adjustedStock, refId: errorRecord.id,
+      refNumber: errorRecord.errorNumber, userName: currentUser?.employeeName || 'مدير النظام',
+    };
+    const audit: AuditEntry = {
+      id: `AUD-STOCKTAKE-${errorRecord.id}`, at,
+      userId: currentUser?.employeeId, userName: currentUser?.employeeName || 'مدير النظام',
+      userRole: currentUser?.role, action: 'stock.adjust',
+      entityId: errorRecord.id,
+      summary: `اعتماد فرق جرد ${targetPart.name}: ${targetPart.stockQuantity} ← ${adjustedStock}`,
+      amount: delta,
+    };
+    const nextMovements = [movement, ...stockMovements].slice(0, MAX_LOG_ENTRIES);
+    const nextAudit = [audit, ...auditLog].slice(0, MAX_LOG_ENTRIES);
 
-    setInventoryErrors(prev => {
-      const updated = prev.map(e => e.id === errorId ? updatedRecord : e);
-      persistChanges({ inventoryErrors: updated });
-      return updated;
-    });
-
-    // 2. Adjust stock if required
-    if (action === 'تعديل رصيد المخزن' || action === 'تسوية جردية أرباح وخسائر') {
-      const targetPart = parts.find(p => p.id === errorRecord.partId);
-      if (targetPart) {
-        const adjustedStock = Math.max(0, targetPart.stockQuantity + errorRecord.differenceQty);
-        logStockMovements([{ part: targetPart, qtyDelta: adjustedStock - targetPart.stockQuantity, type: 'adjustment' }]);
-        logAudit('stock.adjust', `تسوية جرد ${targetPart.name}: ${targetPart.stockQuantity} ← ${adjustedStock}`, targetPart.id, adjustedStock - targetPart.stockQuantity);
-        handleUpdatePart({ ...targetPart, stockQuantity: adjustedStock, updatedAt: todayISO() });
-      }
+    // Persist all stocktake effects together so a partial local write cannot
+    // leave the discrepancy marked corrected while stock remains unchanged.
+    if (!persistChanges({
+      parts: nextParts, inventoryErrors: nextErrors,
+      stockMovements: nextMovements, auditLog: nextAudit,
+    })) {
+      window.alert('تعذر حفظ تسوية الجرد. لم يتم اعتمادها؛ راجع مساحة التخزين وخذ نسخة احتياطية.');
+      return;
     }
-
-    // 3. Financial adjustment if applicable
-    if (action === 'خصم من أمين المخزن') {
-      const tx: TreasuryTransaction = {
-        id: `TX-ERR-${Date.now()}`,
-        txNumber: uniqueTransactionNumber('TX-E'),
-        date: new Date().toISOString().split('T')[0],
-        time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
-        type: 'قبض',
-        category: 'تسوية خطأ مخزني',
-        amount: Math.abs(errorRecord.estimatedFinancialImpact),
-        paymentMethod: 'نقدي',
-        balanceAfter: treasuryBalance + Math.abs(errorRecord.estimatedFinancialImpact),
-        description: `تسوية خطأ مخزني [خصم من أمين المخزن]: صنف ${errorRecord.partName}`,
-        recordedBy: currentUser?.employeeName || 'مدير النظام'
-      };
-      setTreasury(prev => {
-        const updated = [tx, ...prev];
-        persistChanges({ treasuryTransactions: updated });
-        return updated;
-      });
-    }
+    setParts(nextParts);
+    setInventoryErrors(nextErrors);
+    setStockMovements(nextMovements);
+    setAuditLog(nextAudit);
   };
 
   // Add Expense
