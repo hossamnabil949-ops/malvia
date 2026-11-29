@@ -318,7 +318,7 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
     setPaymentBankAccountId(draft.paymentBankAccountId || '');
     setSplitBankAccountId(draft.splitBankAccountId || '');
     setWarehouseChoice(draft.warehouseId || MAIN_WAREHOUSE_ID);
-    setSerialSel(Object.fromEntries(draft.items.filter(i => i.part.tracking === 'serial').map(i => [i.part.id, i.part.alternatives ? [] : (i.part as any).serials || []])));
+    setSerialSel(draft.serialSelections || {});
     setActiveDraftId(draft.id);
     setShowDrafts(false);
     onResumeSalesDraftApplied?.();
@@ -420,8 +420,9 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
       carDetails: carDetailsInput || undefined,
       warehouseId: saleWarehouseId === MAIN_WAREHOUSE_ID ? undefined : saleWarehouseId,
       subtotal,
-      discountAmount: discountAll,
-      redeemPoints: redeemUsed,
+      discountAmount,
+      redeemPoints,
+      serialSelections: serialSel,
       paymentMethod,
       cashGiven,
       splitEnabled,
