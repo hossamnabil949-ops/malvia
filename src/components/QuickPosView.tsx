@@ -32,7 +32,7 @@ import confetti from 'canvas-confetti';
 import { nextSalesInvoiceNumber } from '../utils/invoiceNumber';
 import { SaleError, computeTotals, validateSale, validateDiscountPolicy, toEgp, isCreditPayment } from '../utils/saleLogic';
 import { cairoDateKey } from '../utils/reportsLogic';
-import { AutoPart, CartItem, Customer, Invoice, CarBrand, CarModel, PartCategory, PaymentMethod, Employee, Warehouse, StockLevel } from '../types/autoParts';
+import { AutoPart, CartItem, Customer, Invoice, SalesDraft, CarBrand, CarModel, PartCategory, PaymentMethod, Employee, Warehouse, StockLevel } from '../types/autoParts';
 import { MAIN_WAREHOUSE_ID, MAIN_WAREHOUSE_NAME, availableIn } from '../utils/warehouseLogic';
 import { SerialUnit, StockBatch, inStockUnits, expiryState, daysToExpiry } from '../utils/trackingLogic';
 import { LoyaltySettings, resolveLoyalty, earnedPoints, pointsValue, maxRedeemablePoints } from '../utils/loyaltyLogic';
@@ -77,6 +77,12 @@ interface QuickPosViewProps {
   carBrands?: string[];
   carModels?: CarModel[];
   invoices?: Invoice[];
+  salesDrafts?: SalesDraft[];
+  resumeSalesDraft?: SalesDraft | null;
+  onSaveSalesDraft?: (draft: SalesDraft) => void;
+  onResumeSalesDraft?: (draft: SalesDraft) => void;
+  onResumeSalesDraftApplied?: () => void;
+  onDeleteSalesDraft?: (draftId: string) => void;
   onAddBrand?: (brand: string) => void;
   onRemoveBrand?: (brand: string) => void;
 }
@@ -114,6 +120,12 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
   carBrands = CAR_BRANDS,
   carModels = [],
   invoices = [],
+  salesDrafts = [],
+  resumeSalesDraft = null,
+  onSaveSalesDraft,
+  onResumeSalesDraft,
+  onResumeSalesDraftApplied,
+  onDeleteSalesDraft,
   onAddBrand,
   onRemoveBrand,
 }) => {
@@ -282,7 +294,35 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
   const [splitAmount, setSplitAmount] = useState<string>('');
   const [paymentBankAccountId, setPaymentBankAccountId] = useState('');
   const [splitBankAccountId, setSplitBankAccountId] = useState('');
+  const [showDrafts, setShowDrafts] = useState(false);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [saleError, setSaleError] = useState<string>('');
+
+  useEffect(() => {
+    if (!resumeSalesDraft) return;
+    const draft = resumeSalesDraft;
+    setSelectedCustomerId(draft.customerId || 'cash');
+    setCustomerNameInput(draft.customerName || 'زبون نقدي (قطاعي)');
+    setCustomerPhoneInput(draft.customerPhone || '');
+    setCarBrandInput(draft.carBrand || '');
+    setCarModelInput(draft.carModel || '');
+    setCarYearInput(draft.carYear || '');
+    setCarDetailsInput(draft.carDetails || '');
+    setDiscountAmount(draft.discountAmount || 0);
+    setRedeemPoints(draft.redeemPoints || 0);
+    setPaymentMethod((draft.paymentMethod || 'كاش (نقدي)') as PaymentMethod);
+    setCashGiven(draft.cashGiven || '');
+    setSplitEnabled(Boolean(draft.splitEnabled));
+    setSplitMethod(draft.splitMethod || 'فيزا / بطاقة بنكية');
+    setSplitAmount(draft.splitAmount || '');
+    setPaymentBankAccountId(draft.paymentBankAccountId || '');
+    setSplitBankAccountId(draft.splitBankAccountId || '');
+    setWarehouseChoice(draft.warehouseId || MAIN_WAREHOUSE_ID);
+    setSerialSel(Object.fromEntries(draft.items.filter(i => i.part.tracking === 'serial').map(i => [i.part.id, i.part.alternatives ? [] : (i.part as any).serials || []])));
+    setActiveDraftId(draft.id);
+    setShowDrafts(false);
+    onResumeSalesDraftApplied?.();
+  }, [resumeSalesDraft?.id]);
   // لا يُضاف الصنف إلا بعد تأكيده من نافذة الكاميرا؛ كل تأكيد يمثل قطعة واحدة.
   const [scanStatus, setScanStatus] = useState('');
   const handleBarcodeScan = (code: string) => {
@@ -361,6 +401,57 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
   const changeDue = paymentMethod === 'كاش (نقدي)' && Number(cashGiven) > primaryValue
     ? Number(cashGiven) - primaryValue
     : 0;
+
+  const handleSaveSalesDraft = () => {
+    if (!cart.length || !onSaveSalesDraft) return;
+    const customer = customers.find(c => c.id === selectedCustomerId);
+    const draft: SalesDraft = {
+      id: activeDraftId || `draft-${Date.now()}`,
+      createdAt: salesDrafts.find(d => d.id === activeDraftId)?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      items: cart.map(item => ({ ...item, part: { ...item.part } })),
+      customerId: selectedCustomerId !== 'cash' ? selectedCustomerId : undefined,
+      customerName: selectedCustomerId === 'cash' ? customerNameInput : (customer?.name || customerNameInput),
+      customerPhone: customerPhoneInput || customer?.phone || '',
+      customerType: customer?.type === 'ورشة فنية' ? 'ورشة' : 'تجزئة',
+      carBrand: carBrandInput || undefined,
+      carModel: carModelInput || undefined,
+      carYear: carYearInput || undefined,
+      carDetails: carDetailsInput || undefined,
+      warehouseId: saleWarehouseId === MAIN_WAREHOUSE_ID ? undefined : saleWarehouseId,
+      subtotal,
+      discountAmount: discountAll,
+      redeemPoints: redeemUsed,
+      paymentMethod,
+      cashGiven,
+      splitEnabled,
+      splitMethod,
+      splitAmount,
+      paymentBankAccountId,
+      splitBankAccountId,
+      cashierId,
+      cashierName: cashierName || 'كاشير المحل',
+    };
+    onSaveSalesDraft(draft);
+    setActiveDraftId(draft.id);
+    onClearCart();
+    setSerialSel({});
+    setSaleError('');
+    setPriceUnlocked(false);
+    setSplitEnabled(false);
+    setSplitAmount('');
+    setCashGiven('');
+    setDiscountAmount(0);
+    setRedeemPoints(0);
+    setSelectedCustomerId('cash');
+    setCustomerNameInput('زبون نقدي (قطاعي)');
+    setCustomerPhoneInput('');
+    setCarBrandInput('');
+    setCarModelInput('');
+    setCarYearInput('');
+    setCarDetailsInput('');
+    setActiveDraftId(null);
+  };
 
   const handleCompleteSale = (lossConfirmed = false) => {
     if (cart.length === 0) return;
@@ -507,6 +598,8 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
 
     const accepted = onCheckoutComplete(newInvoice);
     if (accepted === false) return; // رُفضت الفاتورة (مثلاً رصيد تغيّر): لا نمسح السلة
+    if (activeDraftId) onDeleteSalesDraft?.(activeDraftId);
+    setActiveDraftId(null);
 
     confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
     onClearCart();
@@ -1303,6 +1396,14 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
             </div>
           )}
 
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={handleSaveSalesDraft} disabled={cart.length === 0 || !onSaveSalesDraft} className="min-h-11 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-200 text-xs font-bold disabled:opacity-40">
+              حفظ مؤقت / تعليق
+            </button>
+            <button type="button" onClick={() => setShowDrafts(true)} className="min-h-11 rounded-xl border border-neutral-600 bg-neutral-800 text-neutral-200 text-xs font-bold">
+              الفواتير المعلقة ({salesDrafts.length})
+            </button>
+          </div>
           <button
             onClick={() => handleCompleteSale()}
             disabled={cart.length === 0}
@@ -1313,6 +1414,30 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
           </button>
         </div>
       </div></div>
+      {showDrafts && (
+        <div className="fixed inset-0 z-[70] bg-black/80 flex items-center justify-center p-3" dir="rtl">
+          <div className="w-full max-w-xl max-h-[85vh] overflow-hidden rounded-2xl border border-neutral-700 bg-surface-1 flex flex-col">
+            <div className="p-4 border-b border-neutral-700 flex items-center justify-between">
+              <div className="font-black text-white">الفواتير المعلقة</div>
+              <button type="button" onClick={() => setShowDrafts(false)} className="p-2 rounded-lg bg-neutral-800"><X className="w-4 h-4"/></button>
+            </div>
+            <div className="p-3 overflow-y-auto space-y-2">
+              {salesDrafts.length === 0 ? <p className="text-sm text-neutral-400 text-center py-8">لا توجد فواتير معلقة.</p> : salesDrafts.map(draft => (
+                <div key={draft.id} className="rounded-xl border border-neutral-700 bg-surface-2 p-3 space-y-2">
+                  <div className="flex justify-between gap-2">
+                    <div><div className="font-bold text-sm text-white">{draft.customerName}</div><div className="text-[11px] text-neutral-400">{draft.items.length} صنف · آخر حفظ {new Date(draft.updatedAt).toLocaleString('ar-EG')}</div></div>
+                    <div className="font-black text-amber-300 text-sm">{draft.items.reduce((sum,item)=>sum+(item.customPrice ?? item.part.salePrice)*item.quantity,0).toLocaleString('ar-EG')} ج.م</div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => onResumeSalesDraft?.(draft)} className="flex-1 min-h-10 rounded-lg bg-sky-600 text-white text-xs font-bold">استكمال الفاتورة</button>
+                    <button type="button" onClick={() => onDeleteSalesDraft?.(draft.id)} className="min-h-10 px-3 rounded-lg bg-rose-500/10 text-rose-300 text-xs font-bold">حذف المسودة</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       {mobileCartOpen && <button type="button" aria-label="إغلاق الفاتورة" onClick={() => setMobileCartOpen(false)} className="lg:hidden fixed inset-0 z-50 bg-black/60" />}<div className="lg:hidden fixed bottom-[4.5rem] inset-x-0 z-40 p-2.5 bg-surface-1/95 backdrop-blur border-t border-neutral-700 shadow-2xl"><button type="button" onClick={() => setMobileCartOpen(true)} className="w-full min-h-14 rounded-2xl bg-amber-500 text-neutral-950 px-4 flex items-center justify-between shadow-xl"><span className="flex items-center gap-2 font-black"><Receipt className="w-5 h-5" /> الفاتورة · {cart.reduce((sum, item) => sum + item.quantity, 0)} قطعة</span><span className="font-black">{grandTotal.toLocaleString()} ج.م · عرض وإتمام</span></button></div>
       {showLossWarning && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4" dir="rtl">
