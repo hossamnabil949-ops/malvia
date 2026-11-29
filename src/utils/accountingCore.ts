@@ -129,6 +129,29 @@ export function makeJournalId(sourceKey: string): string {
   return 'JRN:' + sourceKey;
 }
 
+/**
+ * Supplies a default year period only when this exact tenant/branch/currency has
+ * no period configured. A closed or out-of-range period in the same context is
+ * never silently reopened or bypassed.
+ */
+export function ensureAccountingPeriodForDocument(
+  context: AccountingContext, date: string, periods: AccountingPeriod[],
+): AccountingPeriod[] {
+  if (!validDate(date)) return periods;
+  const currency = context.currency.trim().toUpperCase();
+  const hasContextPeriod = periods.some(period =>
+    period.tenantId.trim() === context.tenantId.trim()
+    && period.branchId.trim() === context.branchId.trim()
+    && period.currency.trim().toUpperCase() === currency
+  );
+  if (hasContextPeriod) return periods;
+  const year = date.slice(0, 4);
+  return [...periods, {
+    ...context, currency, id: 'FY-' + year, name: 'السنة المالية ' + year,
+    startDate: year + '-01-01', endDate: year + '-12-31', status: 'open',
+  }];
+}
+
 export function validateAccountingPeriod(period: AccountingPeriod): AccountingError | null {
   if (!period.tenantId.trim() || !period.branchId.trim() || !period.currency.trim()) return 'CONTEXT_REQUIRED';
   if (!period.id.trim() || !validDate(period.startDate) || !validDate(period.endDate)
