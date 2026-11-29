@@ -4229,6 +4229,7 @@ export default function App() {
           parts={parts}
           warehouses={warehouses}
           stockLevels={stockLevels}
+          auditorName={currentUser?.employeeName || 'مدير النظام'}
           onAddError={handleAddInventoryError}
         />
       )}
