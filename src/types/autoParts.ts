@@ -134,6 +134,7 @@ export interface SalesDraft {
   splitBankAccountId?: string;
   cashierId?: string;
   cashierName: string;
+  serialSelections?: Record<string, string[]>;
 }
 
 export type PaymentMethod = 
