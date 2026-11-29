@@ -90,6 +90,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
   // Modals state
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
   const [settleModalSupplier, setSettleModalSupplier] = useState<Supplier | null>(null);
   const [returnModalSupplier, setReturnModalSupplier] = useState<Supplier | null>(null);
   const [statementSupplier, setStatementSupplier] = useState<Supplier | null>(null);
@@ -292,42 +293,48 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     setReturnModalSupplier(null);
   };
 
-  // Handle create new supplier
+  const handleOpenEditSupplier = (supplier: Supplier) => {
+    setEditingSupplierId(supplier.id);
+    setNewCode(supplier.code || '');
+    setNewName(supplier.name || '');
+    setNewCategory(supplier.category || 'قطع غيار ياباني وكوري');
+    setNewContact(supplier.contactPerson || '');
+    setNewPhone(supplier.phone || '');
+    setNewAddress(supplier.address || '');
+    setNewTaxNumber(supplier.taxNumber || '');
+    setNewInitialDebt(0);
+    setNewNotes(supplier.notes || '');
+    setShowAddModal(true);
+  };
+
+  // Handle create or update supplier profile. Financial history and balances are preserved.
   const handleCreateSupplier = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
 
-    const created: Supplier = {
-      id: `sup-${Date.now()}`,
-      code: newCode.trim() || `SUP-00${suppliers.length + 1}`,
-      name: newName.trim(),
-      category: newCategory,
-      contactPerson: newContact.trim(),
-      phone: newPhone.trim(),
-      address: newAddress.trim() || 'القاهرة',
-      taxNumber: newTaxNumber.trim() || undefined,
-      balance: newInitialDebt,
-      deferredDebt: newInitialDebt,
-      storeCredit: 0,
-      totalSupplied: newInitialDebt,
-      totalPaid: 0,
-      totalReturned: 0,
-      lastPaymentDate: new Date().toISOString().split('T')[0],
-      notes: newNotes.trim()
-    };
+    const duplicateCode = suppliers.find(s => s.code.trim().toLowerCase() === newCode.trim().toLowerCase() && s.id !== editingSupplierId);
+    if (newCode.trim() && duplicateCode) { window.alert('كود المورد مستخدم بالفعل. اختر كوداً آخر.'); return; }
 
-    onAddSupplier(created);
+    if (editingSupplierId) {
+      const existing = suppliers.find(s => s.id === editingSupplierId);
+      if (!existing || !onUpdateSupplier) { window.alert('تعذّر تحديث المورد؛ لا تتوفر صلاحية التعديل.'); return; }
+      onUpdateSupplier({ ...existing, code: newCode.trim() || existing.code, name: newName.trim(), category: newCategory,
+        contactPerson: newContact.trim(), phone: newPhone.trim(), address: newAddress.trim(),
+        taxNumber: newTaxNumber.trim() || undefined, notes: newNotes.trim() });
+    } else {
+      const created: Supplier = {
+        id: `sup-${Date.now()}`, code: newCode.trim() || `SUP-00${suppliers.length + 1}`, name: newName.trim(),
+        category: newCategory, contactPerson: newContact.trim(), phone: newPhone.trim(),
+        address: newAddress.trim() || 'القاهرة', taxNumber: newTaxNumber.trim() || undefined,
+        balance: newInitialDebt, deferredDebt: newInitialDebt, storeCredit: 0, totalSupplied: newInitialDebt,
+        totalPaid: 0, totalReturned: 0, lastPaymentDate: new Date().toISOString().split('T')[0], notes: newNotes.trim()
+      };
+      onAddSupplier(created);
+    }
     setShowAddModal(false);
-
-    // Reset form
-    setNewName('');
-    setNewContact('');
-    setNewPhone('');
-    setNewAddress('');
-    setNewTaxNumber('');
-    setNewInitialDebt(0);
-    setNewNotes('');
-    setNewCode(`SUP-00${suppliers.length + 2}`);
+    setEditingSupplierId(null);
+    setNewName(''); setNewContact(''); setNewPhone(''); setNewAddress(''); setNewTaxNumber('');
+    setNewInitialDebt(0); setNewNotes(''); setNewCode(`SUP-00${suppliers.length + 2}`);
   };
 
   // Build Supplier Statement
@@ -668,7 +675,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 </div>
 
                 {/* Supplier Action Buttons */}
-                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-800">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-slate-800">
+                  <button type="button" onClick={() => handleOpenEditSupplier(supplier)} className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-bold text-xs border border-sky-500/30">
+                    <Edit3 className="w-3.5 h-3.5" /><span>تعديل البيانات</span>
+                  </button>
                   <button
                     onClick={() => handleOpenSettle(supplier)}
                     className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 font-bold text-xs transition border border-emerald-500/30"
@@ -1195,12 +1205,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <Truck className="w-5 h-5 stroke-[2.5]" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-white">إضافة مورد أو شركة جديدة</h3>
-                  <p className="text-xs text-slate-400">تسجيل بيانات المورد وفتح حساب جاري له</p>
+                  <h3 className="text-base font-black text-white">{editingSupplierId ? 'تعديل بيانات المورد' : 'إضافة مورد أو شركة جديدة'}</h3>
+                  <p className="text-xs text-slate-400">{editingSupplierId ? 'تعديل البيانات التعريفية مع الحفاظ على الأرصدة والحركات السابقة' : 'تسجيل بيانات المورد وفتح حساب جاري له'}</p>
                 </div>
               </div>
               <button
-                onClick={() => setShowAddModal(false)}
+                onClick={() => { setShowAddModal(false); setEditingSupplierId(null); }}
                 className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -1340,7 +1350,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/25 active:scale-95 transition"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>حفظ المورد</span>
+                  <span>{editingSupplierId ? 'حفظ تعديلات المورد' : 'حفظ المورد'}</span>
                 </button>
               </div>
             </form>
