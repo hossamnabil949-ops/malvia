@@ -2,6 +2,7 @@ import {
   TenantLicense, 
   AutoPart, 
   Invoice, 
+  SalesDraft,
   Customer, 
   Supplier, 
   SupplierPayment,
@@ -250,6 +251,7 @@ export function loadTenantStoreData(tenant: TenantLicense) {
   return {
     parts: loadResource<AutoPart[]>('parts', INITIAL_PARTS),
     invoices: loadResource<Invoice[]>('invoices', INITIAL_INVOICES),
+    salesDrafts: loadResource<SalesDraft[]>('salesDrafts', []),
     customers: loadResource<Customer[]>('customers', INITIAL_CUSTOMERS),
     suppliers: loadResource<Supplier[]>('suppliers', INITIAL_SUPPLIERS),
     supplierPayments: loadResource<SupplierPayment[]>('supplierPayments', INITIAL_SUPPLIER_PAYMENTS),
@@ -295,6 +297,7 @@ export function saveTenantStoreData(
   data: {
     parts?: AutoPart[];
     invoices?: Invoice[];
+    salesDrafts?: SalesDraft[];
     customers?: Customer[];
     suppliers?: Supplier[];
     supplierPayments?: SupplierPayment[];
