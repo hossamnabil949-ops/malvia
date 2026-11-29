@@ -2,7 +2,7 @@ import { summarizeOpeningBalances, validateOpeningBalanceRecord, openingDifferen
 import assert from 'node:assert/strict';
 import { generateSupplierScheduleDates } from '../src/utils/supplierPaymentSchedule.ts';
 import { accountOf, isCreditMethod, summarizeTreasury } from '../src/utils/treasuryAccounts.ts';
-import { normalizePaymentMethod } from '../src/utils/paymentMethods.ts';
+import { normalizePaymentMethod, paymentAccountOf } from '../src/utils/paymentMethods.ts';
 import { hasTabAccess, ROLE_PRESETS } from '../src/utils/permissions.ts';
 import { validateChequeCollectionSync, validateChequeAuxiliarySync, validateExpenseOnlySync, validatePurchaseAuditSync } from '../src/utils/chequeSyncPolicy.ts';
 import { registrationEffect, actionEffect, availableActions } from '../src/utils/chequeLogic.ts';
@@ -116,8 +116,16 @@ assert.throws(() => accountOf('cash-like unknown'), /غير معروفة/);
 assert.throws(() => accountOf('آجل'), /ليست حركة خزنة/);
 assert.equal(accountOf('نقدي'), 'cash');
 assert.equal(accountOf('انستاباي / InstaPay'), 'instapay'); // legacy ambiguous label remains backward compatible
-assert.equal(accountOf('InstaPay - حساب بنكي'), 'bank');
+assert.equal(accountOf('InstaPay - حساب بنكي'), 'instapay'); // reports classify by payment channel
+assert.equal(paymentAccountOf('InstaPay - حساب بنكي'), 'bank'); // bank ledger still classifies by destination account
 assert.equal(accountOf('InstaPay - محفظة'), 'wallet');
+const instaPaySummary = summarizeTreasury([
+  { id: 'ip-1', type: 'قبض', amount: 1000, paymentMethod: 'InstaPay - حساب بنكي', date: '2026-11-29' },
+  { id: 'bank-1', type: 'قبض', amount: 880, paymentMethod: 'تحويل بنكي', date: '2026-11-29' },
+] as any);
+assert.equal(instaPaySummary.accounts.find(a => a.key === 'instapay')?.balance, 1000);
+assert.equal(instaPaySummary.accounts.find(a => a.key === 'bank')?.balance, 880);
+assert.equal(instaPaySummary.total.balance, 1880);
 assert.equal(accountOf('محفظة إلكترونية'), 'wallet');
 assert.equal(accountOf('فيزا / بطاقة'), 'visa');
 assert.equal(accountOf('bank transfer'), 'bank');
