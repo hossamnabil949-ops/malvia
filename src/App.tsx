@@ -22,6 +22,7 @@ import {
   AutoPart, 
   CartItem,
   Invoice, 
+  SalesDraft,
   Customer, 
   Supplier, 
   SupplierPaymentSchedule,
@@ -154,6 +155,8 @@ export default function App() {
   // Store data state
   const [parts, setParts] = useState<AutoPart[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [salesDrafts, setSalesDrafts] = useState<SalesDraft[]>([]);
+  const [resumeSalesDraft, setResumeSalesDraft] = useState<SalesDraft | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierPayments, setSupplierPayments] = useState<import('./types/autoParts').SupplierPayment[]>([]);
@@ -274,6 +277,8 @@ export default function App() {
 
     setParts(partsData);
     setInvoices(data.invoices);
+    setSalesDrafts(data.salesDrafts || []);
+    setResumeSalesDraft(null);
     setCustomers(data.customers);
     setSuppliers(data.suppliers);
     setSupplierPayments(data.supplierPayments || []);
@@ -3242,6 +3247,28 @@ export default function App() {
             onRemoveFromCart={handleRemoveFromCart}
             onClearCart={handleClearCart}
             onCheckoutComplete={handleCreateInvoice}
+            salesDrafts={salesDrafts}
+            resumeSalesDraft={resumeSalesDraft}
+            onSaveSalesDraft={(draft) => {
+              setSalesDrafts(prev => {
+                const updated = [draft, ...prev.filter(item => item.id !== draft.id)];
+                persistChanges({ salesDrafts: updated });
+                return updated;
+              });
+            }}
+            onResumeSalesDraft={(draft) => {
+              setCart(draft.items.map(item => ({ ...item, part: parts.find(part => part.id === item.part.id) || item.part })));
+              setResumeSalesDraft(draft);
+              setCurrentTab('pos');
+            }}
+            onResumeSalesDraftApplied={() => setResumeSalesDraft(null)}
+            onDeleteSalesDraft={(draftId) => {
+              setSalesDrafts(prev => {
+                const updated = prev.filter(item => item.id !== draftId);
+                persistChanges({ salesDrafts: updated });
+                return updated;
+              });
+            }}
             bankAccounts={bankAccounts}
             vatRate={settings.vatRate}
             taxRegistered={settings.taxRegistered}
