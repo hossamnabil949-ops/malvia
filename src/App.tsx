@@ -2650,9 +2650,12 @@ export default function App() {
     }
     // A second count that differs from the first is not silently accepted.
     // Block review/approval until a documented resolution is implemented.
-    if (sessionItem && sessionItem.recountQuantity !== undefined
-      && sessionItem.recountQuantity !== sessionItem.countedQuantity) {
-      window.alert(`يوجد اختلاف بين العد الأول (${sessionItem.countedQuantity}) وإعادة العد (${sessionItem.recountQuantity}). لا يمكن إكمال المراجعة أو اعتماد التسوية قبل حسم الاختلاف وإعادة العد.`);
+    if (sessionItem && sessionItem.recountQuantity !== undefined && sessionItem.recountQuantity !== sessionItem.countedQuantity && sessionItem.thirdRecountQuantity === undefined) {
+      window.alert('يوجد اختلاف بين العد الأول وإعادة العد. يلزم عد ثالث مستقل قبل المراجعة.');
+      return;
+    }
+    if (sessionItem?.thirdRecountQuantity !== undefined && sessionItem.thirdRecountQuantity !== sessionItem.countedQuantity && sessionItem.thirdRecountQuantity !== sessionItem.recountQuantity) {
+      window.alert('العد الثالث لا يطابق أياً من القراءتين. يلزم قرار حسم موثق من المدير قبل المراجعة.');
       return;
     }
     const updated = inventoryErrors.map(e => e.id === errorId
@@ -2706,6 +2709,25 @@ export default function App() {
     setStocktakeSessions(updatedSessions);
   };
 
+  const handleRecordThirdStocktakeCount = (sessionId: string, partId: string, quantity: number) => {
+    const employeeId = currentUser?.employeeId || '';
+    const employeeName = currentUser?.employeeName || '';
+    const session = stocktakeSessions.find(item => item.id === sessionId);
+    const target = session?.items?.find(item => item.partId === partId);
+    if (!session || !target || !employeeId || !effectivePermissions?.canManageInventory && effectiveRole !== 'مدير عام') {
+      window.alert('العد الثالث متاح لمسؤول مخزون مخوّل فقط.'); return;
+    }
+    if (employeeId === session.createdById || employeeId === target.recountedById || target.thirdRecountQuantity !== undefined) {
+      window.alert('يجب أن ينفذ العد الثالث شخص مستقل عن منفذ العد الأول وإعادة العد، ولم يسبق له تسجيل عد ثالث.'); return;
+    }
+    if (!Number.isFinite(quantity) || quantity < 0 || target.recountQuantity === undefined) return;
+    const now = new Date().toISOString();
+    const items = (session.items || []).map(item => item.partId === partId ? { ...item, thirdRecountQuantity: quantity, thirdRecountedById: employeeId, thirdRecountedByName: employeeName, thirdRecountedAt: now } : item);
+    const next = stocktakeSessions.map(item => item.id === sessionId ? { ...session, items } : item);
+    if (!persistChanges({ stocktakeSessions: next })) { window.alert('تعذر حفظ العد الثالث.'); return; }
+    setStocktakeSessions(next);
+  };
+
   const handleDeleteInventoryError = (errorId: string) => {
     setInventoryErrors(prev => {
       const updated = prev.filter(e => e.id !== errorId);
@@ -2748,10 +2770,11 @@ export default function App() {
       }
     }
     const verifiedRecountItem = stocktakeSession?.items?.find(item => item.partId === errorRecord.partId);
-    if (stocktakeSession && verifiedRecountItem?.recountQuantity !== undefined
-      && verifiedRecountItem.recountQuantity !== verifiedRecountItem.countedQuantity) {
-      window.alert(`يوجد اختلاف غير محسوم بين العد الأول (${verifiedRecountItem.countedQuantity}) وإعادة العد (${verifiedRecountItem.recountQuantity}). أوقف النظام التسوية حتى حسم الاختلاف.`);
-      return;
+    if (stocktakeSession && verifiedRecountItem?.recountQuantity !== undefined && verifiedRecountItem.recountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity === undefined) {
+      window.alert('يوجد اختلاف بين العد الأول وإعادة العد. لا يمكن اعتماد التسوية قبل تسجيل عد ثالث مستقل.'); return;
+    }
+    if (verifiedRecountItem?.thirdRecountQuantity !== undefined && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.recountQuantity) {
+      window.alert('العد الثالث لا يحسم الاختلاف؛ يلزم قرار مدير موثق قبل التسوية.'); return;
     }
     if (stocktakeSession && (verifiedRecountItem?.recountQuantity === undefined || !verifiedRecountItem.recountedById)) {
       window.alert('لا يمكن اعتماد الفرق دون كمية إعادة عد محفوظة ومعرّف منفذها. لم يتم تعديل المخزون.');
@@ -4355,6 +4378,8 @@ export default function App() {
           currentEmployeeId={currentUser?.employeeId || ''}
           currentEmployeeName={currentUser?.employeeName || 'المستخدم الحالي'}
           onRecordRecount={handleRecordStocktakeRecount}
+          onRecordThirdRecount={handleRecordThirdStocktakeCount}
+          canManageStocktake={effectiveRole === 'مدير عام' || Boolean(effectivePermissions?.canManageInventory)}
           onAddError={handleAddInventoryError}
           onCorrectError={handleCorrectInventoryError}
           onReviewError={handleReviewInventoryError}
