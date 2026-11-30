@@ -2743,8 +2743,8 @@ export default function App() {
     if (![target.countedQuantity, target.recountQuantity, target.thirdRecountQuantity].includes(quantity) || !cleanReason) {
       window.alert('اختر إحدى الكميات المسجلة واكتب سبباً واضحاً للحسم.'); return;
     }
-    if (employeeId === target.recountedById || employeeId === session.createdById) {
-      window.alert('لا يجوز لمنفذ العد الأول أو إعادة العد إصدار قرار الحسم.'); return;
+    if (employeeId === target.recountedById) {
+      window.alert('لا يجوز لمنفذ إعادة العد إصدار قرار الحسم.'); return;
     }
     if (target.resolutionQuantity !== undefined) { window.alert('تم تسجيل قرار حسم لهذا الصنف بالفعل.'); return; }
     const at = new Date().toISOString();
@@ -2814,7 +2814,7 @@ export default function App() {
       window.alert('لا يمكن اعتماد الفرق دون كمية إعادة عد محفوظة ومعرّف منفذها. لم يتم تعديل المخزون.');
       return;
     }
-    const approvedPhysicalQuantity = stocktakeSession ? (verifiedRecountItem!.resolutionQuantity ?? (verifiedRecountItem!.thirdRecountQuantity !== undefined && verifiedRecountItem!.thirdRecountQuantity !== verifiedRecountItem!.countedQuantity && verifiedRecountItem!.thirdRecountQuantity !== verifiedRecountItem!.recountQuantity ? verifiedRecountItem!.thirdRecountQuantity : verifiedRecountItem!.recountQuantity!)) : errorRecord.actualPhysicalStock;
+    const approvedPhysicalQuantity = stocktakeSession ? (verifiedRecountItem!.resolutionQuantity ?? verifiedRecountItem!.thirdRecountQuantity ?? verifiedRecountItem!.recountQuantity!) : errorRecord.actualPhysicalStock;
     if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
       window.alert('اعتماد فروقات الجرد متاح للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
       return;
