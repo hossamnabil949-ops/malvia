@@ -54,7 +54,7 @@ export interface PartReservation {
   notes?: string;
 }
 
-export interface StocktakeSession { id:string; warehouseId:string; warehouseName:string; status:'assigned'|'in_progress'|'submitted'|'recount_submitted'|'reviewed'|'approved'|'cancelled'; countMode:'barcode'|'manual'|'mixed'; blindCount:boolean; createdAt:string; createdById:string; createdByName:string; assignedEmployeeIds:string[]; assignedEmployeeNames:string[]; itemCount:number; discrepancyCount:number; items?:{partId:string;partNumber:string;partName:string;systemQuantity:number;countedQuantity:number;recountQuantity?:number;recountedById?:string;recountedByName?:string;recountedAt?:string;thirdRecountQuantity?:number;thirdRecountedById?:string;thirdRecountedByName?:string;thirdRecountedAt?:string}[]; submittedAt?:string; recountSubmittedAt?:string; reviewedById?:string; reviewedByName?:string; approvedById?:string; approvedByName?:string; recounts?:{partId:string;employeeId:string;employeeName:string;quantity:number;countedAt:string}[]; notes?:string; }
+export interface StocktakeSession { id:string; warehouseId:string; warehouseName:string; status:'assigned'|'in_progress'|'submitted'|'recount_submitted'|'reviewed'|'approved'|'cancelled'; countMode:'barcode'|'manual'|'mixed'; blindCount:boolean; createdAt:string; createdById:string; createdByName:string; assignedEmployeeIds:string[]; assignedEmployeeNames:string[]; itemCount:number; discrepancyCount:number; items?:{partId:string;partNumber:string;partName:string;systemQuantity:number;countedQuantity:number;recountQuantity?:number;recountedById?:string;recountedByName?:string;recountedAt?:string;thirdRecountQuantity?:number;thirdRecountedById?:string;thirdRecountedByName?:string;thirdRecountedAt?:string; resolutionQuantity?:number; resolutionReason?:string; resolvedById?:string; resolvedByName?:string; resolvedAt?:string}[]; submittedAt?:string; recountSubmittedAt?:string; reviewedById?:string; reviewedByName?:string; approvedById?:string; approvedByName?:string; recounts?:{partId:string;employeeId:string;employeeName:string;quantity:number;countedAt:string}[]; notes?:string; }
 
 export interface InventoryDiscrepancyError {
   id: string;
@@ -199,7 +199,7 @@ export type AuditAction =
   | 'stock.adjust' | 'part.restock' | 'customer.collect' | 'customer.credit_limit' | 'loyalty.adjust' | 'cheque.create' | 'cheque.action' | 'batch.create' | 'batch.writeoff' | 'serial.register' | 'serial.scrap' | 'stock.transfer' | 'supplier.payment'
   | 'shift.open' | 'shift.close' | 'shift.variance' | 'part.delete' | 'part.update'
   | 'partner.add' | 'partner.share.update' | 'partner.capital.add' | 'partner.profit.reinvest' | 'partner.profile.update' | 'partner.withdrawal' | 'partner.advance' | 'partner.exit' | 'partner.settlement.payment' | 'partner.current_account' | 'bank.settlement' | 'bank.transfer' | 'capital.opening.create'
-  | 'treasury.income' | 'expense.update' | 'expense.delete' | 'customer.update' | 'customer.archive';
+  | 'treasury.income' | 'expense.update' | 'expense.delete' | 'customer.update' | 'customer.archive' | 'stocktake.resolve';
 
 export interface AuditEntry {
   id: string;
