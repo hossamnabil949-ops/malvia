@@ -2639,10 +2639,9 @@ export default function App() {
       window.alert('مراجعة الجرد متاحة للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
       return;
     }
-    if (reviewer === errorRecord.auditorName) {
-      window.alert('يجب أن تكون المراجعة بواسطة موظف مختلف عن الذي نفّذ العد.');
-      return;
-    }
+    // The session creator (manager) may review after the assigned employee
+    // completes the independent recount. Only the recount operator is barred
+    // from reviewing; final stock adjustment remains a separate approval step.
     const recountEmployeeId = session.items?.find(item => item.partId === errorRecord.partId)?.recountedById;
     if (recountEmployeeId && recountEmployeeId === currentUser?.employeeId) {
       window.alert('يجب أن تكون المراجعة بواسطة موظف مختلف عن منفّذ إعادة العد أيضاً.');
