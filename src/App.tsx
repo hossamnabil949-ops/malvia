@@ -2651,11 +2651,17 @@ export default function App() {
     const updated = inventoryErrors.map(e => e.id === errorId
       ? { ...e, stocktakeReviewedBy: reviewer }
       : e);
-    if (!persistChanges({ inventoryErrors: updated })) {
+    const relatedErrors = updated.filter(e => e.stocktakeSessionId === session.id);
+    const allReviewed = relatedErrors.length > 0 && relatedErrors.every(e => Boolean(e.stocktakeReviewedBy));
+    const updatedSessions = allReviewed
+      ? stocktakeSessions.map(item => item.id === session.id ? { ...item, status: 'reviewed' as const, reviewedById: currentUser?.employeeId, reviewedByName: reviewer } : item)
+      : stocktakeSessions;
+    if (!persistChanges({ inventoryErrors: updated, ...(allReviewed ? { stocktakeSessions: updatedSessions } : {}) })) {
       window.alert('تعذر حفظ مراجعة الجرد. لم يتم تغيير حالة السجل.');
       return;
     }
     setInventoryErrors(updated);
+    if (allReviewed) setStocktakeSessions(updatedSessions);
   };
 
   const handleRecordStocktakeRecount = (sessionId: string, partId: string, quantity: number) => {
@@ -2707,12 +2713,21 @@ export default function App() {
   ) => {
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
     if (!errorRecord || errorRecord.isCorrected) return;
-    if (errorRecord.stocktakeSessionId && !errorRecord.stocktakeReviewedBy) {
-      window.alert('لا يمكن اعتماد فرق الجرد قبل تسجيل مراجعة مستقلة بواسطة موظف آخر.');
+    const stocktakeSession = errorRecord.stocktakeSessionId
+      ? stocktakeSessions.find(item => item.id === errorRecord.stocktakeSessionId)
+      : undefined;
+    if (errorRecord.stocktakeSessionId && (!stocktakeSession || stocktakeSession.status !== 'reviewed' || !errorRecord.stocktakeReviewedBy)) {
+      window.alert('لا يمكن اعتماد فرق الجرد قبل اكتمال إعادة العد ومراجعة جميع فروقات الجلسة.');
       return;
     }
-    if (errorRecord.stocktakeSessionId && errorRecord.stocktakeReviewedBy === errorRecord.auditorName) {
-      window.alert('المراجع يجب أن يكون شخصاً مختلفاً عن منفذ العد.');
+    if (stocktakeSession && (stocktakeSession.reviewedById === currentUser?.employeeId
+      || stocktakeSession.createdById === currentUser?.employeeId
+      || errorRecord.stocktakeReviewedBy === (currentUser?.employeeName || 'مدير النظام'))) {
+      window.alert('يجب أن يكون اعتماد التسوية بواسطة شخص مستقل عن منفذ العد والمراجع.');
+      return;
+    }
+    if (stocktakeSession && stocktakeSession.items?.some(item => item.partId === errorRecord.partId && item.recountedById === currentUser?.employeeId)) {
+      window.alert('منفذ إعادة العد لا يمكنه اعتماد التسوية.');
       return;
     }
     if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
@@ -2778,11 +2793,17 @@ export default function App() {
     const nextMovements = [movement, ...stockMovements].slice(0, MAX_LOG_ENTRIES);
     const nextAudit = [audit, ...auditLog].slice(0, MAX_LOG_ENTRIES);
 
+    const relatedErrors = nextErrors.filter(e => e.stocktakeSessionId === errorRecord.stocktakeSessionId);
+    const sessionFullyApproved = Boolean(stocktakeSession && relatedErrors.length > 0 && relatedErrors.every(e => e.isCorrected));
+    const nextSessions = sessionFullyApproved
+      ? stocktakeSessions.map(item => item.id === stocktakeSession!.id ? { ...item, status: 'approved' as const, approvedById: currentUser?.employeeId, approvedByName: currentUser?.employeeName || 'مدير النظام' } : item)
+      : stocktakeSessions;
     // Persist all stocktake effects together so a partial local write cannot
     // leave the discrepancy marked corrected while stock remains unchanged.
     if (!persistChanges({
       parts: nextParts, inventoryErrors: nextErrors, stockLevels: nextStockLevels,
       stockMovements: nextMovements, auditLog: nextAudit,
+      ...(sessionFullyApproved ? { stocktakeSessions: nextSessions } : {}),
     })) {
       window.alert('تعذر حفظ تسوية الجرد. لم يتم اعتمادها؛ راجع مساحة التخزين وخذ نسخة احتياطية.');
       return;
@@ -2792,6 +2813,7 @@ export default function App() {
     setStockLevels(nextStockLevels);
     setStockMovements(nextMovements);
     setAuditLog(nextAudit);
+    if (sessionFullyApproved) setStocktakeSessions(nextSessions);
   };
 
   // Add Expense
