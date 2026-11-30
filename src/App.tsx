@@ -2719,15 +2719,25 @@ export default function App() {
       window.alert('لا يمكن اعتماد فرق الجرد قبل اكتمال إعادة العد ومراجعة جميع فروقات الجلسة.');
       return;
     }
-    if (stocktakeSession && (stocktakeSession.reviewedById === currentUser?.employeeId
-      || stocktakeSession.createdById === currentUser?.employeeId
-      || errorRecord.stocktakeReviewedBy === (currentUser?.employeeName || 'مدير النظام'))) {
-      window.alert('يجب أن يكون اعتماد التسوية بواسطة شخص مستقل عن منفذ العد والمراجع.');
-      return;
-    }
-    if (stocktakeSession && stocktakeSession.items?.some(item => item.partId === errorRecord.partId && item.recountedById === currentUser?.employeeId)) {
-      window.alert('منفذ إعادة العد لا يمكنه اعتماد التسوية.');
-      return;
+    if (stocktakeSession) {
+      const recountOperatorId = stocktakeSession.items?.find(item => item.partId === errorRecord.partId)?.recountedById;
+      const firstCountOperatorId = stocktakeSession.createdById;
+      const reviewerId = stocktakeSession.reviewedById;
+      const approverId = currentUser?.employeeId;
+      // Three-person control: first count/recount operator, reviewer, and
+      // final approver must be three distinct authenticated employee IDs.
+      if (!approverId || !firstCountOperatorId || !recountOperatorId || !reviewerId) {
+        window.alert('لا يمكن اعتماد التسوية قبل اكتمال هويات منفذ العد والمراجع والمعتمد. لم يتم تعديل المخزون.');
+        return;
+      }
+      if (approverId === firstCountOperatorId || approverId === recountOperatorId || approverId === reviewerId) {
+        window.alert('يجب أن يكون اعتماد التسوية بواسطة شخص مستقل عن منفذ العد والمراجع.');
+        return;
+      }
+      if (firstCountOperatorId === reviewerId || recountOperatorId === reviewerId || firstCountOperatorId === recountOperatorId) {
+        window.alert('بيانات الجرد لا تحقق فصل المهام بين منفذ العد والمراجع. راجع الجلسة قبل الاعتماد.');
+        return;
+      }
     }
     const verifiedRecountItem = stocktakeSession?.items?.find(item => item.partId === errorRecord.partId);
     if (stocktakeSession && (verifiedRecountItem?.recountQuantity === undefined || !verifiedRecountItem.recountedById)) {
