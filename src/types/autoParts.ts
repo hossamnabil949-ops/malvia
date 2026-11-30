@@ -54,6 +54,8 @@ export interface PartReservation {
   notes?: string;
 }
 
+export interface StocktakeSession { id:string; warehouseId:string; warehouseName:string; status:'assigned'|'in_progress'|'submitted'|'reviewed'|'approved'|'cancelled'; countMode:'barcode'|'manual'|'mixed'; blindCount:boolean; createdAt:string; createdById:string; createdByName:string; assignedEmployeeIds:string[]; assignedEmployeeNames:string[]; itemCount:number; discrepancyCount:number; submittedAt?:string; reviewedById?:string; reviewedByName?:string; approvedById?:string; approvedByName?:string; recounts?:{partId:string;employeeId:string;employeeName:string;quantity:number;countedAt:string}[]; notes?:string; }
+
 export interface InventoryDiscrepancyError {
   id: string;
   errorNumber: string;
