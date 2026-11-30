@@ -30,6 +30,7 @@ interface InventoryErrorsModalProps {
   currentEmployeeName: string;
   onRecordRecount: (sessionId: string, partId: string, quantity: number) => void;
   onRecordThirdRecount: (sessionId: string, partId: string, quantity: number) => void;
+  onResolveDifference: (sessionId: string, partId: string, quantity: number, reason: string) => void;
   canManageStocktake: boolean;
   onAddError: (error: InventoryDiscrepancyError) => void;
   onCorrectError: (errorId: string, action: InventoryDiscrepancyError['correctionAction']) => void;
@@ -47,6 +48,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
   currentEmployeeName,
   onRecordRecount,
   onRecordThirdRecount,
+  onResolveDifference,
   canManageStocktake,
   onAddError,
   onCorrectError,
@@ -67,6 +69,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showStocktakeSessions, setShowStocktakeSessions] = useState(false);
   const [recountInputs, setRecountInputs] = useState<Record<string, string>>({});
+  const [resolutionInputs, setResolutionInputs] = useState<Record<string, { quantity: string; reason: string }>>({});
 
   if (!isOpen) return null;
 
@@ -207,6 +210,21 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                     <button disabled={recountInputs[`third:${key}`] === undefined || recountInputs[`third:${key}`].trim() === '' || !Number.isFinite(Number(recountInputs[`third:${key}`])) || Number(recountInputs[`third:${key}`]) < 0} onClick={() => onRecordThirdRecount(session.id,item.partId,Number(recountInputs[`third:${key}`]))} className="px-3 rounded-lg bg-amber-600 text-white disabled:opacity-40">حفظ العد الثالث</button>
                   </div>}
                   {item.thirdRecountQuantity !== undefined && <div className="text-xs text-amber-200">العد الثالث بواسطة {item.thirdRecountedByName}: {item.thirdRecountQuantity}</div>}
+                  {item.thirdRecountQuantity !== undefined && item.thirdRecountQuantity !== item.countedQuantity && item.thirdRecountQuantity !== item.recountQuantity && canManageStocktake && currentEmployeeId !== session.createdById && currentEmployeeId !== item.recountedById && <div className="rounded-lg border border-violet-500/30 bg-violet-500/5 p-2 space-y-2">
+                    {item.resolutionQuantity === undefined ? <>
+                      <div className="text-xs font-bold text-violet-200">القراءات الثلاث مختلفة — يلزم قرار حسم من المدير</div>
+                      <select value={resolutionInputs[key]?.quantity ?? ''} onChange={event => setResolutionInputs(previous => ({ ...previous, [key]: { quantity: event.target.value, reason: previous[key]?.reason ?? '' } }))} className="h-9 w-full rounded-lg bg-surface-2 border border-neutral-700 px-2 text-white text-xs">
+                        <option value="">اختر الكمية النهائية من القراءات</option>
+                        {[item.countedQuantity, item.recountQuantity, item.thirdRecountQuantity].map((value, index) => <option key={index} value={value}>{['العد الأول','إعادة العد','العد الثالث'][index]}: {value}</option>)}
+                      </select>
+                      <textarea value={resolutionInputs[key]?.reason ?? ''} onChange={event => setResolutionInputs(previous => ({ ...previous, [key]: { quantity: previous[key]?.quantity ?? '', reason: event.target.value } }))} placeholder="سبب قرار المدير (إلزامي)" rows={2} className="w-full rounded-lg bg-surface-2 border border-neutral-700 p-2 text-white text-xs"/>
+                      <button disabled={!resolutionInputs[key]?.quantity || !resolutionInputs[key]?.reason?.trim()} onClick={() => onResolveDifference(session.id,item.partId,Number(resolutionInputs[key].quantity),resolutionInputs[key].reason)} className="px-3 py-2 rounded-lg bg-violet-700 text-white disabled:opacity-40 text-xs font-bold">تسجيل قرار الحسم</button>
+                    </> : <div className="text-xs text-violet-200 space-y-1">
+                      <div>الكمية النهائية المعتمدة: <b>{item.resolutionQuantity}</b></div>
+                      <div>قرار المدير: {item.resolutionReason}</div>
+                      <div>بواسطة {item.resolvedByName} • {item.resolvedAt ? new Date(item.resolvedAt).toLocaleString('ar-EG') : ''}</div>
+                    </div>}
+                  </div>}
                 </div>}
               </div>; })}
             </div>)}
