@@ -241,9 +241,22 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
               </div>)}
               {unknown.length > 0 && <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-200 space-y-1"><p className="font-bold flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" /> أكواد غير مسجّلة:</p><p className="font-mono break-all">{unknown.join(' • ')}</p></div>}
             </div>
-            <div className="p-3 border-t border-neutral-800 flex items-center justify-between gap-3">
-              <p className="text-[11px] text-neutral-400">{rows.length} صنف • {blind ? 'تم إخفاء الفروقات' : `${diffRows.length} فروقات`} <span className="block text-neutral-500">الاعتماد هنا يسجل الفروقات فقط ولا يغيّر رصيد المخزن.</span></p>
-              <div className="rounded-xl border border-neutral-700 p-3 space-y-2"><div className="text-xs font-bold text-white">إسناد جلسة الجرد إلى الموظفين</div><div className="flex flex-wrap gap-2">{employees.filter(e => e.id !== auditorId).map(e => <label key={e.id} className="text-xs flex items-center gap-1 text-neutral-300"><input type="checkbox" checked={assignedEmployeeIds.includes(e.id)} onChange={ev => setAssignedEmployeeIds(old => ev.target.checked ? [...old,e.id] : old.filter(id => id !== e.id))}/>{e.name}</label>)}</div><div className="text-[10px] text-neutral-400">اختر موظفاً واحداً على الأقل. تحفظ الجلسة ضمن بيانات المحل وتُزامن مع أجهزته.</div></div><button onClick={submit} disabled={rows.length === 0} className="px-5 h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-neutral-950 text-xs font-bold">إنهاء العد وتسجيل الفروقات</button>
+            <div className="p-3 border-t border-neutral-800 flex flex-col gap-3">
+              <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 space-y-3 w-full min-w-0">
+                <div className="flex items-center justify-between gap-2"><div className="text-sm font-bold text-white">إسناد جلسة الجرد إلى الموظفين</div><span className="text-[11px] text-sky-300">{assignedEmployeeIds.length} محدد</span></div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-36 overflow-y-auto">
+                  {employees.filter(e => e.id !== auditorId && e.status === 'نشط').map(e => <label key={e.id} className="flex items-center gap-2 rounded-lg border border-neutral-700 bg-surface-1 px-3 py-2 text-xs text-neutral-200 cursor-pointer">
+                    <input type="checkbox" checked={assignedEmployeeIds.includes(e.id)} onChange={ev => setAssignedEmployeeIds(old => ev.target.checked ? [...old,e.id] : old.filter(id => id !== e.id))}/>
+                    <span className="min-w-0 truncate">{e.name}</span><span className="mr-auto text-[10px] text-neutral-500">{e.role}</span>
+                  </label>)}
+                </div>
+                {employees.filter(e => e.id !== auditorId && e.status === 'نشط').length === 0 && <p className="text-xs text-amber-300">لا يوجد موظفون آخرون بحالة نشط لإسناد الجرد إليهم. راجع حالة الموظفين من إدارة الموظفين.</p>}
+                <p className="text-[10px] text-neutral-400">اختر موظفاً واحداً على الأقل. لا يمكن إسناد الجلسة لمن نفّذ العد الأول.</p>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[11px] text-neutral-400">{rows.length} صنف • {blind ? 'تم إخفاء الفروقات' : `${diffRows.length} فروقات`} <span className="block text-neutral-500">تسجيل الفروقات لا يغيّر رصيد المخزن.</span></p>
+                <button onClick={submit} disabled={rows.length === 0 || assignedEmployeeIds.length === 0} className="px-5 h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-neutral-950 text-xs font-bold">إنهاء العد وتسجيل الفروقات</button>
+              </div>
             </div>
           </>
         )}
