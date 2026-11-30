@@ -2721,21 +2721,21 @@ export default function App() {
     }
     if (stocktakeSession) {
       const recountOperatorId = stocktakeSession.items?.find(item => item.partId === errorRecord.partId)?.recountedById;
-      const firstCountOperatorId = stocktakeSession.createdById;
       const reviewerId = stocktakeSession.reviewedById;
       const approverId = currentUser?.employeeId;
-      // Three-person control: first count/recount operator, reviewer, and
-      // final approver must be three distinct authenticated employee IDs.
-      if (!approverId || !firstCountOperatorId || !recountOperatorId || !reviewerId) {
-        window.alert('لا يمكن اعتماد التسوية قبل اكتمال هويات منفذ العد والمراجع والمعتمد. لم يتم تعديل المخزون.');
+      // Small-shop workflow: the manager may review and approve the same
+      // stocktake. Only the employee who performed the recount is barred
+      // from approving the resulting adjustment.
+      if (!approverId || !recountOperatorId || !reviewerId) {
+        window.alert('لا يمكن اعتماد التسوية قبل اكتمال بيانات منفذ إعادة العد والمراجع والمعتمد. لم يتم تعديل المخزون.');
         return;
       }
-      if (approverId === firstCountOperatorId || approverId === recountOperatorId || approverId === reviewerId) {
-        window.alert('يجب أن يكون اعتماد التسوية بواسطة شخص مستقل عن منفذ العد والمراجع.');
+      if (approverId === recountOperatorId) {
+        window.alert('لا يمكن لمنفذ إعادة العد اعتماد تسوية الجرد بنفسه. يجب أن يعتمدها المدير أو مسؤول آخر.');
         return;
       }
-      if (recountOperatorId === reviewerId || firstCountOperatorId === recountOperatorId) {
-        window.alert('بيانات الجرد لا تحقق فصل المهام بين منفذ العد والمراجع. راجع الجلسة قبل الاعتماد.');
+      if (reviewerId === recountOperatorId) {
+        window.alert('بيانات الجرد غير صحيحة: منفذ إعادة العد لا يمكنه مراجعة الجرد واعتماده.');
         return;
       }
     }
