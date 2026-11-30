@@ -2629,6 +2629,11 @@ export default function App() {
   const handleReviewInventoryError = (errorId: string) => {
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
     if (!errorRecord || errorRecord.isCorrected || !errorRecord.stocktakeSessionId) return;
+    const session = stocktakeSessions.find(item => item.id === errorRecord.stocktakeSessionId);
+    if (!session || session.status !== 'recount_submitted') {
+      window.alert('لا يمكن مراجعة الفرق قبل اكتمال إعادة العد بواسطة الموظف المكلّف.');
+      return;
+    }
     const reviewer = currentUser?.employeeName || 'مدير النظام';
     if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
       window.alert('مراجعة الجرد متاحة للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
@@ -2636,6 +2641,11 @@ export default function App() {
     }
     if (reviewer === errorRecord.auditorName) {
       window.alert('يجب أن تكون المراجعة بواسطة موظف مختلف عن الذي نفّذ العد.');
+      return;
+    }
+    const recountEmployeeId = session.items?.find(item => item.partId === errorRecord.partId)?.recountedById;
+    if (recountEmployeeId && recountEmployeeId === currentUser?.employeeId) {
+      window.alert('يجب أن تكون المراجعة بواسطة موظف مختلف عن منفّذ إعادة العد أيضاً.');
       return;
     }
     const updated = inventoryErrors.map(e => e.id === errorId
@@ -2646,6 +2656,41 @@ export default function App() {
       return;
     }
     setInventoryErrors(updated);
+  };
+
+  const handleRecordStocktakeRecount = (sessionId: string, partId: string, quantity: number) => {
+    const employeeId = currentUser?.employeeId || '';
+    const employeeName = currentUser?.employeeName || '';
+    const session = stocktakeSessions.find(item => item.id === sessionId);
+    if (!session || !employeeId || !session.assignedEmployeeIds.includes(employeeId)) {
+      window.alert('هذه الجلسة غير مسندة إلى حساب الموظف الحالي.');
+      return;
+    }
+    if (session.createdById === employeeId) {
+      window.alert('إعادة العد يجب أن ينفذها موظف مختلف عن منفذ العد الأول.');
+      return;
+    }
+    if (!Number.isFinite(quantity) || quantity < 0) return;
+    const target = session.items?.find(item => item.partId === partId);
+    if (!target || target.recountQuantity !== undefined) return;
+    const now = new Date().toISOString();
+    const items = (session.items || []).map(item => item.partId === partId
+      ? { ...item, recountQuantity: quantity, recountedById: employeeId, recountedByName: employeeName, recountedAt: now }
+      : item);
+    const complete = items.length > 0 && items.every(item => item.recountQuantity !== undefined);
+    const updatedSession: StocktakeSession = {
+      ...session,
+      items,
+      status: complete ? 'recount_submitted' : 'in_progress',
+      recountSubmittedAt: complete ? now : undefined,
+      recounts: [...(session.recounts || []), { partId, employeeId, employeeName, quantity, countedAt: now }],
+    };
+    const updatedSessions = stocktakeSessions.map(item => item.id === sessionId ? updatedSession : item);
+    if (!persistChanges({ stocktakeSessions: updatedSessions })) {
+      window.alert('تعذر حفظ إعادة العد؛ لم يتم اعتماد الكمية.');
+      return;
+    }
+    setStocktakeSessions(updatedSessions);
   };
 
   const handleDeleteInventoryError = (errorId: string) => {
@@ -4252,6 +4297,10 @@ export default function App() {
           onClose={() => setShowInventoryErrors(false)}
           parts={parts}
           errors={inventoryErrors}
+          stocktakeSessions={stocktakeSessions}
+          currentEmployeeId={currentUser?.employeeId || ''}
+          currentEmployeeName={currentUser?.employeeName || 'المستخدم الحالي'}
+          onRecordRecount={handleRecordStocktakeRecount}
           onAddError={handleAddInventoryError}
           onCorrectError={handleCorrectInventoryError}
           onReviewError={handleReviewInventoryError}
