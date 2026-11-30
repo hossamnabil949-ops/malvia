@@ -4339,6 +4339,7 @@ export default function App() {
           warehouses={warehouses}
           stockLevels={stockLevels}
           auditorName={currentUser?.employeeName || 'مدير النظام'}
+          auditorId={currentUser?.employeeId || 'owner'}
           onAddError={handleAddInventoryError}
           employees={employees}
           onCreateSession={(session) => { const next = [session, ...stocktakeSessions]; if (!persistChanges({ stocktakeSessions: next })) { window.alert('تعذر حفظ جلسة الجرد؛ لم يتم تأكيد إنشائها.'); return false; } setStocktakeSessions(next); return true; }}
