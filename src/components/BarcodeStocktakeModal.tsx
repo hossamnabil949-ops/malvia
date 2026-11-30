@@ -53,7 +53,8 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
   const [scope, setScope] = useState<ScopeMode>('selected');
   const [category, setCategory] = useState('');
   const [brand, setBrand] = useState('');
-  const [blind, setBlind] = useState(false);\n  const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<string[]>([]);
+  const [blind, setBlind] = useState(false);
+  const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<string[]>([]);
   const [draftRestored, setDraftRestored] = useState(false);
 
   const categories = useMemo(() => Array.from(new Set(parts.map(p => p.category).filter(Boolean))).sort(), [parts]);
