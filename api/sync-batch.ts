@@ -4,7 +4,7 @@ const policy: Record<string, string[]> = {
   employees: ['canManageSettings'], settings: ['canManageSettings'], accountingAccounts: ['canManageSettings','canManageTreasury'], accountingPeriods: ['canManageSettings','canManageTreasury'], accountingJournalEntries: ['canManageSettings','canManageTreasury'], partners: ['canManagePartners'], partnerWithdrawals: ['canManagePartners'], partnerCurrentAccountTransactions: ['canManagePartners','canManageTreasury'], partnerExitSettlements: ['canManagePartners'], partnerSettlementPayments: ['canManagePartners'], openingBalances: ['canManageSettings','canManageTreasury'],
   parts: ['canManageInventory','canManagePurchases','canReceivePurchases','canSellPos'], stockLevels: ['canManageInventory','canManagePurchases','canReceivePurchases','canSellPos'],
   stockBatches: ['canManageInventory','canManagePurchases','canReceivePurchases','canSellPos'], serialUnits: ['canManageInventory','canManagePurchases','canReceivePurchases','canSellPos'],
-  inventoryErrors: ['canManageInventory'], stockTransfers: ['canManageInventory'], warehouses: ['canManageInventory'],
+  inventoryErrors: ['canManageInventory'], stocktakeSessions: ['canManageInventory'], stockTransfers: ['canManageInventory'], warehouses: ['canManageInventory'],
   invoices: ['canSellPos'], salesDrafts: ['canSellPos'], salesReturns: ['canSellPos'], loyaltyLedger: ['canSellPos'], customers: ['canSellPos','canManageTreasury'],
   suppliers: ['canManagePurchases','canReceivePurchases','canManageTreasury'], supplierPayments: ['canManagePurchases','canManageTreasury'],
   supplierPaymentSchedules: ['canManagePurchases','canManageTreasury'], purchaseInvoices: ['canManagePurchases','canReceivePurchases'],
