@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, ScanBarcode, Trash2, CheckCircle2, AlertTriangle, Minus, Plus, Search, ClipboardList, Download, Save } from 'lucide-react';
-import { AutoPart, InventoryDiscrepancyError, Warehouse, StockLevel } from '../types/autoParts';
+import { AutoPart, InventoryDiscrepancyError, Warehouse, StockLevel, Employee, StocktakeSession } from '../types/autoParts';
 import { MAIN_WAREHOUSE_ID, MAIN_WAREHOUSE_NAME, availableIn } from '../utils/warehouseLogic';
 import { BarcodeScanButton, useBarcodeWedge } from './BarcodeScanner';
 import { beep, cleanBarcode, findPartByBarcode } from '../utils/barcodeLookup';
@@ -39,7 +39,7 @@ const getDraftKey = () => {
 };
 
 // جرد متعدد الطرق. لا يغيّر الأرصدة؛ يسجل الفروقات للمراجعة والتسوية المنفصلة.
-export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts, warehouses, stockLevels, auditorName, onAddError }) => {
+export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts, warehouses, stockLevels, auditorName, employees, onCreateSession, onAddError }) => {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [snapshotStocks, setSnapshotStocks] = useState<Record<string, number>>({});
   const [warehouseId, setWarehouseId] = useState<string>(MAIN_WAREHOUSE_ID);
@@ -53,7 +53,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
   const [scope, setScope] = useState<ScopeMode>('selected');
   const [category, setCategory] = useState('');
   const [brand, setBrand] = useState('');
-  const [blind, setBlind] = useState(false);
+  const [blind, setBlind] = useState(false);\n  const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<string[]>([]);
   const [draftRestored, setDraftRestored] = useState(false);
 
   const categories = useMemo(() => Array.from(new Set(parts.map(p => p.category).filter(Boolean))).sort(), [parts]);
@@ -150,6 +150,10 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
   const submit = () => {
     const today = new Date().toISOString().slice(0, 10);
     const sessionId = `STK-${Date.now()}`;
+    const assigned = employees.filter(e => assignedEmployeeIds.includes(e.id));
+    if (assigned.length === 0) { setStatus('اختر موظفاً واحداً على الأقل لإسناد جلسة الجرد إليه.'); return; }
+    const session: StocktakeSession = { id: sessionId, warehouseId, warehouseName: warehouseId === MAIN_WAREHOUSE_ID ? MAIN_WAREHOUSE_NAME : (warehouses.find(w => w.id === warehouseId)?.name || 'مخزن'), status: 'submitted', countMode: mode, blindCount: blind, createdAt: new Date().toISOString(), createdById: employees.find(e => e.name === auditorName)?.id || 'owner', createdByName: auditorName, assignedEmployeeIds: assigned.map(e => e.id), assignedEmployeeNames: assigned.map(e => e.name), itemCount: rows.length, discrepancyCount: diffRows.length, submittedAt: new Date().toISOString() };
+    if (!onCreateSession(session)) { setStatus('تعذر حفظ جلسة الجرد؛ لم يتم إنهاؤها.'); return; }
     diffRows.forEach(({ part, snapshot, counted, diff }, i) => onAddError({
       id: `err-stocktake-${Date.now()}-${i}`,
       errorNumber: `STK-${Date.now().toString().slice(-6)}-${i + 1}`,
@@ -235,7 +239,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
             </div>
             <div className="p-3 border-t border-neutral-800 flex items-center justify-between gap-3">
               <p className="text-[11px] text-neutral-400">{rows.length} صنف • {blind ? 'تم إخفاء الفروقات' : `${diffRows.length} فروقات`} <span className="block text-neutral-500">الاعتماد هنا يسجل الفروقات فقط ولا يغيّر رصيد المخزن.</span></p>
-              <button onClick={submit} disabled={rows.length === 0} className="px-5 h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-neutral-950 text-xs font-bold">إنهاء العد وتسجيل الفروقات</button>
+              <div className="rounded-xl border border-neutral-700 p-3 space-y-2"><div className="text-xs font-bold text-white">إسناد جلسة الجرد إلى الموظفين</div><div className="flex flex-wrap gap-2">{employees.filter(e => e.id !== employees.find(x => x.name === auditorName)?.id).map(e => <label key={e.id} className="text-xs flex items-center gap-1 text-neutral-300"><input type="checkbox" checked={assignedEmployeeIds.includes(e.id)} onChange={ev => setAssignedEmployeeIds(old => ev.target.checked ? [...old,e.id] : old.filter(id => id !== e.id))}/>{e.name}</label>)}</div><div className="text-[10px] text-neutral-400">اختر موظفاً واحداً على الأقل. تحفظ الجلسة ضمن بيانات المحل وتُزامن مع أجهزته.</div></div><button onClick={submit} disabled={rows.length === 0} className="px-5 h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-neutral-950 text-xs font-bold">إنهاء العد وتسجيل الفروقات</button>
             </div>
           </>
         )}
