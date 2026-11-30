@@ -2730,6 +2730,12 @@ export default function App() {
       window.alert('منفذ إعادة العد لا يمكنه اعتماد التسوية.');
       return;
     }
+    const verifiedRecountItem = stocktakeSession?.items?.find(item => item.partId === errorRecord.partId);
+    if (stocktakeSession && (verifiedRecountItem?.recountQuantity === undefined || !verifiedRecountItem.recountedById)) {
+      window.alert('لا يمكن اعتماد الفرق دون كمية إعادة عد محفوظة ومعرّف منفذها. لم يتم تعديل المخزون.');
+      return;
+    }
+    const approvedPhysicalQuantity = stocktakeSession ? verifiedRecountItem!.recountQuantity! : errorRecord.actualPhysicalStock;
     if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
       window.alert('اعتماد فروقات الجرد متاح للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
       return;
@@ -2756,10 +2762,14 @@ export default function App() {
       window.alert('رصيد المخزن تغيّر بعد تسجيل الجرد. أعد الجرد قبل اعتماد الفرق؛ لم يتم تعديل أي رصيد.');
       return;
     }
-    const adjustedWarehouseStock = currentWarehouseStock + errorRecord.differenceQty;
-    const adjustedStock = targetPart.stockQuantity + errorRecord.differenceQty;
-    if (!Number.isFinite(adjustedWarehouseStock) || adjustedWarehouseStock < 0
-      || adjustedWarehouseStock !== errorRecord.actualPhysicalStock
+    // For a session-based stocktake, the independently saved recount is the
+    // authoritative physical quantity. Never post the first count by mistake.
+    const approvedDifference = approvedPhysicalQuantity - snapshotWarehouseStock;
+    const adjustedWarehouseStock = currentWarehouseStock + approvedDifference;
+    const adjustedStock = targetPart.stockQuantity + approvedDifference;
+    if (!Number.isFinite(approvedPhysicalQuantity) || approvedPhysicalQuantity < 0
+      || !Number.isFinite(adjustedWarehouseStock) || adjustedWarehouseStock < 0
+      || adjustedWarehouseStock !== approvedPhysicalQuantity
       || !Number.isFinite(adjustedStock) || adjustedStock < 0) {
       window.alert('فرق الجرد لا ينتج رصيداً صحيحاً. لم يتم اعتماد التسوية.');
       return;
@@ -2770,11 +2780,11 @@ export default function App() {
     const date = at.slice(0, 10);
     const updatedPart = { ...targetPart, stockQuantity: adjustedStock, updatedAt: date };
     const updatedRecord: InventoryDiscrepancyError = {
-      ...errorRecord, isCorrected: true, correctionAction: action, correctedDate: date, correctedBy: currentUser?.employeeName || 'مدير النظام', stocktakeApprovedBy: currentUser?.employeeName || 'مدير النظام',
+      ...errorRecord, actualPhysicalStock: approvedPhysicalQuantity, differenceQty: approvedDifference, estimatedFinancialImpact: Math.abs(approvedDifference) * (targetPart.costPrice || 0), isCorrected: true, correctionAction: action, correctedDate: date, correctedBy: currentUser?.employeeName || 'مدير النظام', stocktakeApprovedBy: currentUser?.employeeName || 'مدير النظام',
     };
     const nextParts = parts.map(p => p.id === targetPart.id ? updatedPart : p);
     const nextErrors = inventoryErrors.map(e => e.id === errorId ? updatedRecord : e);
-    const nextStockLevels = adjustLevel(stockLevels, targetPart.id, targetWarehouseId, errorRecord.differenceQty);
+    const nextStockLevels = adjustLevel(stockLevels, targetPart.id, targetWarehouseId, approvedDifference);
     const delta = adjustedStock - targetPart.stockQuantity;
     const movement: StockMovement = {
       id: `MOV-STOCKTAKE-${errorRecord.id}`, at, partId: targetPart.id,
