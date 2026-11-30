@@ -12,6 +12,8 @@ interface Props {
   warehouses: Warehouse[];
   stockLevels: StockLevel[];
   auditorName: string;
+  employees: Employee[];
+  onCreateSession: (session: StocktakeSession) => boolean;
   onAddError: (error: InventoryDiscrepancyError) => void;
 }
 
