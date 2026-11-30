@@ -2642,9 +2642,17 @@ export default function App() {
     // The session creator (manager) may review after the assigned employee
     // completes the independent recount. Only the recount operator is barred
     // from reviewing; final stock adjustment remains a separate approval step.
-    const recountEmployeeId = session.items?.find(item => item.partId === errorRecord.partId)?.recountedById;
+    const sessionItem = session.items?.find(item => item.partId === errorRecord.partId);
+    const recountEmployeeId = sessionItem?.recountedById;
     if (recountEmployeeId && recountEmployeeId === currentUser?.employeeId) {
       window.alert('يجب أن تكون المراجعة بواسطة موظف مختلف عن منفّذ إعادة العد أيضاً.');
+      return;
+    }
+    // A second count that differs from the first is not silently accepted.
+    // Block review/approval until a documented resolution is implemented.
+    if (sessionItem && sessionItem.recountQuantity !== undefined
+      && sessionItem.recountQuantity !== sessionItem.countedQuantity) {
+      window.alert(`يوجد اختلاف بين العد الأول (${sessionItem.countedQuantity}) وإعادة العد (${sessionItem.recountQuantity}). لا يمكن إكمال المراجعة أو اعتماد التسوية قبل حسم الاختلاف وإعادة العد.`);
       return;
     }
     const updated = inventoryErrors.map(e => e.id === errorId
