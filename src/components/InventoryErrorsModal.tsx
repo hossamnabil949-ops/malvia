@@ -18,13 +18,17 @@ import {
   Camera,
   Upload
 } from 'lucide-react';
-import { AutoPart, InventoryDiscrepancyError } from '../types/autoParts';
+import { AutoPart, InventoryDiscrepancyError, StocktakeSession } from '../types/autoParts';
 
 interface InventoryErrorsModalProps {
   isOpen: boolean;
   onClose: () => void;
   parts: AutoPart[];
   errors: InventoryDiscrepancyError[];
+  stocktakeSessions: StocktakeSession[];
+  currentEmployeeId: string;
+  currentEmployeeName: string;
+  onRecordRecount: (sessionId: string, partId: string, quantity: number) => void;
   onAddError: (error: InventoryDiscrepancyError) => void;
   onCorrectError: (errorId: string, action: InventoryDiscrepancyError['correctionAction']) => void;
   onReviewError: (errorId: string) => void;
@@ -36,6 +40,10 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
   onClose,
   parts,
   errors,
+  stocktakeSessions,
+  currentEmployeeId,
+  currentEmployeeName,
+  onRecordRecount,
   onAddError,
   onCorrectError,
   onReviewError,
@@ -53,6 +61,8 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
   const [notes, setNotes] = useState<string>('');
   const [imageUrl, setImageUrl] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showStocktakeSessions, setShowStocktakeSessions] = useState(false);
+  const [recountInputs, setRecountInputs] = useState<Record<string, string>>({});
 
   if (!isOpen) return null;
 
@@ -155,6 +165,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <button onClick={() => setShowStocktakeSessions(value => !value)} className="px-3 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold">جلسات الجرد ({stocktakeSessions.length})</button>
             <button
               onClick={() => setShowAddForm(true)}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-[#ffffff] font-black text-xs shadow-md shadow-rose-600/30 transition-all active:scale-95"
@@ -174,6 +185,21 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
 
         {/* Content Body */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
+          {showStocktakeSessions && <section className="rounded-2xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-3">
+            <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-white">جلسات الجرد المسندة إليك</h3><span className="text-[10px] text-neutral-400">{currentEmployeeName}</span></div>
+            {stocktakeSessions.filter(session => session.assignedEmployeeIds.includes(currentEmployeeId) && ['submitted','in_progress','recount_submitted'].includes(session.status)).map(session => <div key={session.id} className="rounded-xl border border-neutral-700 bg-surface-1 p-3 space-y-2">
+              <div className="flex flex-wrap justify-between gap-2 text-xs"><b>{session.id} — {session.warehouseName}</b><span className="text-sky-300">{session.status === 'recount_submitted' ? 'إعادة العد مكتملة' : 'مطلوب إعادة العد'}</span></div>
+              <p className="text-[10px] text-neutral-400">العد الأول بواسطة {session.createdByName} • {session.items?.length || 0} صنف</p>
+              {(session.items || []).map(item => { const key = `${session.id}:${item.partId}`; const alreadyCounted = item.recountQuantity !== undefined; return <div key={item.partId} className="grid grid-cols-[1fr_70px_90px_auto] items-center gap-2 border-t border-neutral-800 pt-2 text-[11px]">
+                <div className="min-w-0"><div className="font-bold truncate">{item.partName}</div><div className="text-neutral-500">{item.partNumber} • {session.blindCount ? 'رصيد النظام مخفي' : `رصيد النظام: ${item.systemQuantity}`} • العد الأول: {item.countedQuantity}</div></div>
+                <span className="text-neutral-400">إعادة العد</span>
+                <input type="number" min="0" disabled={alreadyCounted || session.status === 'recount_submitted'} value={recountInputs[key] ?? (alreadyCounted ? String(item.recountQuantity) : '')} onChange={event => setRecountInputs(previous => ({ ...previous, [key]: event.target.value }))} placeholder="الكمية" className="h-8 w-full rounded-lg bg-surface-2 border border-neutral-700 px-2 text-white" />
+                <button disabled={alreadyCounted || session.status === 'recount_submitted' || recountInputs[key] === undefined || recountInputs[key].trim() === '' || !Number.isFinite(Number(recountInputs[key])) || Number(recountInputs[key]) < 0} onClick={() => onRecordRecount(session.id,item.partId,Number(recountInputs[key]))} className="px-2 py-1 rounded-lg bg-sky-700 text-white disabled:opacity-40">حفظ</button>
+                {alreadyCounted && <div className="col-span-4 text-[10px] text-emerald-300">تمت إعادة العد بواسطة {item.recountedByName}: {item.recountQuantity}</div>}
+              </div>; })}
+            </div>)}
+            {!stocktakeSessions.some(session => session.assignedEmployeeIds.includes(currentEmployeeId) && ['submitted','in_progress','recount_submitted'].includes(session.status)) && <p className="text-xs text-neutral-500">لا توجد جلسات مسندة إليك حالياً.</p>}
+          </section>}
           
           {/* Summary KPIs */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
