@@ -2734,7 +2734,7 @@ export default function App() {
         window.alert('يجب أن يكون اعتماد التسوية بواسطة شخص مستقل عن منفذ العد والمراجع.');
         return;
       }
-      if (firstCountOperatorId === reviewerId || recountOperatorId === reviewerId || firstCountOperatorId === recountOperatorId) {
+      if (recountOperatorId === reviewerId || firstCountOperatorId === recountOperatorId) {
         window.alert('بيانات الجرد لا تحقق فصل المهام بين منفذ العد والمراجع. راجع الجلسة قبل الاعتماد.');
         return;
       }
