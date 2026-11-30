@@ -23,7 +23,8 @@ import {
   UserSession,
   CarModel,
   PartReservation,
-  InventoryDiscrepancyError,\n  StocktakeSession,
+  InventoryDiscrepancyError,
+  StocktakeSession,
   AuditEntry,
   StockMovement,
   Warehouse,
@@ -271,7 +272,8 @@ export function loadTenantStoreData(tenant: TenantLicense) {
     partnerSettlementPayments: loadResource<PartnerSettlementPayment[]>('partnerSettlementPayments', []),
     carModels: loadResource<CarModel[]>('carModels', INITIAL_CAR_MODELS),
     reservations: loadResource<PartReservation[]>('reservations', INITIAL_RESERVATIONS),
-    inventoryErrors: loadResource<InventoryDiscrepancyError[]>('inventoryErrors', INITIAL_INVENTORY_ERRORS),\n    stocktakeSessions: loadResource<StocktakeSession[]>('stocktakeSessions', []),
+    inventoryErrors: loadResource<InventoryDiscrepancyError[]>('inventoryErrors', INITIAL_INVENTORY_ERRORS),
+    stocktakeSessions: loadResource<StocktakeSession[]>('stocktakeSessions', []),
     auditLog: loadResource<AuditEntry[]>('auditLog', []),
     stockMovements: loadResource<StockMovement[]>('stockMovements', []),
     shifts: loadResource<Shift[]>('shifts', []),
@@ -317,7 +319,8 @@ export function saveTenantStoreData(
     partnerSettlementPayments?: PartnerSettlementPayment[];
     carModels?: CarModel[];
     reservations?: PartReservation[];
-    inventoryErrors?: InventoryDiscrepancyError[];\n    stocktakeSessions?: StocktakeSession[];
+    inventoryErrors?: InventoryDiscrepancyError[];
+    stocktakeSessions?: StocktakeSession[];
     auditLog?: AuditEntry[];
     stockMovements?: StockMovement[];
     shifts?: Shift[];
