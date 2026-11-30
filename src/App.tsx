@@ -2748,6 +2748,11 @@ export default function App() {
       }
     }
     const verifiedRecountItem = stocktakeSession?.items?.find(item => item.partId === errorRecord.partId);
+    if (stocktakeSession && verifiedRecountItem?.recountQuantity !== undefined
+      && verifiedRecountItem.recountQuantity !== verifiedRecountItem.countedQuantity) {
+      window.alert(`يوجد اختلاف غير محسوم بين العد الأول (${verifiedRecountItem.countedQuantity}) وإعادة العد (${verifiedRecountItem.recountQuantity}). أوقف النظام التسوية حتى حسم الاختلاف.`);
+      return;
+    }
     if (stocktakeSession && (verifiedRecountItem?.recountQuantity === undefined || !verifiedRecountItem.recountedById)) {
       window.alert('لا يمكن اعتماد الفرق دون كمية إعادة عد محفوظة ومعرّف منفذها. لم يتم تعديل المخزون.');
       return;
