@@ -29,6 +29,8 @@ interface InventoryErrorsModalProps {
   currentEmployeeId: string;
   currentEmployeeName: string;
   onRecordRecount: (sessionId: string, partId: string, quantity: number) => void;
+  onRecordThirdRecount: (sessionId: string, partId: string, quantity: number) => void;
+  canManageStocktake: boolean;
   onAddError: (error: InventoryDiscrepancyError) => void;
   onCorrectError: (errorId: string, action: InventoryDiscrepancyError['correctionAction']) => void;
   onReviewError: (errorId: string) => void;
@@ -44,6 +46,8 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
   currentEmployeeId,
   currentEmployeeName,
   onRecordRecount,
+  onRecordThirdRecount,
+  canManageStocktake,
   onAddError,
   onCorrectError,
   onReviewError,
@@ -187,7 +191,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
         <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
           {showStocktakeSessions && <section className="rounded-2xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-3">
             <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-white">جلسات الجرد المسندة إليك</h3><span className="text-[10px] text-neutral-400">{currentEmployeeName}</span></div>
-            {stocktakeSessions.filter(session => session.assignedEmployeeIds.includes(currentEmployeeId) && ['submitted','in_progress','recount_submitted'].includes(session.status)).map(session => <div key={session.id} className="rounded-xl border border-neutral-700 bg-surface-1 p-3 space-y-2">
+            {stocktakeSessions.filter(session => (session.assignedEmployeeIds.includes(currentEmployeeId) || canManageStocktake) && ['submitted','in_progress','recount_submitted','reviewed'].includes(session.status)).map(session => <div key={session.id} className="rounded-xl border border-neutral-700 bg-surface-1 p-3 space-y-2">
               <div className="flex flex-wrap justify-between gap-2 text-xs"><b>{session.id} — {session.warehouseName}</b><span className="text-sky-300">{session.status === 'recount_submitted' ? 'إعادة العد مكتملة' : 'مطلوب إعادة العد'}</span></div>
               <p className="text-[10px] text-neutral-400">العد الأول بواسطة {session.createdByName} • {session.items?.length || 0} صنف</p>
               {(session.items || []).map(item => { const key = `${session.id}:${item.partId}`; const alreadyCounted = item.recountQuantity !== undefined; return <div key={item.partId} className="grid grid-cols-[1fr_70px_90px_auto] items-center gap-2 border-t border-neutral-800 pt-2 text-[11px]">
@@ -196,9 +200,17 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                 <input type="number" min="0" disabled={alreadyCounted || session.status === 'recount_submitted'} value={recountInputs[key] ?? (alreadyCounted ? String(item.recountQuantity) : '')} onChange={event => setRecountInputs(previous => ({ ...previous, [key]: event.target.value }))} placeholder="الكمية" className="h-8 w-full rounded-lg bg-surface-2 border border-neutral-700 px-2 text-white" />
                 <button disabled={alreadyCounted || session.status === 'recount_submitted' || recountInputs[key] === undefined || recountInputs[key].trim() === '' || !Number.isFinite(Number(recountInputs[key])) || Number(recountInputs[key]) < 0} onClick={() => onRecordRecount(session.id,item.partId,Number(recountInputs[key]))} className="px-2 py-1 rounded-lg bg-sky-700 text-white disabled:opacity-40">حفظ</button>
                 {alreadyCounted && <div className="col-span-4 text-[10px] text-emerald-300">تمت إعادة العد بواسطة {item.recountedByName}: {item.recountQuantity}</div>}
+                {alreadyCounted && item.recountQuantity !== item.countedQuantity && <div className="col-span-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 space-y-2">
+                  <div className="text-amber-300">اختلاف بين العد الأول وإعادة العد: {item.countedQuantity} مقابل {item.recountQuantity}</div>
+                  {item.thirdRecountQuantity === undefined && canManageStocktake && currentEmployeeId !== session.createdById && currentEmployeeId !== item.recountedById && <div className="flex gap-2">
+                    <input type="number" min="0" value={recountInputs[`third:${key}`] ?? ''} onChange={event => setRecountInputs(previous => ({ ...previous, [`third:${key}`]: event.target.value }))} placeholder="العد الثالث المستقل" className="h-8 min-w-0 flex-1 rounded-lg bg-surface-2 border border-neutral-700 px-2 text-white"/>
+                    <button disabled={recountInputs[`third:${key}`] === undefined || recountInputs[`third:${key}`].trim() === '' || !Number.isFinite(Number(recountInputs[`third:${key}`])) || Number(recountInputs[`third:${key}`]) < 0} onClick={() => onRecordThirdRecount(session.id,item.partId,Number(recountInputs[`third:${key}`]))} className="px-3 rounded-lg bg-amber-600 text-white disabled:opacity-40">حفظ العد الثالث</button>
+                  </div>}
+                  {item.thirdRecountQuantity !== undefined && <div className="text-xs text-amber-200">العد الثالث بواسطة {item.thirdRecountedByName}: {item.thirdRecountQuantity}</div>}
+                </div>}
               </div>; })}
             </div>)}
-            {!stocktakeSessions.some(session => session.assignedEmployeeIds.includes(currentEmployeeId) && ['submitted','in_progress','recount_submitted'].includes(session.status)) && <p className="text-xs text-neutral-500">لا توجد جلسات مسندة إليك حالياً.</p>}
+            {!stocktakeSessions.some(session => (session.assignedEmployeeIds.includes(currentEmployeeId) || canManageStocktake) && ['submitted','in_progress','recount_submitted','reviewed'].includes(session.status)) && <p className="text-xs text-neutral-500">لا توجد جلسات مسندة إليك حالياً.</p>}
           </section>}
           
           {/* Summary KPIs */}
