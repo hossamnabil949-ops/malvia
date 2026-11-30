@@ -40,7 +40,8 @@ import {
   TenantLicense, 
   UserSession,
   CarModel,
-  InventoryDiscrepancyError,\n  StocktakeSession,
+  InventoryDiscrepancyError,
+  StocktakeSession,
   PaymentMethod,
   ProfitDistributionRecord,
   PartnerWithdrawal,
@@ -175,7 +176,8 @@ export default function App() {
   const [partnerExitSettlements, setPartnerExitSettlements] = useState<PartnerExitSettlement[]>([]);
   const [partnerSettlementPayments, setPartnerSettlementPayments] = useState<PartnerSettlementPayment[]>([]);
   const [carModels, setCarModels] = useState<CarModel[]>([]);
-  const [inventoryErrors, setInventoryErrors] = useState<InventoryDiscrepancyError[]>([]);\n  const [stocktakeSessions, setStocktakeSessions] = useState<StocktakeSession[]>([]);
+  const [inventoryErrors, setInventoryErrors] = useState<InventoryDiscrepancyError[]>([]);
+  const [stocktakeSessions, setStocktakeSessions] = useState<StocktakeSession[]>([]);
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
@@ -299,7 +301,8 @@ export default function App() {
     setPartnerExitSettlements(data.partnerExitSettlements || []);
     setPartnerSettlementPayments(data.partnerSettlementPayments || []);
     setCarModels(modelsData);
-    setInventoryErrors(data.inventoryErrors);\n    setStocktakeSessions(data.stocktakeSessions || []);
+    setInventoryErrors(data.inventoryErrors);
+    setStocktakeSessions(data.stocktakeSessions || []);
     setAuditLog(data.auditLog || []);
     setStockMovements(data.stockMovements || []);
     setWarehouses(data.warehouses || []);
