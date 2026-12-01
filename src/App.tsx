@@ -4387,7 +4387,7 @@ export default function App() {
             integrityData={{
               invoices, purchaseInvoices, salesReturns, purchaseReturns, treasury,
               bankAccounts, bankLedgerEntries, accountingJournalEntries, stockMovements,
-              parts, supplierPayments, expenses, cheques,
+              parts, supplierPayments, expenses, cheques, openingBalances,
             }}
             onUpdateSettings={(newSettings: ShopSettings) => {
               const merged = { ...newSettings, carBrands: settings.carBrands ?? newSettings.carBrands };
