@@ -13,7 +13,16 @@ export type BankLedgerSyncError =
 
 const validDate = (value: unknown): boolean => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+// PostgreSQL JSONB may return object keys in a different order from the browser snapshot.
+// Compare object keys canonically, while preserving array order and every stored value.
+const stableJson = (value: any): string => {
+  if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stableJson(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value) ?? String(value);
+};
+const same = (a: unknown, b: unknown): boolean => stableJson(a) === stableJson(b);
 
 export interface BankLedgerSyncFailure {
   code: BankLedgerSyncError;

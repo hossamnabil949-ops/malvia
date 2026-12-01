@@ -1,5 +1,68 @@
 import assert from 'node:assert/strict';
 import { validateBankLedgerSync } from '../src/utils/bankLedgerSyncPolicy.js';
+
+// A JSONB round-trip can reorder object keys without changing an immutable ledger row.
+const historicalBankEntry = {
+  id: 'pos-payment:invoice-immutable:1',
+  batchId: 'invoice-immutable',
+  direction: 'in' as const,
+  amount: 500,
+  date: '2026-12-01',
+  reference: 'INV-IMMUTABLE-1',
+  description: 'InstaPay payment',
+  accountKind: 'bank' as const,
+  bankAccountId: 'bank-main',
+  metadata: { source: 'pos', payment: { method: 'instapay', amount: 500 } },
+};
+const reorderedBankEntry = {
+  metadata: { payment: { amount: 500, method: 'instapay' }, source: 'pos' },
+  bankAccountId: 'bank-main',
+  accountKind: 'bank' as const,
+  description: 'InstaPay payment',
+  reference: 'INV-IMMUTABLE-1',
+  date: '2026-12-01',
+  amount: 500,
+  direction: 'in' as const,
+  batchId: 'invoice-immutable',
+  id: 'pos-payment:invoice-immutable:1',
+};
+assert.equal(validateBankLedgerSync({
+  previous: [historicalBankEntry],
+  incoming: [reorderedBankEntry],
+  bankAccounts: [{ id: 'bank-main', active: true } as any],
+}, true), null);
+assert.equal(validateBankLedgerSync({
+  previous: [historicalBankEntry],
+  incoming: [{ ...reorderedBankEntry, amount: 501 }],
+  bankAccounts: [{ id: 'bank-main', active: true } as any],
+}, true)?.code, 'BANK_LEDGER_HISTORY_MODIFIED');
+
+import { mergeRejectedResourceSnapshot } from '../src/utils/syncRejectionMerge.js';
+
+const previousSnapshot = [
+  { id: 'posted-old', amount: 100, immutable: true },
+  { id: 'unrelated-existing', amount: 50 },
+  { id: 'server-only-row', amount: 25 },
+];
+const incomingSnapshot = [
+  { id: 'posted-old', amount: 999, immutable: false },
+  { id: 'unrelated-existing', amount: 55 },
+  { id: 'new-valid-row', amount: 75 },
+  { id: 'new-rejected-row', amount: -1 },
+];
+const recoveredSnapshot = mergeRejectedResourceSnapshot(
+  previousSnapshot,
+  incomingSnapshot,
+  ['posted-old', 'new-rejected-row'],
+);
+assert.deepEqual(recoveredSnapshot, [
+  { id: 'unrelated-existing', amount: 55 },
+  { id: 'new-valid-row', amount: 75 },
+  { id: 'posted-old', amount: 100, immutable: true },
+  { id: 'server-only-row', amount: 25 },
+]);
+
+
 import { validatePartnerCurrentAccountSync } from '../src/utils/partnerCurrentAccount.js';
 import {
   validateChequeCollectionSync,

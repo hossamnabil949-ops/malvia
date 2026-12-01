@@ -1,3 +1,5 @@
+import { mergeRejectedResourceSnapshot } from '../src/utils/syncRejectionMerge.js';
+
 // FIN-18: atomic multi-resource sync. Every resource is validated and committed in one PostgreSQL transaction.
 
 const policy: Record<string, string[]> = {
@@ -154,14 +156,18 @@ export default async function handler(req: any, res: any) {
           for (const item of oldRows) if (matchesGroup(item) && item?.id != null) affectedIds.add(String(item.id));
         }
         if (name !== primaryName && affectedIds.size === 0) continue;
-        const rejectedSet = new Set(affectedIds);
-        const keptIncoming = incomingRows.filter((item: any) => item?.id == null || !rejectedSet.has(String(item.id)));
-        const restoredRows = oldRows.filter((item: any) => item?.id != null && rejectedSet.has(String(item.id)));
-        const nextData = [...keptIncoming, ...restoredRows];
-        op.data = Array.isArray(previous) ? nextData : previous;
+        const nextData = Array.isArray(previous)
+          ? mergeRejectedResourceSnapshot(oldRows, incomingRows, affectedIds)
+          : previous;
+        // Commit the safe, reconciled snapshot at the version we just read. This
+        // preserves unrelated new records while restoring only rejected records.
+        // Missing server rows are also retained so a stale client cannot turn an
+        // unrelated omission into an accidental deletion during partial recovery.
+        op.data = nextData;
+        op.baseVersion = Number(row?.version || 0);
         rejectedResources.add(name);
         rejectedResourceData[name] = op.data;
-        rejectedResourceVersions[name] = Number(row?.version || 0);
+        rejectedResourceVersions[name] = Number(row?.version || 0) + 1;
         syncWarnings.push({
           code, resource: name,
           actor: { employeeId: String(employee.id || '').slice(0,120), employeeName: actorName, username: String(employee.username || '').slice(0,80), role: String(employee.role || '').slice(0,80) },
@@ -709,7 +715,9 @@ export default async function handler(req: any, res: any) {
     const requestHash = createHash('sha256').update(serialized).digest('hex');
     phase = 'database_commit';
     resource = operationResources.join(',');
-    const acceptedOperations = operations.filter((op: any) => !rejectedResources.has(op.resource));
+    // Rejected resources now carry a server-versioned safe snapshot: unrelated records
+    // can commit atomically while rejected records are restored and reported.
+    const acceptedOperations = operations;
     const reconciled = Object.fromEntries([...rejectedResources].map(name => [name, rejectedResourceData[name]]));
     for (const op of operations) if (['partnerCurrentAccountTransactions', 'treasury', 'bankLedgerEntries'].includes(op.resource)) reconciled[op.resource] = op.data;
     const durableRejections = syncWarnings.map((warning: any, index: number) => ({
