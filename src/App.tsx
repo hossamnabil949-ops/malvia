@@ -4383,6 +4383,12 @@ export default function App() {
             settings={settings}
             employees={employees}
             activeLicense={activeTenant}
+            isGeneralManager={effectiveRole === 'مدير عام'}
+            integrityData={{
+              invoices, purchaseInvoices, salesReturns, purchaseReturns, treasury,
+              bankAccounts, bankLedgerEntries, accountingJournalEntries, stockMovements,
+              parts, supplierPayments, expenses, cheques,
+            }}
             onUpdateSettings={(newSettings: ShopSettings) => {
               const merged = { ...newSettings, carBrands: settings.carBrands ?? newSettings.carBrands };
               setSettings(merged);
