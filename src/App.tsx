@@ -2759,7 +2759,7 @@ export default function App() {
     const audit: AuditEntry = {
       id: `AUD-STOCKTAKE-RESOLVE-${sessionId}-${partId}`, at, userId: employeeId, userName: employeeName,
       userRole: effectiveRole, action: 'stocktake.resolve', entityId: sessionId,
-      summary: `حسم اختلاف جرد ${target.partName}: العد الأول ${target.countedQuantity}، إعادة العد ${target.recountQuantity}، العد الثالث ${target.thirdRecountQuantity}، الكمية المختارة ${quantity}. السبب: ${cleanReason}`,
+      summary: `حسم اختلاف جرد ${target.partName}: العد الأول ${target.countedQuantity}، إعادة العد ${target.recountQuantity ?? 'لم ينفذ'}، العد الثالث ${target.thirdRecountQuantity ?? 'لم ينفذ'}، الكمية المختارة ${quantity}. السبب: ${cleanReason}`,
       amount: quantity,
     };
     const nextAudit = [audit, ...auditLog].slice(0, MAX_LOG_ENTRIES);
@@ -2812,7 +2812,7 @@ export default function App() {
         return;
       }
     }
-    if (stocktakeSession && verifiedRecountItem?.recountQuantity !== undefined && verifiedRecountItem.recountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity === undefined && !(effectiveRole === 'مدير عام' && verifiedRecountItem.resolutionQuantity !== undefined && Boolean(verifiedRecountItem.resolutionReason?.trim()) && verifiedRecountItem.resolvedById)) {
+    if (stocktakeSession && verifiedRecountItem?.recountQuantity !== undefined && verifiedRecountItem.recountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity === undefined && !(effectiveRole === 'مدير عام' && verifiedRecountItem.resolutionQuantity !== undefined && Boolean(verifiedRecountItem.resolutionReason?.trim()) && verifiedRecountItem.resolvedById && verifiedRecountItem.resolvedAt)) {
       window.alert('يوجد اختلاف بين العد الأول وإعادة العد. لا يمكن اعتماد التسوية قبل تسجيل عد ثالث مستقل أو قرار حسم موثق من المدير العام.'); return;
     }
     if (verifiedRecountItem?.thirdRecountQuantity !== undefined && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.recountQuantity && (verifiedRecountItem.resolutionQuantity === undefined || !verifiedRecountItem.resolutionReason?.trim() || !verifiedRecountItem.resolvedById || !verifiedRecountItem.resolvedAt)) {
