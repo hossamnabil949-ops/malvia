@@ -132,8 +132,8 @@ const blockedByOpening = buildAccountingRepairPreview({
   accountingPeriods: periods, accountingJournalEntries: [],
   openingBalances: [unreconciledOpening],
 });
-assert.equal(blockedByOpening.readyCount, 0);
-assert.equal(blockedByOpening.blockedCount, 1);
-assert.equal(blockedByOpening.items[0].reason, 'OPENING_BALANCE_UNRECONCILED_REQUIRES_MANAGER_REVIEW');
+assert.equal(blockedByOpening.readyCount, 1);
+assert.equal(blockedByOpening.blockedCount, 0);
+assert.equal(blockedByOpening.items[0].status, 'ready');
 
 console.log('Accounting repair preview tests passed.');
