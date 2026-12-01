@@ -11,6 +11,8 @@ export interface IntegrityIssue {
 }
 export interface IntegrityInput {
   invoices?: any[]; purchaseInvoices?: any[]; salesReturns?: any[]; purchaseReturns?: any[];
+  accountingAccounts?: any[]; accountingPeriods?: any[];
+  accountingContext?: { tenantId: string; branchId: string; currency: string };
   treasury?: any[]; bankAccounts?: any[]; bankLedgerEntries?: any[];
   accountingJournalEntries?: any[]; stockMovements?: any[]; parts?: any[];
   supplierPayments?: any[]; expenses?: any[]; cheques?: any[]; openingBalances?: any[];
