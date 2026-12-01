@@ -98,7 +98,7 @@ export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners,
       <div className="rounded-xl bg-surface-1 border border-neutral-700 p-4">
         <div className="text-xs text-neutral-400">فرق حقوق الملكية الافتتاحي غير المفصل حتى تاريخ بدء MALVIA</div>
         <div className={`text-2xl font-black font-mono mt-1 ${status === 'balanced' ? 'text-emerald-400' : 'text-amber-400'}`}>{difference > 0 ? '+' : ''}{money(difference)} ج.م</div>
-        <p className="text-xs text-neutral-400 mt-2">{status === 'balanced' ? 'الأرصدة متوازنة بين صافي الأصول الحالية ورأس المال التاريخي وجاري الشركاء.' : status === 'unexplained_surplus' ? 'فائض متراكم من سنوات سابقة؛ يُعرض ضمن حقوق الملكية ولا يُعتبر ربح فترة MALVIA.' : 'عجز متراكم من سنوات سابقة؛ يُعرض ضمن حقوق الملكية ولا يُعتبر خسارة فترة MALVIA.'}</p>
+        <p className="text-xs text-neutral-400 mt-2">{status === 'balanced' ? 'الأرصدة متوازنة بين صافي الأصول الحالية ورأس المال التاريخي وجاري الشركاء.' : status === 'unexplained_surplus' ? 'فائض افتتاحي غير مفصل من سنوات سابقة؛ يُعرض ضمن حقوق الملكية ولا يُعتبر ربح فترة MALVIA.' : 'عجز افتتاحي غير مفصل من سنوات سابقة؛ يُعرض ضمن حقوق الملكية ولا يُعتبر خسارة فترة MALVIA.'}</p>
       </div>
       <p className="text-xs text-neutral-500">السجل يمثل نقطة القطع المحاسبية. رأس المال التاريخي منفصل عن الوضع المالي الفعلي؛ والفرق بينهما يُعرض كأرباح/خسائر متراكمة افتتاحية غير مفصلة بموافقة المدير. المصروفات التاريخية المدخلة للذاكرة فقط ولا تُخصم مرة أخرى لأنها انعكست بالفعل على الأصول والالتزامات الحالية.</p>
     </section>;
