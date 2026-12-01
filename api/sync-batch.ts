@@ -1,3 +1,5 @@
+import { mergeRejectedResourceSnapshot } from '../src/utils/syncRejectionMerge.js';
+
 // FIN-18: atomic multi-resource sync. Every resource is validated and committed in one PostgreSQL transaction.
 
 const policy: Record<string, string[]> = {
