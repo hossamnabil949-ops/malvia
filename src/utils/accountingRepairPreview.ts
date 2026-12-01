@@ -2,7 +2,7 @@ import type { Invoice, SalesReturn } from '../types/autoParts';
 import type { AccountingContext, AccountingPeriod, JournalEntry, LedgerAccount } from './accountingCore';
 import { createDefaultChartOfAccounts, ensureAccountingPeriodForDocument } from './accountingCore';
 import { prepareAccountingDocumentPosting } from './accountingDocumentPosting';
-import { summarizeOpeningBalances, type OpeningBalanceRecord } from './openingBalanceLogic';
+import type { OpeningBalanceRecord } from './openingBalanceLogic';
 
 export interface AccountingRepairPreviewInput {
   context: AccountingContext;
@@ -47,8 +47,6 @@ export function buildAccountingRepairPreview(input: AccountingRepairPreviewInput
     .filter(row => row.status === 'approved' && /^\d{4}-\d{2}-\d{2}$/.test(String(row.cutoverDate || '')))
     .map(row => String(row.cutoverDate)).sort();
   const cutoverDate = approvedCutovers[0] || null;
-  const openingRecord = input.openingBalances.find(row => row.status === 'approved' && row.cutoverDate === cutoverDate);
-  const openingDifference = openingRecord ? summarizeOpeningBalances(openingRecord).reconciliationDifference : null;
   const items: AccountingRepairPreviewItem[] = [];
   if (!cutoverDate) return summary(null, items);
 
@@ -127,11 +125,6 @@ export function buildAccountingRepairPreview(input: AccountingRepairPreviewInput
     if (candidate.sourceType === 'sales.return' && !candidate.originalInvoice) {
       items.push({ sourceType: candidate.sourceType, sourceId: candidate.document.id, documentNumber: candidate.number,
         amount: candidate.amount, status: 'blocked', reason: 'ORIGINAL_SALES_INVOICE_NOT_FOUND' });
-      continue;
-    }
-    if (openingDifference === null || Math.abs(openingDifference) > 0.009) {
-      items.push({ sourceType: candidate.sourceType, sourceId: candidate.document.id, documentNumber: candidate.number,
-        amount: candidate.amount, status: 'blocked', reason: 'OPENING_BALANCE_UNRECONCILED_REQUIRES_MANAGER_REVIEW' });
       continue;
     }
     const date = candidate.document.date;
