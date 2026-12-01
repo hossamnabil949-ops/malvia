@@ -430,7 +430,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
 
         <button
-          onClick={() => setActiveTab('employees')
+          onClick={() => setActiveTab('employees')}
           className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
             activeTab === 'employees'
               ? 'bg-amber-500 text-neutral-950 font-black shadow-md shadow-amber-500/20'
