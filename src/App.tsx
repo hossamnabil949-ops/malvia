@@ -4435,6 +4435,7 @@ export default function App() {
           onRecordThirdRecount={handleRecordThirdStocktakeCount}
           onResolveDifference={handleResolveStocktakeDifference}
           canManageStocktake={effectiveRole === 'مدير عام' || Boolean(effectivePermissions?.canManageInventory)}
+          isGeneralManager={effectiveRole === 'مدير عام'}
           onAddError={handleAddInventoryError}
           onCorrectError={handleCorrectInventoryError}
           onReviewError={handleReviewInventoryError}
