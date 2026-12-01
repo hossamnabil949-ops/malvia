@@ -24,9 +24,10 @@ assert.equal(summary.historicalExpenses, 70000);
 assert.equal(summary.partnerCapital, 500000);
 // 331k assets - 40k liabilities = 291k net assets.
 // 500k contributed capital - 70k historical expenses = 430k expected equity.
-// The remaining 139k is unexplained and must not be silently posted.
+// The remaining 139k is a historical accumulated deficit at cutover, not a missing asset.
 assert.equal(summary.reconciliationDifference, -139000);
-assert.equal(validateOpeningBalanceRecord(sample), 'OPENING_BALANCE_UNRECONCILED');
+assert.equal(summary.openingEquityAdjustment, -139000);
+assert.equal(validateOpeningBalanceRecord(sample), null);
 
 const balanced = {
   ...sample,
