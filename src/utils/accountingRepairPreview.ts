@@ -92,6 +92,24 @@ export function buildAccountingRepairPreview(input: AccountingRepairPreviewInput
     || a.sourceType.localeCompare(b.sourceType) || a.document.id.localeCompare(b.document.id));
 
   for (const candidate of candidates) {
+    // A return cannot be considered safe if its post-cutover source sale was reversed
+    // or never journaled. Keep the return out of "already posted" until manager review.
+    if (candidate.sourceType === 'sales.return' && candidate.originalInvoice
+      && candidate.originalInvoice.date > cutoverDate) {
+      const originalJournal = findSourceJournal('sales.invoice', candidate.originalInvoice.id);
+      if (!originalJournal) {
+        items.push({ sourceType: candidate.sourceType, sourceId: candidate.document.id,
+          documentNumber: candidate.number, amount: candidate.amount, status: 'blocked',
+          reason: 'ORIGINAL_SALES_INVOICE_JOURNAL_MISSING_REQUIRES_MANAGER_REVIEW' });
+        continue;
+      }
+      if (isSourceJournalReversed(originalJournal)) {
+        items.push({ sourceType: candidate.sourceType, sourceId: candidate.document.id,
+          documentNumber: candidate.number, amount: candidate.amount, status: 'blocked',
+          reason: 'ORIGINAL_SALES_INVOICE_JOURNAL_REVERSED_REQUIRES_MANAGER_REVIEW' });
+        continue;
+      }
+    }
     const sourceJournal = findSourceJournal(candidate.sourceType, candidate.document.id);
     if (sourceJournal && isSourceJournalReversed(sourceJournal)) {
       items.push({ sourceType: candidate.sourceType, sourceId: candidate.document.id, documentNumber: candidate.number,
