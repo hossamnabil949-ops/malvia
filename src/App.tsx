@@ -2630,8 +2630,10 @@ export default function App() {
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
     if (!errorRecord || errorRecord.isCorrected || !errorRecord.stocktakeSessionId) return;
     const session = stocktakeSessions.find(item => item.id === errorRecord.stocktakeSessionId);
-    if (!session || session.status !== 'recount_submitted') {
-      window.alert('لا يمكن مراجعة الفرق قبل اكتمال إعادة العد بواسطة الموظف المكلّف.');
+    const isGeneralManager = effectiveRole === 'مدير عام';
+    const ownerSelfCount = isGeneralManager && session?.createdById === currentUser?.employeeId;
+    if (!session || (session.status !== 'recount_submitted' && !(ownerSelfCount && ['submitted', 'in_progress'].includes(session.status)))) {
+      window.alert('لا يمكن مراجعة الفرق قبل اكتمال إعادة العد، إلا إذا كان المدير العام هو منفذ الجرد الأصلي ويعتمد جرده بنفسه.');
       return;
     }
     const reviewer = currentUser?.employeeName || 'مدير النظام';
@@ -2644,14 +2646,14 @@ export default function App() {
     // from reviewing; final stock adjustment remains a separate approval step.
     const sessionItem = session.items?.find(item => item.partId === errorRecord.partId);
     const recountEmployeeId = sessionItem?.recountedById;
-    if (recountEmployeeId && recountEmployeeId === currentUser?.employeeId) {
+    if (!isGeneralManager && recountEmployeeId && recountEmployeeId === currentUser?.employeeId) {
       window.alert('يجب أن تكون المراجعة بواسطة موظف مختلف عن منفّذ إعادة العد أيضاً.');
       return;
     }
     // A second count that differs from the first is not silently accepted.
     // Block review/approval until a documented resolution is implemented.
-    if (sessionItem && sessionItem.recountQuantity !== undefined && sessionItem.recountQuantity !== sessionItem.countedQuantity && sessionItem.thirdRecountQuantity === undefined) {
-      window.alert('يوجد اختلاف بين العد الأول وإعادة العد. يلزم عد ثالث مستقل قبل المراجعة.');
+    if (sessionItem && sessionItem.recountQuantity !== undefined && sessionItem.recountQuantity !== sessionItem.countedQuantity && sessionItem.thirdRecountQuantity === undefined && !(isGeneralManager && sessionItem.resolutionQuantity !== undefined && Boolean(sessionItem.resolutionReason?.trim()) && sessionItem.resolvedById === currentUser?.employeeId)) {
+      window.alert('يوجد اختلاف بين العد الأول وإعادة العد. يلزم عد ثالث مستقل، أو قرار حسم موثق من المدير العام.');
       return;
     }
     if (sessionItem?.thirdRecountQuantity !== undefined && sessionItem.thirdRecountQuantity !== sessionItem.countedQuantity && sessionItem.thirdRecountQuantity !== sessionItem.recountQuantity && (sessionItem.resolutionQuantity === undefined || !sessionItem.resolutionReason?.trim() || !sessionItem.resolvedById || !sessionItem.resolvedAt)) {
@@ -2737,13 +2739,17 @@ export default function App() {
     if (!session || !target || !employeeId || (effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory)) {
       window.alert('حسم اختلاف الجرد متاح للمدير أو لمسؤول مخزون مخوّل فقط.'); return;
     }
-    if (target.recountQuantity === undefined || target.thirdRecountQuantity === undefined || target.countedQuantity === target.recountQuantity || target.thirdRecountQuantity === target.countedQuantity || target.thirdRecountQuantity === target.recountQuantity) {
-      window.alert('لا يلزم قرار حسم إداري؛ يجب أن تكون القراءات الثلاث مسجلة ومختلفة جميعاً.'); return;
+    const isGeneralManager = effectiveRole === 'مدير عام';
+    const twoCountMismatch = target.recountQuantity !== undefined && target.countedQuantity !== target.recountQuantity;
+    const threeCountMismatch = target.thirdRecountQuantity !== undefined && target.countedQuantity !== target.recountQuantity && target.thirdRecountQuantity !== target.countedQuantity && target.thirdRecountQuantity !== target.recountQuantity;
+    if (!(threeCountMismatch || (isGeneralManager && twoCountMismatch && target.thirdRecountQuantity === undefined))) {
+      window.alert('يلزم اختلاف موثق بين القراءات، أو قرار المدير العام عند اختلاف العد الأول وإعادة العد.'); return;
     }
-    if (![target.countedQuantity, target.recountQuantity, target.thirdRecountQuantity].includes(quantity) || !cleanReason) {
-      window.alert('اختر إحدى الكميات المسجلة واكتب سبباً واضحاً للحسم.'); return;
+    const availableReadings = [target.countedQuantity, target.recountQuantity, target.thirdRecountQuantity].filter((value): value is number => value !== undefined);
+    if (!availableReadings.includes(quantity) || !cleanReason) {
+      window.alert('اختر كمية من القراءات المسجلة واكتب سبباً واضحاً للحسم.'); return;
     }
-    if (employeeId === target.recountedById) {
+    if (!isGeneralManager && employeeId === target.recountedById) {
       window.alert('لا يجوز لمنفذ إعادة العد إصدار قرار الحسم.'); return;
     }
     if (target.resolutionQuantity !== undefined) { window.alert('تم تسجيل قرار حسم لهذا الصنف بالفعل.'); return; }
@@ -2790,11 +2796,13 @@ export default function App() {
       // Small-shop workflow: the manager may review and approve the same
       // stocktake. Only the employee who performed the recount is barred
       // from approving the resulting adjustment.
-      if (!approverId || !recountOperatorId || !reviewerId) {
-        window.alert('لا يمكن اعتماد التسوية قبل اكتمال بيانات منفذ إعادة العد والمراجع والمعتمد. لم يتم تعديل المخزون.');
+      const isGeneralManager = effectiveRole === 'مدير عام';
+      const ownerSelfCount = isGeneralManager && stocktakeSession.createdById === approverId && verifiedRecountItem?.recountQuantity === undefined;
+      if (!approverId || (!recountOperatorId && !ownerSelfCount) || !reviewerId) {
+        window.alert('لا يمكن اعتماد التسوية قبل اكتمال بيانات العد والمراجع والمعتمد، أو تحقق حالة اعتماد المدير العام لجرده بنفسه. لم يتم تعديل المخزون.');
         return;
       }
-      if (approverId === recountOperatorId) {
+      if (!isGeneralManager && approverId === recountOperatorId) {
         window.alert('لا يمكن لمنفذ إعادة العد اعتماد تسوية الجرد بنفسه. يجب أن يعتمدها المدير أو مسؤول آخر.');
         return;
       }
@@ -2810,11 +2818,12 @@ export default function App() {
     if (verifiedRecountItem?.thirdRecountQuantity !== undefined && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.recountQuantity && (verifiedRecountItem.resolutionQuantity === undefined || !verifiedRecountItem.resolutionReason?.trim() || !verifiedRecountItem.resolvedById || !verifiedRecountItem.resolvedAt)) {
       window.alert('العد الثالث لا يحسم الاختلاف؛ يلزم قرار مدير موثق قبل التسوية.'); return;
     }
-    if (stocktakeSession && (verifiedRecountItem?.recountQuantity === undefined || !verifiedRecountItem.recountedById)) {
-      window.alert('لا يمكن اعتماد الفرق دون كمية إعادة عد محفوظة ومعرّف منفذها. لم يتم تعديل المخزون.');
+    const ownerSelfCount = Boolean(stocktakeSession && effectiveRole === 'مدير عام' && stocktakeSession.createdById === currentUser?.employeeId && verifiedRecountItem?.recountQuantity === undefined);
+    if (stocktakeSession && !ownerSelfCount && (verifiedRecountItem?.recountQuantity === undefined || !verifiedRecountItem.recountedById)) {
+      window.alert('لا يمكن اعتماد الفرق دون كمية إعادة عد محفوظة ومعرّف منفذها، إلا في حالة اعتماد المدير العام لجرده بنفسه. لم يتم تعديل المخزون.');
       return;
     }
-    const approvedPhysicalQuantity = stocktakeSession ? (verifiedRecountItem!.resolutionQuantity ?? verifiedRecountItem!.thirdRecountQuantity ?? verifiedRecountItem!.recountQuantity!) : errorRecord.actualPhysicalStock;
+    const approvedPhysicalQuantity = stocktakeSession ? (verifiedRecountItem!.resolutionQuantity ?? verifiedRecountItem!.thirdRecountQuantity ?? verifiedRecountItem!.recountQuantity ?? (ownerSelfCount ? verifiedRecountItem!.countedQuantity : undefined)!) : errorRecord.actualPhysicalStock;
     if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
       window.alert('اعتماد فروقات الجرد متاح للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
       return;
@@ -2876,7 +2885,7 @@ export default function App() {
       userId: currentUser?.employeeId, userName: currentUser?.employeeName || 'مدير النظام',
       userRole: currentUser?.role, action: 'stock.adjust',
       entityId: errorRecord.id,
-      summary: `اعتماد فرق جرد ${targetPart.name}: ${targetPart.stockQuantity} ← ${adjustedStock}`,
+      summary: `اعتماد فرق جرد ${targetPart.name}: قبل التسوية ${targetPart.stockQuantity}، بعد التسوية ${adjustedStock}، الكمية الفعلية ${approvedPhysicalQuantity}. سبب الحسم: ${verifiedRecountItem?.resolutionReason || errorRecord.notes || 'اعتماد الجرد'}`,
       amount: delta,
     };
     const nextMovements = [movement, ...stockMovements].slice(0, MAX_LOG_ENTRIES);
