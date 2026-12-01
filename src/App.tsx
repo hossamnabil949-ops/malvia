@@ -2680,12 +2680,13 @@ export default function App() {
     const employeeId = currentUser?.employeeId || '';
     const employeeName = currentUser?.employeeName || '';
     const session = stocktakeSessions.find(item => item.id === sessionId);
-    if (!session || !employeeId || !session.assignedEmployeeIds.includes(employeeId)) {
-      window.alert('هذه الجلسة غير مسندة إلى حساب الموظف الحالي.');
+    const isGeneralManager = effectiveRole === 'مدير عام';
+    if (!session || !employeeId || (!isGeneralManager && !session.assignedEmployeeIds.includes(employeeId))) {
+      window.alert('هذه الجلسة غير مسندة إلى حساب الموظف الحالي، ويمكن للمدير العام استلام تنفيذها عند غياب الموظف المسند إليه.');
       return;
     }
-    if (session.createdById === employeeId) {
-      window.alert('إعادة العد يجب أن ينفذها موظف مختلف عن منفذ العد الأول.');
+    if (!isGeneralManager && session.createdById === employeeId) {
+      window.alert('إعادة العد يجب أن ينفذها موظف مختلف عن منفذ العد الأول. يمكن للمدير العام تنفيذها استثنائياً مع تسجيل هويته.');
       return;
     }
     if (!Number.isFinite(quantity) || quantity < 0) return;
@@ -2698,6 +2699,11 @@ export default function App() {
     const complete = items.length > 0 && items.every(item => item.recountQuantity !== undefined);
     const updatedSession: StocktakeSession = {
       ...session,
+      ...(isGeneralManager && !session.assignedEmployeeIds.includes(employeeId) ? {
+        recountOverrideById: employeeId,
+        recountOverrideByName: employeeName,
+        recountOverrideForEmployeeIds: session.assignedEmployeeIds,
+      } : {}),
       items,
       status: complete ? 'recount_submitted' : 'in_progress',
       recountSubmittedAt: complete ? now : undefined,
