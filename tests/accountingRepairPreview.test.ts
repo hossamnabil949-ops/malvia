@@ -51,6 +51,7 @@ const returnedInvoice = {
   ...invoice,
   id: 'invoice-return-1', invoiceNumber: 'INV-RETURN-001', status: 'مرتجع جزئي',
   subtotal: 4400, grandTotal: 4400, returnedAmount: 800,
+  payments: [{ method: 'كاش (نقدي)', amount: 3600 }, { method: 'فيزا / بطاقة بنكية', amount: 800 }],
   items: [
     { lineId: 'invoice-return-1:0', partId: 'part-a', partName: 'Part A', partNumber: 'A-1', quantity: 1, unitPrice: 3600, costPrice: 2600 },
     { lineId: 'invoice-return-1:1', partId: 'part-b', partName: 'Part B', partNumber: 'B-1', quantity: 1, unitPrice: 800, costPrice: 437.14, returnedQuantity: 1 },
@@ -67,9 +68,9 @@ const returnPreview = buildAccountingRepairPreview({
   accountingAccounts: accounts, accountingPeriods: periods,
   accountingJournalEntries: [], openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
 });
-assert.equal(returnPreview.readyCount, 1);
+assert.equal(returnPreview.readyCount, 2);
 assert.equal(returnPreview.blockedCount, 0);
-assert.equal(returnPreview.items[0].status, 'ready');
+assert.equal(returnPreview.items.find(item => item.sourceType === 'sales.return')?.status, 'ready');
 assert.equal(returnPreview.proposedDebit, returnPreview.proposedCredit);
 
 console.log('Accounting repair preview tests passed.');
