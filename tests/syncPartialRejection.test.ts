@@ -1,4 +1,42 @@
 import assert from 'node:assert/strict';
+import { validateBankLedgerSync } from '../src/utils/bankLedgerSyncPolicy.js';
+
+// A JSONB round-trip can reorder object keys without changing an immutable ledger row.
+const historicalBankEntry = {
+  id: 'pos-payment:invoice-immutable:1',
+  batchId: 'invoice-immutable',
+  direction: 'in' as const,
+  amount: 500,
+  date: '2026-12-01',
+  reference: 'INV-IMMUTABLE-1',
+  description: 'InstaPay payment',
+  accountKind: 'bank' as const,
+  bankAccountId: 'bank-main',
+  metadata: { source: 'pos', payment: { method: 'instapay', amount: 500 } },
+};
+const reorderedBankEntry = {
+  metadata: { payment: { amount: 500, method: 'instapay' }, source: 'pos' },
+  bankAccountId: 'bank-main',
+  accountKind: 'bank' as const,
+  description: 'InstaPay payment',
+  reference: 'INV-IMMUTABLE-1',
+  date: '2026-12-01',
+  amount: 500,
+  direction: 'in' as const,
+  batchId: 'invoice-immutable',
+  id: 'pos-payment:invoice-immutable:1',
+};
+assert.equal(validateBankLedgerSync({
+  previous: [historicalBankEntry],
+  incoming: [reorderedBankEntry],
+  bankAccounts: [{ id: 'bank-main', active: true } as any],
+}, true), null);
+assert.equal(validateBankLedgerSync({
+  previous: [historicalBankEntry],
+  incoming: [{ ...reorderedBankEntry, amount: 501 }],
+  bankAccounts: [{ id: 'bank-main', active: true } as any],
+}, true)?.code, 'BANK_LEDGER_HISTORY_MODIFIED');
+
 import { mergeRejectedResourceSnapshot } from '../src/utils/syncRejectionMerge.js';
 
 const previousSnapshot = [
