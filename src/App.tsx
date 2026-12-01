@@ -2652,7 +2652,7 @@ export default function App() {
     }
     // A second count that differs from the first is not silently accepted.
     // Block review/approval until a documented resolution is implemented.
-    if (sessionItem && sessionItem.recountQuantity !== undefined && sessionItem.recountQuantity !== sessionItem.countedQuantity && sessionItem.thirdRecountQuantity === undefined && !(isGeneralManager && sessionItem.resolutionQuantity !== undefined && Boolean(sessionItem.resolutionReason?.trim()) && sessionItem.resolvedById === currentUser?.employeeId)) {
+    if (sessionItem && sessionItem.recountQuantity !== undefined && sessionItem.recountQuantity !== sessionItem.countedQuantity && sessionItem.thirdRecountQuantity === undefined && !(isGeneralManager && sessionItem.resolutionQuantity !== undefined && Boolean(sessionItem.resolutionReason?.trim()) && Boolean(sessionItem.resolvedById) && Boolean(sessionItem.resolvedAt))) {
       window.alert('يوجد اختلاف بين العد الأول وإعادة العد. يلزم عد ثالث مستقل، أو قرار حسم موثق من المدير العام.');
       return;
     }
