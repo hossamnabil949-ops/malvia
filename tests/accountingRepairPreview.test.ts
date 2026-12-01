@@ -22,7 +22,7 @@ const before = JSON.stringify({ invoice, accounts, periods });
 const preview = buildAccountingRepairPreview({
   context, invoices: [invoice], salesReturns: [], accountingAccounts: accounts,
   accountingPeriods: periods, accountingJournalEntries: [],
-  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
+  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24', partners: [], lines: [] }],
 });
 assert.equal(preview.readOnly, true);
 assert.equal(preview.readyCount, 1);
@@ -36,7 +36,7 @@ const alreadyPosted = buildAccountingRepairPreview({
   context, invoices: [invoice], salesReturns: [], accountingAccounts: accounts,
   accountingPeriods: periods,
   accountingJournalEntries: [preview.items[0].proposedEntry!],
-  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
+  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24', partners: [], lines: [] }],
 });
 assert.equal(alreadyPosted.alreadyPostedCount, 1);
 assert.equal(alreadyPosted.readyCount, 0);
@@ -61,7 +61,7 @@ const reversalEntry = {
 const reversedPreview = buildAccountingRepairPreview({
   context, invoices: [invoice], salesReturns: [], accountingAccounts: accounts,
   accountingPeriods: periods, accountingJournalEntries: [reversedOriginal, reversalEntry],
-  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
+  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24', partners: [], lines: [] }],
 });
 assert.equal(reversedPreview.blockedCount, 1);
 assert.equal(reversedPreview.alreadyPostedCount, 0);
@@ -86,7 +86,7 @@ const salesReturn = {
 const returnPreview = buildAccountingRepairPreview({
   context, invoices: [returnedInvoice], salesReturns: [salesReturn],
   accountingAccounts: accounts, accountingPeriods: periods,
-  accountingJournalEntries: [], openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
+  accountingJournalEntries: [], openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24', partners: [], lines: [] }],
 });
 assert.equal(returnPreview.readyCount, 2);
 assert.equal(returnPreview.blockedCount, 0);
@@ -98,7 +98,7 @@ const cutoverDayInvoice = { ...invoice, id: 'invoice-cutover-day', date: '2026-1
 const cutoverDayPreview = buildAccountingRepairPreview({
   context, invoices: [cutoverDayInvoice], salesReturns: [], accountingAccounts: accounts,
   accountingPeriods: periods, accountingJournalEntries: [],
-  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
+  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24', partners: [], lines: [] }],
 });
 assert.equal(cutoverDayPreview.items.length, 0, 'documents on the opening-balance cutover date require separate reconciliation');
 
@@ -115,10 +115,25 @@ const reversedParentPreview = buildAccountingRepairPreview({
     ...preview.items[0].proposedEntry!, id: 'existing-return-journal',
     source: { type: 'sales.return', id: reversedParentReturn.id },
   }],
-  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
+  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24', partners: [], lines: [] }],
 });
 assert.equal(reversedParentPreview.items.find(item => item.sourceType === 'sales.return')?.status, 'blocked');
 assert.equal(reversedParentPreview.items.find(item => item.sourceType === 'sales.return')?.reason,
   'ORIGINAL_SALES_INVOICE_JOURNAL_REVERSED_REQUIRES_MANAGER_REVIEW');
+
+
+const unreconciledOpening = {
+  status: 'approved' as const, cutoverDate: '2026-11-24',
+  partners: [{ partnerId: 'p1', partnerName: 'Partner', ownershipPercentage: 100, originalContribution: 500 }],
+  lines: [{ id: 'asset', category: 'inventory' as const, label: 'Stock', amount: 100 }],
+};
+const blockedByOpening = buildAccountingRepairPreview({
+  context, invoices: [invoice], salesReturns: [], accountingAccounts: accounts,
+  accountingPeriods: periods, accountingJournalEntries: [],
+  openingBalances: [unreconciledOpening],
+});
+assert.equal(blockedByOpening.readyCount, 0);
+assert.equal(blockedByOpening.blockedCount, 1);
+assert.equal(blockedByOpening.items[0].reason, 'OPENING_BALANCE_UNRECONCILED_REQUIRES_MANAGER_REVIEW');
 
 console.log('Accounting repair preview tests passed.');
