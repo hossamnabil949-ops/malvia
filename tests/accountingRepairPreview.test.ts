@@ -102,4 +102,23 @@ const cutoverDayPreview = buildAccountingRepairPreview({
 });
 assert.equal(cutoverDayPreview.items.length, 0, 'documents on the opening-balance cutover date require separate reconciliation');
 
+
+const reversedParentReturn = {
+  id: 'return-with-reversed-parent', returnNumber: 'RET-REVERSED-PARENT',
+  invoiceId: invoice.id, date: '2026-11-26', totalRefundAmount: 10,
+  refundMethod: 'كاش (نقدي)', items: [{ lineId: 'invoice-preview-1:0', quantity: 0.1, unitPrice: 100 }],
+} as any;
+const reversedParentPreview = buildAccountingRepairPreview({
+  context, invoices: [invoice], salesReturns: [reversedParentReturn],
+  accountingAccounts: accounts, accountingPeriods: periods,
+  accountingJournalEntries: [reversedOriginal, reversalEntry, {
+    ...preview.items[0].proposedEntry!, id: 'existing-return-journal',
+    source: { type: 'sales.return', id: reversedParentReturn.id },
+  }],
+  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
+});
+assert.equal(reversedParentPreview.items.find(item => item.sourceType === 'sales.return')?.status, 'blocked');
+assert.equal(reversedParentPreview.items.find(item => item.sourceType === 'sales.return')?.reason,
+  'ORIGINAL_SALES_INVOICE_JOURNAL_REVERSED_REQUIRES_MANAGER_REVIEW');
+
 console.log('Accounting repair preview tests passed.');
