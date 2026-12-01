@@ -70,8 +70,11 @@ export function buildAccountingRepairPreview(input: AccountingRepairPreviewInput
   });
 
   const simulatedEntries = [...input.accountingJournalEntries];
-  const journalExists = (sourceType: string, sourceId: string) =>
-    simulatedEntries.some(entry => entry.source?.type === sourceType && entry.source?.id === sourceId);
+  const findSourceJournal = (sourceType: string, sourceId: string) =>
+    simulatedEntries.find(entry => entry.source?.type === sourceType && entry.source?.id === sourceId);
+  const isSourceJournalReversed = (entry: JournalEntry) =>
+    simulatedEntries.some(reversal => reversal.source?.type === 'journal.reversal'
+      && (reversal.source?.id === entry.id || (reversal as JournalEntry & { reversalOf?: string }).reversalOf === entry.id));
 
   const candidates: Array<{ sourceType: 'sales.invoice' | 'sales.return'; document: Invoice | SalesReturn; originalInvoice?: Invoice; amount: number; number: string }> = [];
   for (const invoice of input.invoices) {
@@ -89,7 +92,13 @@ export function buildAccountingRepairPreview(input: AccountingRepairPreviewInput
     || a.sourceType.localeCompare(b.sourceType) || a.document.id.localeCompare(b.document.id));
 
   for (const candidate of candidates) {
-    if (journalExists(candidate.sourceType, candidate.document.id)) {
+    const sourceJournal = findSourceJournal(candidate.sourceType, candidate.document.id);
+    if (sourceJournal && isSourceJournalReversed(sourceJournal)) {
+      items.push({ sourceType: candidate.sourceType, sourceId: candidate.document.id, documentNumber: candidate.number,
+        amount: candidate.amount, status: 'blocked', reason: 'SOURCE_JOURNAL_REVERSED_REQUIRES_MANAGER_REPOST' });
+      continue;
+    }
+    if (sourceJournal) {
       items.push({ sourceType: candidate.sourceType, sourceId: candidate.document.id, documentNumber: candidate.number,
         amount: candidate.amount, status: 'already-posted' });
       continue;
