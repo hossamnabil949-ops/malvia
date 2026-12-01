@@ -13,7 +13,7 @@ export interface IntegrityInput {
   invoices?: any[]; purchaseInvoices?: any[]; salesReturns?: any[]; purchaseReturns?: any[];
   treasury?: any[]; bankAccounts?: any[]; bankLedgerEntries?: any[];
   accountingJournalEntries?: any[]; stockMovements?: any[]; parts?: any[];
-  supplierPayments?: any[]; expenses?: any[]; cheques?: any[];
+  supplierPayments?: any[]; expenses?: any[]; cheques?: any[]; openingBalances?: any[];
 }
 const arr = (v: unknown): any[] => Array.isArray(v) ? v : [];
 const round = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -87,6 +87,9 @@ export function scanDataIntegrity(input: IntegrityInput): IntegrityIssue[] {
       issues.push(issue('critical', 'DUPLICATE_JOURNAL_SOURCE', 'أكثر من قيد لنفس المستند', 'يوجد أكثر من قيد مرتبط بالمستند نفسه. لا تحذف أو تعكس أي قيد تلقائيًا؛ يلزم فحص المدير.', 'accountingJournalEntries', journalIds));
     }
   }
+  const cutoverDate = arr(input.openingBalances)
+    .filter(record => record?.status === 'approved' && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(record?.cutoverDate || '')))
+    .map(record => String(record.cutoverDate)).sort()[0];
   const coverageChecks: Array<{ rows: any[]; resource: string; sourceType: string; title: string }> = [
     { rows: arr(input.invoices), resource: 'invoices', sourceType: 'sales.invoice', title: 'فاتورة بيع بلا قيد يومية' },
     { rows: arr(input.purchaseInvoices), resource: 'purchaseInvoices', sourceType: 'purchase.invoice', title: 'فاتورة شراء بلا قيد يومية' },
@@ -95,7 +98,7 @@ export function scanDataIntegrity(input: IntegrityInput): IntegrityIssue[] {
   ];
   for (const check of coverageChecks) {
     for (const record of check.rows) {
-      if (!record?.id) continue;
+      if (!record?.id || !cutoverDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(record.date || '')) || String(record.date) < cutoverDate) continue;
       const status = String(record.status || record.paymentStatus || '').trim().toLowerCase();
       if (['cancelled', 'canceled', 'void', 'ملغي', 'ملغى', 'ملغاة'].includes(status)) continue;
       if (!journalSources.has(check.sourceType + ':' + String(record.id))) {
