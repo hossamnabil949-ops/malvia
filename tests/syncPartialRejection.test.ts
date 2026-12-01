@@ -1,4 +1,29 @@
 import assert from 'node:assert/strict';
+import { mergeRejectedResourceSnapshot } from '../src/utils/syncRejectionMerge.js';
+
+const previousSnapshot = [
+  { id: 'posted-old', amount: 100, immutable: true },
+  { id: 'unrelated-existing', amount: 50 },
+  { id: 'server-only-row', amount: 25 },
+];
+const incomingSnapshot = [
+  { id: 'posted-old', amount: 999, immutable: false },
+  { id: 'unrelated-existing', amount: 55 },
+  { id: 'new-valid-row', amount: 75 },
+  { id: 'new-rejected-row', amount: -1 },
+];
+const recoveredSnapshot = mergeRejectedResourceSnapshot(
+  previousSnapshot,
+  incomingSnapshot,
+  ['posted-old', 'new-rejected-row'],
+);
+assert.deepEqual(recoveredSnapshot, [
+  { id: 'unrelated-existing', amount: 55 },
+  { id: 'new-valid-row', amount: 75 },
+  { id: 'posted-old', amount: 100, immutable: true },
+  { id: 'server-only-row', amount: 25 },
+]);
+
 import { validateBankLedgerSync } from '../src/utils/bankLedgerSyncPolicy.js';
 import { validatePartnerCurrentAccountSync } from '../src/utils/partnerCurrentAccount.js';
 import {
