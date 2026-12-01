@@ -50,7 +50,7 @@ export interface OpeningBalanceSummary {
   partnerCapital: number;
   partnerCurrentAccountPayable: number;
   partnerCurrentAccountReceivable: number;
-  /** Balancing accumulated results at cutover; positive = accumulated surplus, negative = accumulated deficit. Not current-period profit/loss. */
+  /** Residual accumulated equity at cutover: net assets less historical contributed capital. Historical expenses are informational only because their effect is already reflected in today's assets/liabilities. */
   openingEquityAdjustment: number;
   reconciliationDifference: number;
   assetBreakdown: Record<'inventory' | 'cash' | 'bank' | 'wallet' | 'fixed_asset' | 'prepaid' | 'customer_receivable' | 'other_asset' | 'partnerCurrentAccountReceivable', number>;
@@ -90,10 +90,12 @@ export function summarizeOpeningBalances(record: Pick<OpeningBalanceRecord, 'par
   return {
     assets, liabilities, historicalExpenses: roundMoney(historicalExpenses), netAssets, partnerCapital,
     partnerCurrentAccountPayable, partnerCurrentAccountReceivable,
-    // Residual accumulated results bridge historic capital/expenses to the actual cutover position.
+    // Residual accumulated equity bridges historic contributed capital to the actual cutover position.
+    // Historical expenses are memorandum-only: their cash/asset effect is already reflected in today's
+    // counted assets and liabilities, so subtracting them again would double-count old expenses.
     // This is an equity classification only; it never creates cash or another asset.
-    openingEquityAdjustment: roundMoney(netAssets - (partnerCapital - historicalExpenses)),
-    reconciliationDifference: roundMoney(netAssets - (partnerCapital - historicalExpenses)),
+    openingEquityAdjustment: roundMoney(netAssets - partnerCapital),
+    reconciliationDifference: roundMoney(netAssets - partnerCapital),
     assetBreakdown, liabilityBreakdown,
   };
 }
