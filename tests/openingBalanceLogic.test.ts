@@ -23,15 +23,15 @@ assert.equal(summary.liabilities, 40000);
 assert.equal(summary.historicalExpenses, 70000);
 assert.equal(summary.partnerCapital, 500000);
 // 331k assets - 40k liabilities = 291k net assets.
-// 500k contributed capital - 70k historical expenses = 430k expected equity.
-// The remaining 139k is a historical accumulated deficit at cutover, not a missing asset.
-assert.equal(summary.reconciliationDifference, -139000);
-assert.equal(summary.openingEquityAdjustment, -139000);
+// Historical expenses are memorandum-only: their impact is already reflected in current assets/liabilities.
+// 291k net assets - 500k historical contributed capital = 209k accumulated deficit.
+assert.equal(summary.reconciliationDifference, -209000);
+assert.equal(summary.openingEquityAdjustment, -209000);
 assert.equal(validateOpeningBalanceRecord(sample), null);
 
 const balanced = {
   ...sample,
-  lines: [...sample.lines, { id: 'a4', category: 'cash' as const, label: 'Verified cash', amount: 139000 }],
+  lines: [...sample.lines, { id: 'a4', category: 'cash' as const, label: 'Verified cash', amount: 209000 }],
 };
 assert.equal(summarizeOpeningBalances(balanced).reconciliationDifference, 0);
 assert.equal(validateOpeningBalanceRecord(balanced), null);
