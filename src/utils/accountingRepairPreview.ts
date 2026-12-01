@@ -121,7 +121,7 @@ export function buildAccountingRepairPreview(input: AccountingRepairPreviewInput
         amount: candidate.amount, status: 'already-posted' });
     } else {
       items.push({ sourceType: candidate.sourceType, sourceId: candidate.document.id, documentNumber: candidate.number,
-        amount: candidate.amount, status: 'blocked', reason: result.status === 'failed' ? result.error : result.reason });
+        amount: candidate.amount, status: 'blocked', reason: 'reason' in result ? result.reason : result.error || 'POSTING_NOT_READY' });
     }
   }
   return summary(cutoverDate, items);
