@@ -93,4 +93,13 @@ assert.equal(returnPreview.blockedCount, 0);
 assert.equal(returnPreview.items.find(item => item.sourceType === 'sales.return')?.status, 'ready');
 assert.equal(returnPreview.proposedDebit, returnPreview.proposedCredit);
 
+
+const cutoverDayInvoice = { ...invoice, id: 'invoice-cutover-day', date: '2026-11-24' } as unknown as Invoice;
+const cutoverDayPreview = buildAccountingRepairPreview({
+  context, invoices: [cutoverDayInvoice], salesReturns: [], accountingAccounts: accounts,
+  accountingPeriods: periods, accountingJournalEntries: [],
+  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
+});
+assert.equal(cutoverDayPreview.items.length, 0, 'documents on the opening-balance cutover date require separate reconciliation');
+
 console.log('Accounting repair preview tests passed.');
