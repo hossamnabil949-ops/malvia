@@ -19,7 +19,7 @@ const CATEGORIES: { value: OpeningBalanceCategory; label: string }[] = [
   { value: 'bank', label: 'رصيد حساب بنكي' }, { value: 'wallet', label: 'رصيد المحفظة الإلكترونية' }, { value: 'fixed_asset', label: 'معدات وأثاث وأصول ثابتة' },
   { value: 'prepaid', label: 'تأمين / مقدم إيجار' }, { value: 'customer_receivable', label: 'مستحقات لدى العملاء' },
   { value: 'other_asset', label: 'أصول أخرى' }, { value: 'supplier_payable', label: 'مستحقات الموردين' },
-  { value: 'loan', label: 'قروض والتزامات' }, { value: 'other_liability', label: 'التزامات أخرى' }, { value: 'historical_expense', label: 'مصروفات تأسيس / إيجار مستهلكة' },
+  { value: 'loan', label: 'قروض والتزامات' }, { value: 'other_liability', label: 'التزامات أخرى' }, { value: 'historical_expense', label: 'مصروفات سابقة (معلومة فقط) سابقة (للتوثيق فقط)' },
 ];
 const money = (n: number) => Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0';
 
@@ -43,7 +43,7 @@ export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners,
   );
   const totalLines = useMemo(() => lines.reduce((sum, line) => sum + line.amount, 0), [lines]);
   const contributionTotal = partners.reduce((sum, p) => sum + Number(partnerContributions[p.id] || 0), 0);
-  const shareDenominator = capital > 0 ? capital : contributionTotal;
+  const shareDenominator = contributionTotal;
   const partnerRows = partners.map(p => {
     const contribution = Number(partnerContributions[p.id] || 0);
     return { partnerId: p.id, partnerName: p.name, originalContribution: contribution, ownershipPercentage: shareDenominator > 0 ? Number(((contribution / shareDenominator) * 100).toFixed(4)) : 0, currentAccountBalance: Number(partnerCurrentBalances[p.id] || 0) };
