@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, CheckCircle2, Info, ShieldCheck, RefreshCw } from 'lucide-react';
 import { scanDataIntegrity, type IntegrityInput, type IntegrityIssue } from '../utils/dataIntegrity';
+import { buildAccountingRepairPreview } from '../utils/accountingRepairPreview';
 
 interface Props extends IntegrityInput { isGeneralManager: boolean }
 const severityLabel: Record<IntegrityIssue['severity'], string> = {
@@ -15,6 +16,14 @@ export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, ...data 
   const issues = useMemo(() => scanDataIntegrity(data), [data]);
   const critical = issues.filter(x => x.severity === 'critical').length;
   const warnings = issues.filter(x => x.severity === 'warning').length;
+  const repairPreview = useMemo(() => data.accountingContext && data.accountingAccounts && data.accountingPeriods
+    ? buildAccountingRepairPreview({
+        context: data.accountingContext,
+        invoices: data.invoices || [], salesReturns: data.salesReturns || [],
+        accountingAccounts: data.accountingAccounts, accountingPeriods: data.accountingPeriods,
+        accountingJournalEntries: data.accountingJournalEntries || [],
+        openingBalances: data.openingBalances || [], bankAccounts: data.bankAccounts || [],
+      }) : null, [data]);
   if (!isGeneralManager) return <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200">مركز سلامة البيانات متاح للمدير العام فقط.</div>;
   return <section className="space-y-5" dir="rtl">
     <div className="rounded-3xl border border-neutral-700 bg-surface-2 p-5 space-y-3">
@@ -29,6 +38,23 @@ export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, ...data 
       </div>
       <p className="text-xs text-neutral-400">الفحص الحالي يكتشف التعارضات الأساسية في المعرّفات والحركات البنكية والقيود والتحصيلات والمخزون. لا يصحح القيم المالية تلقائيًا.</p>
     </div>
+    {repairPreview && <section className="rounded-3xl border border-sky-500/30 bg-sky-500/5 p-5 space-y-3">
+      <div className="flex items-center gap-2"><RefreshCw className="w-5 h-5 text-sky-300" /><h3 className="font-black text-white">معاينة الترحيل التعويضي — دون تنفيذ</h3></div>
+      <p className="text-xs text-neutral-300">تُبنى القيود المقترحة داخل الذاكرة فقط من المستندات الأصلية. لا يتم حفظها أو تعديل الأرصدة أو إعادة المزامنة.</p>
+      <div className="grid grid-cols-3 gap-2 text-center text-xs">
+        <div className="rounded-xl bg-neutral-900/70 p-3"><b className="block text-xl text-emerald-300">{repairPreview.readyCount}</b>جاهز للمعاينة</div>
+        <div className="rounded-xl bg-neutral-900/70 p-3"><b className="block text-xl text-amber-300">{repairPreview.blockedCount}</b>محجوب</div>
+        <div className="rounded-xl bg-neutral-900/70 p-3"><b className="block text-xl text-white">{repairPreview.alreadyPostedCount}</b>مرحل مسبقًا</div>
+      </div>
+      <div className="text-xs text-neutral-300">مدين مقترح: <b className="text-white">{repairPreview.proposedDebit.toLocaleString('en-US')} ج.م</b> — دائن مقترح: <b className="text-white">{repairPreview.proposedCredit.toLocaleString('en-US')} ج.م</b></div>
+      {repairPreview.items.map(item => <article key={item.sourceType + ':' + item.sourceId} className="rounded-xl border border-neutral-700 bg-neutral-900/60 p-3 text-xs space-y-1">
+        <div className="flex justify-between gap-2"><b className="text-white">{item.documentNumber}</b><span className={item.status === 'ready' ? 'text-emerald-300' : item.status === 'blocked' ? 'text-amber-300' : 'text-neutral-400'}>{item.status === 'ready' ? 'جاهز' : item.status === 'blocked' ? 'محجوب للمراجعة' : 'موجود بالفعل'}</span></div>
+        <div className="text-neutral-400">{item.sourceType} · {item.amount.toLocaleString('en-US')} ج.م</div>
+        {item.reason && <div className="text-amber-200">سبب الحجب: {item.reason}</div>}
+        {item.proposedEntry && <div className="text-neutral-400">عدد بنود القيد: {item.proposedEntry.lines.length} · القيد متوازن: {Math.abs(item.proposedEntry.lines.reduce((s,l)=>s+l.debit,0)-item.proposedEntry.lines.reduce((s,l)=>s+l.credit,0)) < 0.01 ? 'نعم' : 'لا'}</div>}
+      </article>)}
+      <p className="text-[11px] leading-5 text-amber-200">لا يوجد زر ترحيل في هذه المرحلة. اعتماد المدير ومسار الحفظ الخادمي المحمي يجب تنفيذهما واختبارهما قبل كتابة أي قيد.</p>
+    </section>}
     <div className="space-y-3">
       {issues.map(item => <article key={item.id} className={`rounded-2xl border p-4 space-y-2 ${severityClass[item.severity]}`}>
         <div className="flex items-center justify-between gap-2">
