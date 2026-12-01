@@ -72,6 +72,38 @@ export function scanDataIntegrity(input: IntegrityInput): IntegrityIssue[] {
     }
   }
 
+  // A source document must have exactly one posted journal after accounting is enabled.
+  // Missing historical postings are surfaced for manager review; this scan never creates them.
+  const journalSources = new Map<string, string[]>();
+  for (const journal of arr(input.accountingJournalEntries)) {
+    const sourceType = String(journal?.source?.type || '');
+    const sourceId = String(journal?.source?.id || '');
+    if (!sourceType || !sourceId) continue;
+    const key = sourceType + ':' + sourceId;
+    journalSources.set(key, [...(journalSources.get(key) || []), String(journal.id || 'unknown')]);
+  }
+  for (const [key, journalIds] of journalSources) {
+    if (journalIds.length > 1) {
+      issues.push(issue('critical', 'DUPLICATE_JOURNAL_SOURCE', 'أكثر من قيد لنفس المستند', 'يوجد أكثر من قيد مرتبط بالمستند نفسه. لا تحذف أو تعكس أي قيد تلقائيًا؛ يلزم فحص المدير.', 'accountingJournalEntries', journalIds));
+    }
+  }
+  const coverageChecks: Array<{ rows: any[]; resource: string; sourceType: string; title: string }> = [
+    { rows: arr(input.invoices), resource: 'invoices', sourceType: 'sales.invoice', title: 'فاتورة بيع بلا قيد يومية' },
+    { rows: arr(input.purchaseInvoices), resource: 'purchaseInvoices', sourceType: 'purchase.invoice', title: 'فاتورة شراء بلا قيد يومية' },
+    { rows: arr(input.salesReturns), resource: 'salesReturns', sourceType: 'sales.return', title: 'مرتجع بيع بلا قيد يومية' },
+    { rows: arr(input.purchaseReturns), resource: 'purchaseReturns', sourceType: 'purchase.return', title: 'مرتجع شراء بلا قيد يومية' },
+  ];
+  for (const check of coverageChecks) {
+    for (const record of check.rows) {
+      if (!record?.id) continue;
+      const status = String(record.status || record.paymentStatus || '').trim().toLowerCase();
+      if (['cancelled', 'canceled', 'void', 'ملغي', 'ملغى', 'ملغاة'].includes(status)) continue;
+      if (!journalSources.has(check.sourceType + ':' + String(record.id))) {
+        issues.push(issue('warning', 'SOURCE_DOCUMENT_JOURNAL_MISSING', check.title, 'المستند موجود دون قيد يومية مطابق في البيانات المتاحة. قد يكون سجلًا تاريخيًا قبل الترحيل؛ راجع تاريخ بدء المحاسبة وحالة المستند قبل أي ترحيل.', check.resource, [String(record.id)]));
+      }
+    }
+  }
+
   const invoices = arr(input.invoices);
   for (const invoice of invoices) {
     if (!invoice?.id || !Array.isArray(invoice.payments) || invoice.payments.length === 0) continue;
