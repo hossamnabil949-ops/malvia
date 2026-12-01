@@ -32,6 +32,7 @@ interface InventoryErrorsModalProps {
   onRecordThirdRecount: (sessionId: string, partId: string, quantity: number) => void;
   onResolveDifference: (sessionId: string, partId: string, quantity: number, reason: string) => void;
   canManageStocktake: boolean;
+  isGeneralManager: boolean;
   onAddError: (error: InventoryDiscrepancyError) => void;
   onCorrectError: (errorId: string, action: InventoryDiscrepancyError['correctionAction']) => void;
   onReviewError: (errorId: string) => void;
@@ -50,6 +51,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
   onRecordThirdRecount,
   onResolveDifference,
   canManageStocktake,
+  isGeneralManager,
   onAddError,
   onCorrectError,
   onReviewError,
@@ -224,6 +226,16 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                       <div>قرار المدير: {item.resolutionReason}</div>
                       <div>بواسطة {item.resolvedByName} • {item.resolvedAt ? new Date(item.resolvedAt).toLocaleString('ar-EG') : ''}</div>
                     </div>}
+                  </div>}
+                  {isGeneralManager && item.recountQuantity !== undefined && item.recountQuantity !== item.countedQuantity && item.thirdRecountQuantity === undefined && item.resolutionQuantity === undefined && <div className="col-span-4 rounded-lg border border-violet-500/30 bg-violet-500/5 p-2 space-y-2">
+                    <div className="text-xs font-bold text-violet-200">قرار المدير العام لحسم اختلاف العدّين</div>
+                    <select value={resolutionInputs[key]?.quantity ?? ''} onChange={event => setResolutionInputs(previous => ({ ...previous, [key]: { quantity: event.target.value, reason: previous[key]?.reason ?? '' } }))} className="h-9 w-full rounded-lg bg-surface-2 border border-neutral-700 px-2 text-white text-xs">
+                      <option value="">اختر الكمية النهائية</option>
+                      <option value={item.countedQuantity}>العد الأول: {item.countedQuantity}</option>
+                      <option value={item.recountQuantity}>إعادة العد: {item.recountQuantity}</option>
+                    </select>
+                    <textarea value={resolutionInputs[key]?.reason ?? ''} onChange={event => setResolutionInputs(previous => ({ ...previous, [key]: { quantity: previous[key]?.quantity ?? '', reason: event.target.value } }))} placeholder="سبب قرار المدير العام (إلزامي)" rows={2} className="w-full rounded-lg bg-surface-2 border border-neutral-700 p-2 text-white text-xs"/>
+                    <button disabled={!resolutionInputs[key]?.quantity || !resolutionInputs[key]?.reason?.trim()} onClick={() => onResolveDifference(session.id,item.partId,Number(resolutionInputs[key].quantity),resolutionInputs[key].reason)} className="px-3 py-2 rounded-lg bg-violet-700 text-white disabled:opacity-40 text-xs font-bold">تسجيل قرار الحسم</button>
                   </div>}
                 </div>}
               </div>; })}
