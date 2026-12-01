@@ -50,6 +50,7 @@ export interface OpeningBalanceSummary {
   partnerCapital: number;
   partnerCurrentAccountPayable: number;
   partnerCurrentAccountReceivable: number;
+  /** Net assets less partner capital after deducting historical expenses from equity. */
   reconciliationDifference: number;
   assetBreakdown: Record<'inventory' | 'cash' | 'bank' | 'wallet' | 'fixed_asset' | 'prepaid' | 'customer_receivable' | 'other_asset' | 'partnerCurrentAccountReceivable', number>;
   liabilityBreakdown: Record<'supplier_payable' | 'loan' | 'other_liability' | 'partnerCurrentAccountPayable', number>;
@@ -88,7 +89,8 @@ export function summarizeOpeningBalances(record: Pick<OpeningBalanceRecord, 'par
   return {
     assets, liabilities, historicalExpenses: roundMoney(historicalExpenses), netAssets, partnerCapital,
     partnerCurrentAccountPayable, partnerCurrentAccountReceivable,
-    reconciliationDifference: roundMoney(netAssets - partnerCapital),
+    // Historical expenses reduce retained equity; they must not be ignored or reclassified as assets.
+    reconciliationDifference: roundMoney(netAssets - (partnerCapital - historicalExpenses)),
     assetBreakdown, liabilityBreakdown,
   };
 }
@@ -96,7 +98,7 @@ export function summarizeOpeningBalances(record: Pick<OpeningBalanceRecord, 'par
 export type OpeningBalanceValidationError =
   | 'INVALID_DATE' | 'INVALID_AMOUNT' | 'INVALID_PARTNER' | 'INVALID_SHARE_TOTAL'
   | 'INVALID_LINE' | 'INVENTORY_LINE_INVALID' | 'BANK_ACCOUNT_REQUIRED'
-  | 'DUPLICATE_LINE' | 'APPROVED_RECORD_IMMUTABLE';
+  | 'DUPLICATE_LINE' | 'APPROVED_RECORD_IMMUTABLE' | 'OPENING_BALANCE_UNRECONCILED';
 
 export function validateOpeningBalanceRecord(
   record: OpeningBalanceRecord,
@@ -129,6 +131,7 @@ export function validateOpeningBalanceRecord(
   }
   const shares = record.partners.reduce((sum, p) => sum + p.ownershipPercentage, 0);
   if (record.partners.length && Math.abs(shares - 100) > 0.01) return 'INVALID_SHARE_TOTAL';
+  if (Math.abs(summarizeOpeningBalances(record).reconciliationDifference) > 0.009) return 'OPENING_BALANCE_UNRECONCILED';
   return null;
 }
 
