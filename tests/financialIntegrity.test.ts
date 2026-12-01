@@ -482,7 +482,7 @@ assert.equal(openingSummary.netAssets, 450000);
 assert.equal(openingSummary.partnerCapital, 500000);
 assert.equal(openingSummary.reconciliationDifference, -50000);
 assert.equal(openingDifferenceLabel(-50000), 'opening_deficit');
-assert.equal(validateOpeningBalanceRecord(openingFixture, { activeBankAccountIds: ['BANK-1'] }), 'OPENING_BALANCE_UNRECONCILED');
+assert.equal(validateOpeningBalanceRecord(openingFixture, { activeBankAccountIds: ['BANK-1'] }), null, 'historical accumulated differences are valid cutover equity adjustments');
 assert.equal(validateOpeningBalanceRecord({ ...openingFixture, lines: [...openingFixture.lines, { ...openingFixture.lines[0], id: 'L6', amount: -1 }] }, { activeBankAccountIds: ['BANK-1'] }), 'INVALID_LINE');
 assert.equal(validateOpeningBalanceRecord(openingFixture, { activeBankAccountIds: [] }), 'BANK_ACCOUNT_REQUIRED');
 assert.equal(validateOpeningBalanceRecord({ ...openingFixture, partners: [{ ...openingFixture.partners[0], ownershipPercentage: 50 }] }, { activeBankAccountIds: ['BANK-1'] }), 'INVALID_SHARE_TOTAL');
