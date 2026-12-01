@@ -20,7 +20,7 @@ const stableJson = (value: any): string => {
   if (value && typeof value === 'object') {
     return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stableJson(value[key])).join(',') + '}';
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? String(value);
 };
 const same = (a: unknown, b: unknown): boolean => stableJson(a) === stableJson(b);
 
