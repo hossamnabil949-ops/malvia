@@ -3337,9 +3337,20 @@ export default function App() {
         onClose={() => { window.location.replace('/'); }}
         licenses={licenses}
         activeTenantId={activeTenantId}
-        onUpdateLicenses={(newLicenses) => {
-          setLicenses(newLicenses); saveTenantLicenses(newLicenses);
-          if (getAdminToken()) pushRegistry(newLicenses).then(r => { if (!r.ok) window.alert('تعذر حفظ التراخيص في السحابة: ' + (r.error || '')); });
+        onUpdateLicenses={async (newLicenses) => {
+          // Never report a renewal as successful until the central registry confirms it.
+          if (!getAdminToken()) {
+            window.alert('لم يتم حفظ التجديد: انتهت جلسة إدارة المالك. سجّل الدخول إلى لوحة المالك مرة أخرى ثم أعد المحاولة.');
+            return;
+          }
+          const result = await pushRegistry(newLicenses);
+          if (!result.ok) {
+            window.alert('لم يتم حفظ التجديد في سجل التراخيص المركزي: ' + (result.error || 'خطأ غير معروف') + '. لم يتم اعتماد التغيير محلياً.');
+            return;
+          }
+          setLicenses(newLicenses);
+          saveTenantLicenses(newLicenses);
+          window.alert('تم حفظ تحديث الترخيص في السجل المركزي بنجاح.');
         }}
         onSelectTenant={(tenantId) => { setActiveTenantId(tenantId); setActiveTenantIdState(tenantId); window.location.replace('/'); }}
       />
