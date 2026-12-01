@@ -78,12 +78,12 @@ export function buildAccountingRepairPreview(input: AccountingRepairPreviewInput
 
   const candidates: Array<{ sourceType: 'sales.invoice' | 'sales.return'; document: Invoice | SalesReturn; originalInvoice?: Invoice; amount: number; number: string }> = [];
   for (const invoice of input.invoices) {
-    if (!invoice?.id || !/^\d{4}-\d{2}-\d{2}$/.test(String(invoice.date || '')) || invoice.date < cutoverDate) continue;
+    if (!invoice?.id || !/^\d{4}-\d{2}-\d{2}$/.test(String(invoice.date || '')) || invoice.date <= cutoverDate) continue;
     if (['ملغاة', 'ملغي', 'ملغى', 'cancelled', 'canceled', 'void'].includes(String(invoice.status || '').trim().toLowerCase())) continue;
     candidates.push({ sourceType: 'sales.invoice', document: invoice, amount: Number(invoice.grandTotal) || 0, number: invoice.invoiceNumber || invoice.id });
   }
   for (const salesReturn of input.salesReturns) {
-    if (!salesReturn?.id || !/^\d{4}-\d{2}-\d{2}$/.test(String(salesReturn.date || '')) || salesReturn.date < cutoverDate) continue;
+    if (!salesReturn?.id || !/^\d{4}-\d{2}-\d{2}$/.test(String(salesReturn.date || '')) || salesReturn.date <= cutoverDate) continue;
     const originalInvoice = input.invoices.find(invoice => invoice.id === salesReturn.invoiceId);
     candidates.push({ sourceType: 'sales.return', document: salesReturn, originalInvoice, amount: Number(salesReturn.totalRefundAmount) || 0, number: salesReturn.returnNumber || salesReturn.id });
   }
