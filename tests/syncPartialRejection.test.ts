@@ -62,7 +62,7 @@ assert.deepEqual(recoveredSnapshot, [
   { id: 'server-only-row', amount: 25 },
 ]);
 
-import { validateBankLedgerSync } from '../src/utils/bankLedgerSyncPolicy.js';
+
 import { validatePartnerCurrentAccountSync } from '../src/utils/partnerCurrentAccount.js';
 import {
   validateChequeCollectionSync,
