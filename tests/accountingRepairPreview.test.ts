@@ -47,6 +47,26 @@ const noCutover = buildAccountingRepairPreview({
 });
 assert.equal(noCutover.items.length, 0);
 
+
+const reversedOriginal = {
+  ...preview.items[0].proposedEntry!,
+  id: 'journal-original-to-reverse',
+};
+const reversalEntry = {
+  ...preview.items[0].proposedEntry!,
+  id: 'journal-reversal',
+  source: { type: 'journal.reversal', id: reversedOriginal.id },
+  reversalOf: reversedOriginal.id,
+};
+const reversedPreview = buildAccountingRepairPreview({
+  context, invoices: [invoice], salesReturns: [], accountingAccounts: accounts,
+  accountingPeriods: periods, accountingJournalEntries: [reversedOriginal, reversalEntry],
+  openingBalances: [{ status: 'approved', cutoverDate: '2026-11-24' }],
+});
+assert.equal(reversedPreview.blockedCount, 1);
+assert.equal(reversedPreview.alreadyPostedCount, 0);
+assert.equal(reversedPreview.items[0].reason, 'SOURCE_JOURNAL_REVERSED_REQUIRES_MANAGER_REPOST');
+
 const returnedInvoice = {
   ...invoice,
   id: 'invoice-return-1', invoiceNumber: 'INV-RETURN-001', status: 'مرتجع جزئي',
