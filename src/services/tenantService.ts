@@ -551,6 +551,33 @@ export async function authenticateShopUser(
     };
   }
 
+  // Refresh cached license from the authoritative cloud registry before
+  // checking expiry; otherwise a stale expired device cache blocks a renewed license.
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    try {
+      const licenseResponse = await fetch('/api/auth/bootstrap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-license-key': cleanKey },
+        body: JSON.stringify({ licenseKey: cleanKey }),
+      });
+      let licenseBody: any = {};
+      try { licenseBody = await licenseResponse.json(); } catch { /* invalid response */ }
+      if (!licenseResponse.ok || !licenseBody?.tenant?.licenseKey) {
+        return {
+          success: false,
+          message: licenseBody?.error || 'تعذّر تحديث بيانات الترخيص من الخادم. تحقق من الاتصال وحاول مجددًا.',
+        };
+      }
+      tenant = licenseBody.tenant as TenantLicense;
+      upsertTenantLicense(tenant);
+    } catch {
+      return {
+        success: false,
+        message: 'تعذّر الاتصال بخادم التراخيص لتحديث حالة الاشتراك. تحقق من الإنترنت وحاول مجددًا.',
+      };
+    }
+  }
+
   if (tenant.status === 'معلق مؤقتاً') {
     return {
       success: false,
