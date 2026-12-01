@@ -4388,6 +4388,8 @@ export default function App() {
               invoices, purchaseInvoices, salesReturns, purchaseReturns, treasury,
               bankAccounts, bankLedgerEntries, accountingJournalEntries, stockMovements,
               parts, supplierPayments, expenses, cheques, openingBalances,
+              accountingAccounts, accountingPeriods,
+              accountingContext: { tenantId: activeTenant?.tenantId || '', branchId: 'MAIN', currency: 'EGP' },
             }}
             onUpdateSettings={(newSettings: ShopSettings) => {
               const merged = { ...newSettings, carBrands: settings.carBrands ?? newSettings.carBrands };
