@@ -2785,19 +2785,20 @@ export default function App() {
     const stocktakeSession = errorRecord.stocktakeSessionId
       ? stocktakeSessions.find(item => item.id === errorRecord.stocktakeSessionId)
       : undefined;
+    const verifiedRecountItem = stocktakeSession?.items?.find(item => item.partId === errorRecord.partId);
+    const ownerSelfCount = Boolean(stocktakeSession && effectiveRole === 'مدير عام' && stocktakeSession.createdById === currentUser?.employeeId && verifiedRecountItem?.recountQuantity === undefined);
     if (errorRecord.stocktakeSessionId && (!stocktakeSession || stocktakeSession.status !== 'reviewed' || !errorRecord.stocktakeReviewedBy)) {
       window.alert('لا يمكن اعتماد فرق الجرد قبل اكتمال إعادة العد ومراجعة جميع فروقات الجلسة.');
       return;
     }
     if (stocktakeSession) {
-      const recountOperatorId = stocktakeSession.items?.find(item => item.partId === errorRecord.partId)?.recountedById;
+      const recountOperatorId = verifiedRecountItem?.recountedById;
       const reviewerId = stocktakeSession.reviewedById;
       const approverId = currentUser?.employeeId;
       // Small-shop workflow: the manager may review and approve the same
       // stocktake. Only the employee who performed the recount is barred
       // from approving the resulting adjustment.
       const isGeneralManager = effectiveRole === 'مدير عام';
-      const ownerSelfCount = isGeneralManager && stocktakeSession.createdById === approverId && verifiedRecountItem?.recountQuantity === undefined;
       if (!approverId || (!recountOperatorId && !ownerSelfCount) || !reviewerId) {
         window.alert('لا يمكن اعتماد التسوية قبل اكتمال بيانات العد والمراجع والمعتمد، أو تحقق حالة اعتماد المدير العام لجرده بنفسه. لم يتم تعديل المخزون.');
         return;
@@ -2806,19 +2807,17 @@ export default function App() {
         window.alert('لا يمكن لمنفذ إعادة العد اعتماد تسوية الجرد بنفسه. يجب أن يعتمدها المدير أو مسؤول آخر.');
         return;
       }
-      if (reviewerId === recountOperatorId) {
+      if (!isGeneralManager && reviewerId === recountOperatorId) {
         window.alert('بيانات الجرد غير صحيحة: منفذ إعادة العد لا يمكنه مراجعة الجرد واعتماده.');
         return;
       }
     }
-    const verifiedRecountItem = stocktakeSession?.items?.find(item => item.partId === errorRecord.partId);
-    if (stocktakeSession && verifiedRecountItem?.recountQuantity !== undefined && verifiedRecountItem.recountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity === undefined) {
-      window.alert('يوجد اختلاف بين العد الأول وإعادة العد. لا يمكن اعتماد التسوية قبل تسجيل عد ثالث مستقل.'); return;
+    if (stocktakeSession && verifiedRecountItem?.recountQuantity !== undefined && verifiedRecountItem.recountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity === undefined && !(effectiveRole === 'مدير عام' && verifiedRecountItem.resolutionQuantity !== undefined && Boolean(verifiedRecountItem.resolutionReason?.trim()) && verifiedRecountItem.resolvedById)) {
+      window.alert('يوجد اختلاف بين العد الأول وإعادة العد. لا يمكن اعتماد التسوية قبل تسجيل عد ثالث مستقل أو قرار حسم موثق من المدير العام.'); return;
     }
     if (verifiedRecountItem?.thirdRecountQuantity !== undefined && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.recountQuantity && (verifiedRecountItem.resolutionQuantity === undefined || !verifiedRecountItem.resolutionReason?.trim() || !verifiedRecountItem.resolvedById || !verifiedRecountItem.resolvedAt)) {
       window.alert('العد الثالث لا يحسم الاختلاف؛ يلزم قرار مدير موثق قبل التسوية.'); return;
     }
-    const ownerSelfCount = Boolean(stocktakeSession && effectiveRole === 'مدير عام' && stocktakeSession.createdById === currentUser?.employeeId && verifiedRecountItem?.recountQuantity === undefined);
     if (stocktakeSession && !ownerSelfCount && (verifiedRecountItem?.recountQuantity === undefined || !verifiedRecountItem.recountedById)) {
       window.alert('لا يمكن اعتماد الفرق دون كمية إعادة عد محفوظة ومعرّف منفذها، إلا في حالة اعتماد المدير العام لجرده بنفسه. لم يتم تعديل المخزون.');
       return;
