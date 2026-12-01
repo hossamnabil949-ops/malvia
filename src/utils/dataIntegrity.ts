@@ -88,7 +88,7 @@ export function scanDataIntegrity(input: IntegrityInput): IntegrityIssue[] {
     }
   }
   const cutoverDate = arr(input.openingBalances)
-    .filter(record => record?.status === 'approved' && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(record?.cutoverDate || '')))
+    .filter(record => record?.status === 'approved' && /^\d{4}-\d{2}-\d{2}$/.test(String(record?.cutoverDate || '')))
     .map(record => String(record.cutoverDate)).sort()[0];
   const coverageChecks: Array<{ rows: any[]; resource: string; sourceType: string; title: string }> = [
     { rows: arr(input.invoices), resource: 'invoices', sourceType: 'sales.invoice', title: 'فاتورة بيع بلا قيد يومية' },
@@ -98,7 +98,7 @@ export function scanDataIntegrity(input: IntegrityInput): IntegrityIssue[] {
   ];
   for (const check of coverageChecks) {
     for (const record of check.rows) {
-      if (!record?.id || !cutoverDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(record.date || '')) || String(record.date) < cutoverDate) continue;
+      if (!record?.id || !cutoverDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(record.date || '')) || String(record.date) < cutoverDate) continue;
       const status = String(record.status || record.paymentStatus || '').trim().toLowerCase();
       if (['cancelled', 'canceled', 'void', 'ملغي', 'ملغى', 'ملغاة'].includes(status)) continue;
       if (!journalSources.has(check.sourceType + ':' + String(record.id))) {
