@@ -46,6 +46,7 @@ import { ShopSettings, Employee, EmployeePermissions, TenantLicense } from '../t
 import { AppTheme, getAppTheme, setAppTheme } from '../services/tenantService';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BackupCard } from './BackupCard';
+import { DataIntegrityPanel } from './DataIntegrityPanel';
 
 interface SettingsViewProps {
   settings: ShopSettings;
@@ -62,6 +63,8 @@ interface SettingsViewProps {
   currentTheme?: AppTheme;
   onSelectTheme?: (theme: AppTheme) => void;
   onChangeOwnerPassword?: (newPassword: string, ownerName?: string) => Promise<{ success: boolean; message: string }>;
+  integrityData?: import('../utils/dataIntegrity').IntegrityInput;
+  isGeneralManager?: boolean;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -79,8 +82,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   currentTheme = getAppTheme(),
   onSelectTheme,
   onChangeOwnerPassword,
+  integrityData = {},
+  isGeneralManager = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'profile' | 'employees'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'employees' | 'integrity'>('profile');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearSuccess, setClearSuccess] = useState(false);
@@ -417,7 +422,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
 
         <button
-          onClick={() => setActiveTab('employees')}
+          onClick={() => setActiveTab('integrity')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'integrity' ? 'bg-amber-500 text-neutral-950 font-black shadow-md shadow-amber-500/20' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'}`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>سلامة البيانات والمحاسبة</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('employees')
           className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
             activeTab === 'employees'
               ? 'bg-amber-500 text-neutral-950 font-black shadow-md shadow-amber-500/20'
@@ -429,7 +442,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
       </div>
 
-      {activeTab === 'profile' ? (
+      {activeTab === 'integrity' ? (
+        <DataIntegrityPanel {...integrityData} isGeneralManager={isGeneralManager} />
+      ) : activeTab === 'profile' ? (
         <div className="space-y-6">
           <BackupCard
             tenantId={activeLicense?.tenantId}
