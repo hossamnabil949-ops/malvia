@@ -101,6 +101,26 @@ export function buildAccountingRepairPreview(input: AccountingRepairPreviewInput
     }
     const date = candidate.document.date;
     const periods = ensureAccountingPeriodForDocument(input.context, date, input.accountingPeriods);
+    // The stored invoice reflects completed returns. For validating this historical return,
+    // reconstruct the invoice state immediately before this return only; preserve prior returns.
+    let sourceOriginalInvoice = candidate.originalInvoice;
+    if (candidate.sourceType === 'sales.return' && sourceOriginalInvoice) {
+      const salesReturn = candidate.document as SalesReturn;
+      const returnItems = salesReturn.items || [];
+      sourceOriginalInvoice = {
+        ...sourceOriginalInvoice,
+        returnedAmount: Math.max(0, (sourceOriginalInvoice.returnedAmount || 0) - (Number(salesReturn.totalRefundAmount) || 0)),
+        items: sourceOriginalInvoice.items.map((line, index) => {
+          const lineId = line.lineId || sourceOriginalInvoice!.id + ':' + index;
+          const returnedHere = returnItems
+            .filter(item => item.lineId === lineId)
+            .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+          return returnedHere > 0
+            ? { ...line, returnedQuantity: Math.max(0, (line.returnedQuantity || 0) - returnedHere) }
+            : line;
+        }),
+      };
+    }
     const result = prepareAccountingDocumentPosting({
       kind: candidate.sourceType,
       document: candidate.document,
@@ -110,7 +130,7 @@ export function buildAccountingRepairPreview(input: AccountingRepairPreviewInput
       existingEntries: simulatedEntries,
       actor: 'معاينة ترحيل — دون اعتماد',
       createdAt: date + 'T00:00:00.000Z',
-      ...(candidate.originalInvoice ? { originalInvoice: candidate.originalInvoice } : {}),
+      ...(sourceOriginalInvoice ? { originalInvoice: sourceOriginalInvoice } : {}),
     });
     if (result.status === 'posted') {
       simulatedEntries.push(result.entry);
