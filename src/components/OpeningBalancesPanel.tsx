@@ -19,7 +19,7 @@ const CATEGORIES: { value: OpeningBalanceCategory; label: string }[] = [
   { value: 'bank', label: 'رصيد حساب بنكي' }, { value: 'wallet', label: 'رصيد المحفظة الإلكترونية' }, { value: 'fixed_asset', label: 'معدات وأثاث وأصول ثابتة' },
   { value: 'prepaid', label: 'تأمين / مقدم إيجار' }, { value: 'customer_receivable', label: 'مستحقات لدى العملاء' },
   { value: 'other_asset', label: 'أصول أخرى' }, { value: 'supplier_payable', label: 'مستحقات الموردين' },
-  { value: 'loan', label: 'قروض والتزامات' }, { value: 'other_liability', label: 'التزامات أخرى' }, { value: 'historical_expense', label: 'مصروفات سابقة (معلومة فقط) سابقة (للتوثيق فقط)' },
+  { value: 'loan', label: 'قروض والتزامات' }, { value: 'other_liability', label: 'التزامات أخرى' }, { value: 'historical_expense', label: 'مصروفات سابقة (للتوثيق فقط — لا تخصم مرة ثانية)' },
 ];
 const money = (n: number) => Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0';
 
