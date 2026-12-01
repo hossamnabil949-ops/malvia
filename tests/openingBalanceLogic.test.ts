@@ -36,4 +36,11 @@ const balanced = {
 assert.equal(summarizeOpeningBalances(balanced).reconciliationDifference, 0);
 assert.equal(validateOpeningBalanceRecord(balanced), null);
 
+
+const soleOwner = summarizeOpeningBalances({ partners: [], originalCapital: 100000, lines: [
+  { id: 'cash', category: 'cash', label: 'Cash', amount: 60000 },
+] });
+assert.equal(soleOwner.partnerCapital, 100000);
+assert.equal(soleOwner.openingEquityAdjustment, -40000);
+
 console.log('Opening balance reconciliation tests passed.');
