@@ -17,7 +17,12 @@ assert.equal(code(() => rateLimit('k', 3, 1000, 10)), 'RATE_LIMITED');
 assert.ok(safeEqual('abc', 'abc') && !safeEqual('abc', 'abd'));
 // الاستجابة: نص عربي + كود، وبدون تسريب رسالة الخطأ الداخلية
 let out: any; const res: any = { status: (c: number) => ({ json: (b: any) => { out = { c, b }; } }) };
-sendError(res, new Error('secret db password leaked'));
+const originalConsoleError = console.error;
+let serverLogCaptured = false;
+console.error = () => { serverLogCaptured = true; };
+try { sendError(res, new Error('secret db password leaked')); }
+finally { console.error = originalConsoleError; }
+assert.equal(serverLogCaptured, true);
 assert.equal(out.c, 500); assert.equal(out.b.code, 'INTERNAL'); assert.ok(!JSON.stringify(out.b).includes('secret'));
 sendError(res, new ApiError('RATE_LIMITED')); assert.equal(out.c, 429);
 console.log('api: كل الاختبارات نجحت');
