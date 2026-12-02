@@ -34,6 +34,7 @@ import { TenantBackupsModal } from './TenantBackupsModal';
 interface SuperAdminPortalProps {
   isOpen: boolean;
   onClose: () => void;
+  onLogout: () => void;
   licenses: TenantLicense[];
   activeTenantId: string;
   onUpdateLicenses: (newLicenses: TenantLicense[]) => void;
@@ -43,6 +44,7 @@ interface SuperAdminPortalProps {
 export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   isOpen,
   onClose,
+  onLogout,
   licenses,
   activeTenantId,
   onUpdateLicenses,
@@ -228,6 +230,13 @@ ${window.location.origin}`;
               </p>
             </div>
           </div>
+
+          <button
+            onClick={onLogout}
+            className="px-3 py-2 rounded-xl text-xs font-bold text-amber-300 hover:bg-amber-500/10 border border-amber-500/20"
+          >
+            تسجيل الخروج الآمن
+          </button>
 
           <button
             onClick={onClose}
