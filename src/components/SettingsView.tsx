@@ -136,7 +136,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [empName, setEmpName] = useState('');
   const [empUsername, setEmpUsername] = useState('');
-  const [empPassword, setEmpPassword] = useState('1234');
+  const [empPassword, setEmpPassword] = useState('');
   const [empRole, setEmpRole] = useState<Employee['role']>('كاشير مبيعات');
   const [empPhone, setEmpPhone] = useState('');
   const [empEmail, setEmpEmail] = useState('');
@@ -260,7 +260,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!empName.trim() || !empPhone.trim()) return;
-    const passwordHash = await hashPassword(empPassword.trim() || '1234');
+    if (!empPassword.trim()) return;
+    const passwordHash = await hashPassword(empPassword.trim());
 
     const newEmp: Employee = {
       id: `emp-${Date.now()}`,
@@ -282,7 +283,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     setEmpName('');
     setEmpUsername('');
-    setEmpPassword('1234');
+    setEmpPassword('');
     setEmpPhone('');
     setEmpEmail('');
     setEmpSalary(4500);
@@ -1215,9 +1216,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     كلمة المرور / PIN <span className="text-amber-400">*</span>
                   </label>
                   <input
-                    type="text"
+                    type="password"
                     required
-                    placeholder="مثال: 1234"
+                    autoComplete="new-password"
+                    placeholder="أنشئ كلمة مرور فريدة للموظف"
                     value={empPassword}
                     onChange={(e) => setEmpPassword(e.target.value)}
                     className="w-full bg-surface-2 border border-neutral-700 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-amber-500"
