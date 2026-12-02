@@ -197,7 +197,7 @@ export async function handleAdminAuth(req: any, res: any) {
     const configured = String(process.env.MALVIA_ADMIN_BOOTSTRAP_TOKEN || '');
     const supplied = String(req.body?.bootstrapToken || '');
     if (configured.length < 32 || !equal(configured, supplied)) return res.status(401).json({ code: 'ADMIN_BOOTSTRAP_UNAUTHORIZED', error: 'رمز التهيئة غير صحيح أو غير مضبوط.' });
-    const username = String(req.body?.username || '').trim().toLowerCase();
+    const username = 'owner';
     const pin = String(req.body?.pin || '');
     if (!/^[a-z0-9._-]{3,40}$/.test(username) || !/^\d{8,16}$/.test(pin)) return res.status(400).json({ code: 'ADMIN_SETUP_INVALID', error: 'اسم المستخدم غير صالح أو رمز PIN يجب أن يتكون من 8 إلى 16 رقمًا.' });
     const current = (await readDoc<AdminUser[]>('_admin_users', [])).data;
