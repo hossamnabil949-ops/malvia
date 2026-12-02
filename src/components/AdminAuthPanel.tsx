@@ -15,7 +15,7 @@ export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch('/api/admin/auth', { credentials: 'include' })
+    fetch('/api/registry?action=auth', { credentials: 'include' })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
         if (!data) { setMode('login'); return; }
@@ -25,7 +25,7 @@ export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
       .catch(() => { setError('تعذر الاتصال بخدمة دخول مسؤولي MALVIA.'); setMode('login'); });
   }, []);
 
-  const post = async (body: Record<string, string>, endpoint = '/api/admin/auth') => {
+  const post = async (body: Record<string, string>, endpoint = '/api/registry?action=auth') => {
     const response = await fetch(endpoint, {
       method: 'POST', credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
