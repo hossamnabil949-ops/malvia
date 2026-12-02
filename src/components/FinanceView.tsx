@@ -777,7 +777,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
       {activeFinanceTab === 'equity' && canManagePartners && (
         <div className="space-y-6">
-          {canManageOpeningBalances && onApproveOpeningBalances && <OpeningBalancesPanel existing={openingBalances} partners={partners} parts={parts} bankAccounts={bankAccounts} customers={customers} suppliers={suppliers} currentUser={currentUserName} onApprove={onApproveOpeningBalances} />}
+          {canManageOpeningBalances && onApproveOpeningBalances && <OpeningBalancesPanel existing={openingBalances} partners={partners} parts={parts} bankAccounts={bankAccounts} customers={customers} suppliers={suppliers} currentUser={currentUserName} onApprove={onApproveOpeningBalances} openingJournalExists={accountingJournalEntries.some(entry => entry.source.type === 'accounting.opening-balance' && entry.source.id === openingBalances.find(item => item.status === 'approved')?.id)} />}
           {canManageTreasury && (
             <div className="rounded-2xl border border-amber-500/20 bg-surface-2 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
