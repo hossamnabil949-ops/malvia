@@ -16,6 +16,16 @@ async function appendOwnerAudit(entriesToAdd: any[]): Promise<boolean> {
 }
 
 export default async function handler(req: any, res: any) {
+  // Consolidated owner auth route keeps Vercel Hobby within its serverless-function limit.
+  const authAction = String(req.query?.action || (req.method === 'POST' ? req.body?.action || '' : ''));
+  if (authAction === 'auth' || ['bootstrap', 'confirm-setup', 'login', 'logout'].includes(authAction)) {
+    try { return await handleAdminAuth(req, res); }
+    catch (error: any) {
+      const limited = error?.message === 'RATE_LIMITED';
+      if (!limited) console.error('[MALVIA_ADMIN_AUTH_ERROR]', { name: error?.name || 'Error', code: error?.code || 'NO_CODE' });
+      return res.status(limited ? 429 : 500).json({ code: limited ? 'RATE_LIMITED' : 'INTERNAL', error: limited ? 'محاولات كثيرة، حاول بعد قليل.' : 'تعذر إتمام عملية دخول الإدارة.' });
+    }
+  }
   try {
     const admin = await requireSuperAdminIdentity(req);
     if (req.method === 'GET') {
