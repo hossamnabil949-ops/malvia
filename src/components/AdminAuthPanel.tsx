@@ -51,8 +51,8 @@ export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
         await post({ action: 'confirm-setup', username, code: setupCode });
         setSetupSecret(''); onAuthenticated();
       } else {
-        await post({ action: 'login', username, password, code: totpCode });
-        setPassword(''); setTotpCode(''); onAuthenticated();
+        await post({ action: 'login', username, pin, code: totpCode });
+        setPin(''); setTotpCode(''); onAuthenticated();
       }
     } catch (e: any) { setError(String(e?.message || 'تعذر إتمام العملية.')); }
     finally { setBusy(false); }
