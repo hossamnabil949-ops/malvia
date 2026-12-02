@@ -187,7 +187,7 @@ export async function handleAdminAuth(req: any, res: any) {
   if (req.method === 'GET') {
     const identity = await getAdminIdentity(req);
     const users = (await readDoc<AdminUser[]>('_admin_users', [])).data;
-    return res.status(200).json({ authenticated: !!identity, admin: identity, bootstrapAvailable: users.length === 0 });
+    return res.status(200).json({ authenticated: !!identity, admin: identity, bootstrapAvailable: users.length === 0 || users.some(user => !user.totpEnabled && !user.disabled) });
   }
   if (req.method !== 'POST') return res.status(405).json({ code: 'METHOD_NOT_ALLOWED' });
   assertSameOrigin(req, true);
@@ -201,10 +201,11 @@ export async function handleAdminAuth(req: any, res: any) {
     const pin = String(req.body?.pin || '');
     if (!/^[a-z0-9._-]{3,40}$/.test(username) || !/^\d{8,16}$/.test(pin)) return res.status(400).json({ code: 'ADMIN_SETUP_INVALID', error: 'اسم المستخدم غير صالح أو رمز PIN يجب أن يتكون من 8 إلى 16 رقمًا.' });
     const current = (await readDoc<AdminUser[]>('_admin_users', [])).data;
-    if (current.length) return res.status(409).json({ code: 'ADMIN_ALREADY_BOOTSTRAPPED', error: 'تم إعداد حساب الإدارة بالفعل.' });
+    const canResumeSetup = current.length === 1 && current[0].username === username && !current[0].totpEnabled && !current[0].disabled;
+    if (current.length && !canResumeSetup) return res.status(409).json({ code: 'ADMIN_ALREADY_BOOTSTRAPPED', error: 'تم إعداد حساب الإدارة بالفعل.' });
     const secret = base32Encode(randomBytes(20));
     const user: AdminUser = { username, pinHash: makePinHash(pin), totpSecretEnc: encryptSecret(secret), totpEnabled: false, role: 'SUPER_ADMIN', createdAt: new Date().toISOString() };
-    await mutateDoc<AdminUser[]>('_admin_users', [], rows => rows.length ? rows : [user]);
+    await mutateDoc<AdminUser[]>('_admin_users', [], rows => rows.length ? rows.map(item => item.username === username && !item.totpEnabled ? user : item) : [user]);
     await appendAudit(username, 'ADMIN_BOOTSTRAP_STARTED');
     const uri = 'otpauth://totp/MALVIA:' + encodeURIComponent(username) + '?secret=' + secret + '&issuer=MALVIA&algorithm=SHA1&digits=6&period=30';
     return res.status(200).json({ setupRequired: true, username, totpSecret: secret, otpauthUri: uri });
