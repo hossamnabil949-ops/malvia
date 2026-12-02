@@ -51,7 +51,8 @@ import {
   Shift
 } from './types/autoParts';
 import type { OpeningBalanceRecord } from './utils/openingBalanceLogic';
-import { createDefaultChartOfAccounts, ensureAccountingPeriodForDocument } from './utils/accountingCore';
+import { createDefaultChartOfAccounts, ensureAccountingPeriodForDocument, createOpeningBalanceEntry, roundCurrency } from './utils/accountingCore';
+import { summarizeOpeningBalances } from './utils/openingBalanceLogic';
 import type { LedgerAccount, AccountingPeriod, JournalEntry } from './utils/accountingCore';
 import { prepareAccountingDocumentPosting, type AccountingDocumentKind } from './utils/accountingDocumentPosting';
 import type { BankAccount, CardSettlementBatch, BankLedgerEntry } from './utils/bankLedger';
@@ -3989,8 +3990,71 @@ export default function App() {
               const nextMovements = [...movements, ...stockMovements];
               const audit: AuditEntry = { id: record.id + ':AUDIT', at: record.approvedAt || new Date().toISOString(), userId: currentUser.employeeId, userName: currentUser.employeeName, userRole: currentUser.role, action: 'capital.opening.create', entityId: record.id, summary: 'اعتماد الأرصدة الافتتاحية بتاريخ ' + record.cutoverDate, amount: record.originalCapital };
               const nextAudit = [audit, ...auditLog];
+              // Create one immutable, idempotent opening journal in the same approval transaction.
+              const accountingContext = { tenantId: activeTenant.tenantId, branchId: 'MAIN', currency: 'EGP' };
+              const defaultAccounts = createDefaultChartOfAccounts(accountingContext);
+              const mergedAccounts = [...accountingAccounts];
+              const ensureAccount = (systemKey: string, code: string, name: string, type: 'asset' | 'liability' | 'equity', normalBalance: 'debit' | 'credit') => {
+                const found = mergedAccounts.find(account => account.tenantId === accountingContext.tenantId && account.branchId === accountingContext.branchId && account.systemKey === systemKey)
+                  || defaultAccounts.find(account => account.systemKey === systemKey);
+                if (found) {
+                  if (!mergedAccounts.some(account => account.id === found.id)) mergedAccounts.push(found);
+                  return found.id;
+                }
+                const account = { ...accountingContext, id: accountingContext.tenantId + ':' + accountingContext.branchId + ':' + systemKey,
+                  code, name, type, normalBalance, systemKey, active: true };
+                mergedAccounts.push(account);
+                return account.id;
+              };
+              const systemKeys: Record<string, { key: string; code: string; name: string; type: 'asset' | 'liability'; normal: 'debit' | 'credit' }> = {
+                inventory: { key: 'inventory', code: '1200', name: 'المخزون', type: 'asset', normal: 'debit' },
+                cash: { key: 'cash', code: '1000', name: 'الخزينة', type: 'asset', normal: 'debit' },
+                bank: { key: 'bank', code: '1010', name: 'البنوك', type: 'asset', normal: 'debit' },
+                wallet: { key: 'wallet', code: '1021', name: 'المحافظ الإلكترونية', type: 'asset', normal: 'debit' },
+                fixed_asset: { key: 'fixed-assets', code: '1300', name: 'الأصول الثابتة', type: 'asset', normal: 'debit' },
+                prepaid: { key: 'prepaid-expenses', code: '1400', name: 'مصروفات وتأمينات مقدمة', type: 'asset', normal: 'debit' },
+                customer_receivable: { key: 'receivables', code: '1100', name: 'العملاء', type: 'asset', normal: 'debit' },
+                other_asset: { key: 'other-opening-assets', code: '1450', name: 'أصول افتتاحية أخرى', type: 'asset', normal: 'debit' },
+                supplier_payable: { key: 'payables', code: '2000', name: 'الموردون', type: 'liability', normal: 'credit' },
+                loan: { key: 'opening-loans', code: '2100', name: 'قروض والتزامات تمويلية', type: 'liability', normal: 'credit' },
+                other_liability: { key: 'other-opening-liabilities', code: '2200', name: 'التزامات افتتاحية أخرى', type: 'liability', normal: 'credit' },
+              };
+              const summary = summarizeOpeningBalances(record);
+              const journalLines: Array<{ accountId: string; debit: number; credit: number; description?: string }> = [];
+              const addLine = (accountId: string, amount: number, side: 'debit' | 'credit', description: string) => {
+                const value = roundCurrency(amount);
+                if (value > 0) journalLines.push({ accountId, debit: side === 'debit' ? value : 0, credit: side === 'credit' ? value : 0, description });
+              };
+              for (const [category, config] of Object.entries(systemKeys)) {
+                const amount = record.lines.filter(line => line.category === category).reduce((sum, line) => sum + line.amount, 0);
+                if (config.type === 'asset') addLine(ensureAccount(config.key, config.code, config.name, 'asset', 'debit'), amount, 'debit', 'رصيد افتتاحي: ' + config.name);
+                else addLine(ensureAccount(config.key, config.code, config.name, 'liability', 'credit'), amount, 'credit', 'رصيد افتتاحي: ' + config.name);
+              }
+              const partnerCurrentAsset = ensureAccount('partner-current-receivable', '1150', 'جاري الشركاء - مستحق للشركة', 'asset', 'debit');
+              const partnerCurrentLiability = ensureAccount('partner-current-account', '2010', 'جاري الشركاء - مستحق للشركاء', 'liability', 'credit');
+              addLine(partnerCurrentAsset, summary.partnerCurrentAccountReceivable, 'debit', 'جاري الشركاء المدين افتتاحيًا');
+              addLine(partnerCurrentLiability, summary.partnerCurrentAccountPayable, 'credit', 'جاري الشركاء الدائن افتتاحيًا');
+              const capitalAccount = ensureAccount('capital', '3000', 'رأس المال', 'equity', 'credit');
+              const retainedAccount = ensureAccount('retained-earnings', '3100', 'أرباح وخسائر متراكمة افتتاحية غير مفصلة', 'equity', 'credit');
+              addLine(capitalAccount, summary.partnerCapital, 'credit', 'رأس المال التاريخي للشركاء');
+              if (summary.openingEquityAdjustment >= 0) addLine(retainedAccount, summary.openingEquityAdjustment, 'credit', 'فائض افتتاحي غير مفصل');
+              else addLine(retainedAccount, Math.abs(summary.openingEquityAdjustment), 'debit', 'عجز افتتاحي غير مفصل');
+              const openingPeriods = ensureAccountingPeriodForDocument(accountingContext, record.cutoverDate, accountingPeriods);
+              const openingPeriod = openingPeriods.find(period => period.tenantId === accountingContext.tenantId && period.branchId === accountingContext.branchId && period.currency.toUpperCase() === 'EGP' && period.startDate <= record.cutoverDate && period.endDate >= record.cutoverDate && period.status === 'open');
+              if (!openingPeriod) { window.alert('تعذر اعتماد القيد الافتتاحي: لا توجد فترة محاسبية مفتوحة بتاريخ بداية MALVIA.'); return false; }
+              const openingJournal = createOpeningBalanceEntry({
+                ...accountingContext, batchId: record.id, activationDate: record.cutoverDate, date: record.cutoverDate,
+                periodId: openingPeriod.id, memo: 'القيد الافتتاحي عند بدء MALVIA — ' + record.cutoverDate,
+                lines: journalLines,
+                reconciliation: (['cash','banks','inventory','receivables','payables','partnerCurrentAccounts','equity'] as const).map(category => ({ category, status: 'matched' as const, evidenceRef: record.id + ':' + category })),
+                createdAt: record.approvedAt || new Date().toISOString(), createdBy: currentUser.employeeName,
+              }, mergedAccounts, openingPeriods, accountingJournalEntries);
+              if (!openingJournal.entry) { window.alert('تعذر إنشاء القيد الافتتاحي: ' + openingJournal.error); return false; }
+              const nextJournalEntries = [...accountingJournalEntries, openingJournal.entry];
+              const persistOpening = persistChanges({ parts: nextParts, stockMovements: nextMovements, treasuryTransactions: nextTreasury, bankAccounts: nextBanks, partners: nextPartners, customers: nextCustomers, suppliers: nextSuppliers, openingBalances: [record], auditLog: nextAudit, accountingAccounts: mergedAccounts, accountingPeriods: openingPeriods, accountingJournalEntries: nextJournalEntries });
+              if (!persistOpening) { window.alert('فشل حفظ اعتماد الأرصدة والقيد الافتتاحي. لم يتم اعتماد العملية.'); return false; }
+              setAccountingAccounts(mergedAccounts); setAccountingPeriods(openingPeriods); setAccountingJournalEntries(nextJournalEntries);
               setParts(nextParts); setStockMovements(nextMovements); setTreasury(nextTreasury); setBankAccounts(nextBanks); setPartners(nextPartners); setCustomers(nextCustomers); setSuppliers(nextSuppliers); setOpeningBalances([record]); setAuditLog(nextAudit);
-              persistChanges({ parts: nextParts, stockMovements: nextMovements, treasuryTransactions: nextTreasury, bankAccounts: nextBanks, partners: nextPartners, customers: nextCustomers, suppliers: nextSuppliers, openingBalances: [record], auditLog: nextAudit });
               return true;
             }}
             outstandingVisaBalance={Math.max(0, summarizeTreasury(treasury).accounts.find(a => a.key === 'visa')?.balance || 0)}
