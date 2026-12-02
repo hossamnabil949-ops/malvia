@@ -521,7 +521,6 @@ export async function activateFromCloud(licenseKey: string, username?: string, p
 
 // ------------------------------------------------------------------ سجل المحلات (لصاحب المنظومة فقط)
 export let lastRegistryError = '';
-export function clearAdminToken() { try { localStorage.removeItem(ADMIN_TOKEN_KEY); } catch { /* ignore */ } }
 
 export let lastRegistryError = '';
 
