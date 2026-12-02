@@ -1,7 +1,7 @@
 // سجل المحلات (التراخيص). القراءة والكتابة تتطلب جلسة مسؤول MALVIA موثقة.
 import { getOne, putIfVersion } from './_db.js';
 import { ApiError, sendError } from './_security.js';
-import { handleAdminAuth, requireAdminIdentity, requireSuperAdminIdentity } from './_admin.js';
+import { handleAdminAuth, requireSuperAdminIdentity } from './_admin.js';
 
 async function appendOwnerAudit(entriesToAdd: any[]): Promise<boolean> {
   if (!entriesToAdd.length) return true;
