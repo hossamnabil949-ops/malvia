@@ -520,10 +520,6 @@ export async function activateFromCloud(licenseKey: string, username?: string, p
 }
 
 // ------------------------------------------------------------------ سجل المحلات (لصاحب المنظومة فقط)
-const ADMIN_TOKEN_KEY = 'malvia_admin_token_v1';
-export const getAdminToken = () => { try { return localStorage.getItem(ADMIN_TOKEN_KEY) || ''; } catch { return ''; } };
-export const setAdminToken = (t: string) => { try { localStorage.setItem(ADMIN_TOKEN_KEY, t.trim()); } catch { /* ignore */ } };
-
 export let lastRegistryError = '';
 export function clearAdminToken() { try { localStorage.removeItem(ADMIN_TOKEN_KEY); } catch { /* ignore */ } }
 
