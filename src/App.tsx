@@ -4009,7 +4009,6 @@ export default function App() {
               const systemKeys: Record<string, { key: string; code: string; name: string; type: 'asset' | 'liability'; normal: 'debit' | 'credit' }> = {
                 inventory: { key: 'inventory', code: '1200', name: 'المخزون', type: 'asset', normal: 'debit' },
                 cash: { key: 'cash', code: '1000', name: 'الخزينة', type: 'asset', normal: 'debit' },
-                bank: { key: 'bank', code: '1010', name: 'البنوك', type: 'asset', normal: 'debit' },
                 wallet: { key: 'wallet', code: '1021', name: 'المحافظ الإلكترونية', type: 'asset', normal: 'debit' },
                 fixed_asset: { key: 'fixed-assets', code: '1300', name: 'الأصول الثابتة', type: 'asset', normal: 'debit' },
                 prepaid: { key: 'prepaid-expenses', code: '1400', name: 'مصروفات وتأمينات مقدمة', type: 'asset', normal: 'debit' },
@@ -4029,6 +4028,14 @@ export default function App() {
                 const amount = record.lines.filter(line => line.category === category).reduce((sum, line) => sum + line.amount, 0);
                 if (config.type === 'asset') addLine(ensureAccount(config.key, config.code, config.name, 'asset', 'debit'), amount, 'debit', 'رصيد افتتاحي: ' + config.name);
                 else addLine(ensureAccount(config.key, config.code, config.name, 'liability', 'credit'), amount, 'credit', 'رصيد افتتاحي: ' + config.name);
+              }
+              const openingBankTotals = new Map<string, number>();
+              record.lines.filter(line => line.category === 'bank' && line.bankAccountId).forEach(line => openingBankTotals.set(line.bankAccountId!, (openingBankTotals.get(line.bankAccountId!) || 0) + line.amount));
+              for (const [bankId, amount] of openingBankTotals) {
+                const bank = bankAccounts.find(item => item.id === bankId);
+                if (!bank) { window.alert('تعذر اعتماد القيد: الحساب البنكي المرتبط بالرصيد الافتتاحي غير موجود.'); return false; }
+                const bankAccountId = ensureAccount('bank:' + bankId, '101-' + String(Math.max(1, bankAccounts.indexOf(bank) + 1)).padStart(3, '0'), 'البنك — ' + bank.name, 'asset', 'debit');
+                addLine(bankAccountId, amount, 'debit', 'رصيد افتتاحي بالبنك — ' + bank.name);
               }
               const partnerCurrentAsset = ensureAccount('partner-current-receivable', '1150', 'جاري الشركاء - مستحق للشركة', 'asset', 'debit');
               const partnerCurrentLiability = ensureAccount('partner-current-account', '2010', 'جاري الشركاء - مستحق للشركاء', 'liability', 'credit');
