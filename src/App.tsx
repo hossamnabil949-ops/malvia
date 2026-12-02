@@ -3342,7 +3342,7 @@ export default function App() {
         isOpen={true}
         onClose={() => { window.location.replace('/'); }}
         onLogout={async () => {
-          try { await fetch('/api/admin/auth', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) }); } catch { /* server expiry still protects the session */ }
+          try { await fetch('/api/registry?action=auth', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) }); } catch { /* server expiry still protects the session */ }
           setOwnerAuthenticated(false);
           setLicenses([]);
           window.location.replace('/owner');
