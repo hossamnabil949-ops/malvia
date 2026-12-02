@@ -264,7 +264,7 @@ export async function handleAdminAuth(req: any, res: any) {
     }
     const expiresAt = await issueSession(user.username, res);
     await appendAudit(user.username, 'ADMIN_LOGIN_SUCCEEDED');
-    return res.status(200).json({ authenticated: true, admin: { username, role: user.role }, expiresAt });
+    return res.status(200).json({ authenticated: true, admin: { username: user.username, role: user.role }, expiresAt });
   }
   if (action === 'logout') {
     const token = cookieToken(req);
