@@ -182,6 +182,7 @@ export async function writeAdminAudit(actor: string, action: string, metadata: R
   await appendAudit(actor, action, metadata);
 }
 export async function handleAdminAuth(req: any, res: any) {
+  res.setHeader('Cache-Control', 'no-store, private');
   const ip = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
   if (req.method === 'GET') {
     const identity = await getAdminIdentity(req);
@@ -228,8 +229,8 @@ export async function handleAdminAuth(req: any, res: any) {
     const user = users.find(item => item.username === username && !item.disabled);
     const validPin = user ? checkPin(pin, user.pinHash) : false;
     const validCode = user?.totpEnabled && validPin ? verifyTotp(decryptSecret(user.totpSecretEnc), code) : false;
-    if (!user || !validPassword || !validCode) {
-      const outcome = !user ? 'admin_not_found' : !validPassword ? 'pin_mismatch' : !user.totpEnabled ? 'totp_not_enabled' : 'totp_mismatch';
+    if (!user || !validPin || !validCode) {
+      const outcome = !user ? 'admin_not_found' : !validPin ? 'pin_mismatch' : !user.totpEnabled ? 'totp_not_enabled' : 'totp_mismatch';
       const traceId = randomBytes(8).toString('hex');
       console.warn('[MALVIA_ADMIN_LOGIN_DIAGNOSTIC]', { traceId, outcome });
       await appendAudit(username || 'UNKNOWN', 'ADMIN_LOGIN_REJECTED', { traceId, outcome });
