@@ -13,10 +13,11 @@ import {
   clearTenantDemoData,
   updateOwnerPassword
 } from './services/tenantService';
-import { startSync, stopSync, SYNC_EVENT, fetchRegistry, pushRegistry, getAdminToken, setAdminToken, clearAdminToken } from './services/syncService';
+import { startSync, stopSync, SYNC_EVENT, fetchRegistry, pushRegistry } from './services/syncService';
 import * as syncSvc from './services/syncService';
 import { INITIAL_TENANT_LICENSES } from './data/autoPartsData';
 import { SyncBadge } from './components/SyncBadge';
+import { AdminAuthPanel } from './components/AdminAuthPanel';
 
 import { 
   AutoPart, 
@@ -132,6 +133,7 @@ const CarModelsModal = lazyView(() => import('./components/CarModelsModal').then
 const PhotoSharingModal = lazyView(() => import('./components/PhotoSharingModal').then(module => ({ default: module.PhotoSharingModal })));
 const ExcelImportExportModal = lazyView(() => import('./components/ExcelImportExportModal').then(module => ({ default: module.ExcelImportExportModal })));
 const SuperAdminPortal = lazyView(() => import('./components/SuperAdminPortal').then(module => ({ default: module.SuperAdminPortal })));
+
 const TenantActivationGateway = lazyView(() => import('./components/TenantActivationGateway').then(module => ({ default: module.TenantActivationGateway })));
 const ShopLoginView = lazyView(() => import('./components/ShopLoginView').then(module => ({ default: module.ShopLoginView })));
 const SystemDeploymentGuideModal = lazyView(() => import('./components/SystemDeploymentGuideModal').then(module => ({ default: module.SystemDeploymentGuideModal })));
@@ -148,6 +150,7 @@ export default function App() {
   const [activeTenantId, setActiveTenantIdState] = useState<string>(() => getActiveTenantId());
   const [currentUser, setCurrentUser] = useState<UserSession | null>(() => loadUserSession());
   const [showActivationGateway, setShowActivationGateway] = useState<boolean>(false);
+  const [ownerAuthenticated, setOwnerAuthenticated] = useState(false);
 
   // Active Tenant
   const activeTenant = useMemo(() => {
@@ -358,28 +361,6 @@ export default function App() {
     return () => window.removeEventListener('malvia-sync-warning', onSyncWarning);
   }, []);
 
-  // لوحة المالك: اقرأ سجل المحلات من السحابة (يتطلب رمز الإدارة)
-  useEffect(() => {
-    if (window.location.pathname.replace(/\/$/, '') !== '/owner') return;
-    (async () => {
-      if (!getAdminToken()) {
-        const t = window.prompt('أدخل رمز الإدارة السحابي (ADMIN_TOKEN) لربط لوحة المالك بالسحابة، أو اتركه فارغاً للعمل محلياً فقط');
-        if (t && t.trim()) setAdminToken(t); else return;
-      }
-      const remote = await fetchRegistry();
-      if (remote && remote.length > 0) {
-        setLicenses(remote as TenantLicense[]); saveTenantLicenses(remote as TenantLicense[]);
-      } else if (remote && remote.length === 0) {
-        const demoKeys = new Set(INITIAL_TENANT_LICENSES.map(l => l.licenseKey.toUpperCase()));
-        const mine = loadTenantLicenses().filter(l => !demoKeys.has(l.licenseKey.toUpperCase()));
-        if (mine.length) pushRegistry(mine);
-      } else {
-        const why = syncSvc.lastRegistryError;
-        if (why === 'bad-token') { clearAdminToken(); window.alert('رمز الإدارة غير صحيح أو غير مضبوط في Vercel (ADMIN_TOKEN). أعد فتح الصفحة لإدخاله من جديد.'); }
-        else window.alert('تعذر الاتصال بسجل السحابة: ' + why);
-      }
-    })();
-  }, []);
 
   // Handle URL Query Parameters (Direct links: admin, store, cashier, specific modules)
   useEffect(() => {
@@ -3346,18 +3327,30 @@ export default function App() {
   }, []);
 
   if (window.location.pathname.replace(/\/$/, '') === '/owner') {
+    if (!ownerAuthenticated) {
+      return <AdminAuthPanel onAuthenticated={async () => {
+        setOwnerAuthenticated(true);
+        const remote = await fetchRegistry();
+        if (remote && remote.length > 0) {
+          setLicenses(remote as TenantLicense[]);
+          saveTenantLicenses(remote as TenantLicense[]);
+        }
+      }} />;
+    }
     return (
       <SuperAdminPortal
         isOpen={true}
         onClose={() => { window.location.replace('/'); }}
+        onLogout={async () => {
+          try { await fetch('/api/registry?action=auth', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) }); } catch { /* server expiry still protects the session */ }
+          setOwnerAuthenticated(false);
+          setLicenses([]);
+          window.location.replace('/owner');
+        }}
         licenses={licenses}
         activeTenantId={activeTenantId}
         onUpdateLicenses={async (newLicenses) => {
           // Never report a renewal as successful until the central registry confirms it.
-          if (!getAdminToken()) {
-            window.alert('لم يتم حفظ التجديد: انتهت جلسة إدارة المالك. سجّل الدخول إلى لوحة المالك مرة أخرى ثم أعد المحاولة.');
-            return;
-          }
           const result = await pushRegistry(newLicenses);
           if (!result.ok) {
             window.alert('لم يتم حفظ التجديد في سجل التراخيص المركزي: ' + (result.error || 'خطأ غير معروف') + '. لم يتم اعتماد التغيير محلياً.');
