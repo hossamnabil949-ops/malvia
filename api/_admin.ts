@@ -23,7 +23,7 @@ function checkPin(pin: string, encoded: string): boolean {
     const rounds = Number(parts[1]);
     const expected = Buffer.from(parts[3] || '', 'base64');
     if (parts[0] !== 'pbkdf2' || !Number.isInteger(rounds) || rounds < 200000 || rounds > 1000000 || expected.length !== 32) return false;
-    const actual = pbkdf2Sync(password, Buffer.from(parts[2], 'base64'), rounds, 32, 'sha256');
+    const actual = pbkdf2Sync(pin, Buffer.from(parts[2], 'base64'), rounds, 32, 'sha256');
     return timingSafeEqual(actual, expected);
   } catch { return false; }
 }
@@ -227,7 +227,7 @@ export async function handleAdminAuth(req: any, res: any) {
     const users = (await readDoc<AdminUser[]>('_admin_users', [])).data;
     const user = users.find(item => item.username === username && !item.disabled);
     const validPin = user ? checkPin(pin, user.pinHash) : false;
-    const validCode = user?.totpEnabled && validPassword ? verifyTotp(decryptSecret(user.totpSecretEnc), code) : false;
+    const validCode = user?.totpEnabled && validPin ? verifyTotp(decryptSecret(user.totpSecretEnc), code) : false;
     if (!user || !validPassword || !validCode) {
       const outcome = !user ? 'admin_not_found' : !validPassword ? 'pin_mismatch' : !user.totpEnabled ? 'totp_not_enabled' : 'totp_mismatch';
       const traceId = randomBytes(8).toString('hex');
