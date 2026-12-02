@@ -522,8 +522,6 @@ export async function activateFromCloud(licenseKey: string, username?: string, p
 // ------------------------------------------------------------------ سجل المحلات (لصاحب المنظومة فقط)
 export let lastRegistryError = '';
 
-export let lastRegistryError = '';
-
 export async function fetchRegistry(): Promise<any[] | null> {
   lastRegistryError = '';
   try {
