@@ -497,7 +497,6 @@ ${window.location.origin}`;
               </div>
             </div>
           </div>
-        )}
 
         {showGenerateModal && (
           <div 
@@ -712,6 +711,7 @@ ${window.location.origin}`;
               </form>
             </div>
           </div>
+        )}
 
         {backupLicense && (
           <TenantBackupsModal license={backupLicense} onClose={() => setBackupLicense(null)} />
