@@ -650,7 +650,7 @@ export async function authenticateShopUser(
   if (!matchedEmp) {
     return {
       success: false,
-      message: 'اسم المستخدم أو الموظف غير مسجل في هذا المحل. (لصاحب المحل أول مرة: استخدم admin)',
+      message: 'اسم المستخدم أو الموظف غير مسجل في هذا المحل. يرجى مراجعة صاحب المحل لإنشاء الحساب أو التحقق منه.',
       employees,
     };
   }
@@ -703,8 +703,7 @@ export async function authenticateShopUser(
   return {
     success: true,
     message: `مرحباً بك يا ${matchedEmp.name} (${matchedEmp.role}) في نظام ${tenant.companyName}!` +
-      (localOnlyLogin ? ' ⚠ دخول محلي مؤقت: بيانات الموظف غير متطابقة مع الخادم؛ المزامنة السحابية متوقفة حتى اعتماد الحساب.' : '') +
-
+      (localOnlyLogin ? ' ⚠ دخول محلي مؤقت: بيانات الموظف غير متطابقة مع الخادم؛ المزامنة السحابية متوقفة حتى اعتماد الحساب.' : ''),
     session,
     tenant,
     employees: authenticatedEmployees
