@@ -18,7 +18,7 @@ async function appendOwnerAudit(entriesToAdd: any[]): Promise<boolean> {
 export default async function handler(req: any, res: any) {
   // Consolidated owner auth route keeps Vercel Hobby within its serverless-function limit.
   const authAction = String(req.query?.action || (req.method === 'POST' ? req.body?.action || '' : ''));
-  if (authAction === 'auth' || ['bootstrap', 'confirm-setup', 'login', 'logout'].includes(authAction)) {
+  if (authAction === 'auth' || ['bootstrap', 'confirm-setup', 'migrate-to-pin', 'login', 'logout'].includes(authAction)) {
     try { return await handleAdminAuth(req, res); }
     catch (error: any) {
       const limited = error?.message === 'RATE_LIMITED';
