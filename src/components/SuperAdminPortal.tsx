@@ -88,7 +88,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   const handleVerifyPin = (e: React.FormEvent) => {
     e.preventDefault();
     const storedPin = localStorage.getItem(MASTER_PIN_KEY) || '';
-    if (!storedPin || ['2026', 'malvia', 'admin'].includes(storedPin.toLowerCase())) {
+    if (!storedPin || storedPin.length < 12) {
       if (pinCode.trim().length < 12) { setPinError(true); return; }
       localStorage.setItem(MASTER_PIN_KEY, pinCode.trim());
       setIsAuthenticated(true); setPinError(false); setPinCode(''); return;

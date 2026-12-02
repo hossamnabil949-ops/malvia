@@ -58,7 +58,7 @@ import type { LoyaltyEntry } from '../utils/loyaltyLogic';
 import type { Cheque } from '../utils/chequeLogic';
 import type { BankAccount, CardSettlementBatch, BankLedgerEntry } from '../utils/bankLedger';
 import type { StockBatch, SerialUnit } from '../utils/trackingLogic';
-import { DEFAULT_PASSWORDS, hashPassword, isHashed, verifyPassword } from './passwordService';
+import { hashPassword, isHashed, verifyPassword } from './passwordService';
 import type { LedgerAccount, AccountingPeriod, JournalEntry } from '../utils/accountingCore';
 
 const LICENSES_KEY = 'malvia_tenant_licenses_v1';
@@ -650,7 +650,7 @@ export async function authenticateShopUser(
   if (!matchedEmp) {
     return {
       success: false,
-      message: 'اسم المستخدم أو الموظف غير مسجل في هذا المحل. (لصاحب المحل أول مرة: استخدم admin)',
+      message: 'اسم المستخدم أو الموظف غير مسجل في هذا المحل. يرجى مراجعة صاحب المحل لإنشاء الحساب أو التحقق منه.',
       employees,
     };
   }
@@ -668,7 +668,7 @@ export async function authenticateShopUser(
     if (matchedEmp.passwordHash && isHashed(matchedEmp.passwordHash)) {
       passwordOk = await verifyPassword(cleanPass, matchedEmp.passwordHash);
     } else {
-      const legacyPlain = matchedEmp.password || (matchedEmp.role === 'مدير عام' ? '123456' : '1234');
+      const legacyPlain = matchedEmp.password || '';
       passwordOk = cleanPass === legacyPlain;
     }
     if (!passwordOk) {
@@ -682,7 +682,6 @@ export async function authenticateShopUser(
 
   // Never persist a one-employee cloud response as the complete local roster.
   const authenticatedEmployees = employees.length ? employees : [matchedEmp];
-  const usingDefaultPassword = DEFAULT_PASSWORDS.includes(cleanPass);
 
   const session: UserSession = {
     tenantId: tenant.tenantId,
@@ -704,8 +703,7 @@ export async function authenticateShopUser(
   return {
     success: true,
     message: `مرحباً بك يا ${matchedEmp.name} (${matchedEmp.role}) في نظام ${tenant.companyName}!` +
-      (localOnlyLogin ? ' ⚠ دخول محلي مؤقت: بيانات الموظف غير متطابقة مع الخادم؛ المزامنة السحابية متوقفة حتى اعتماد الحساب.' : '') +
-      (usingDefaultPassword ? ' ⚠ كلمة المرور افتراضية: غيّرها من الإعدادات.' : ''),
+      (localOnlyLogin ? ' ⚠ دخول محلي مؤقت: بيانات الموظف غير متطابقة مع الخادم؛ المزامنة السحابية متوقفة حتى اعتماد الحساب.' : ''),
     session,
     tenant,
     employees: authenticatedEmployees
@@ -716,9 +714,9 @@ export const authenticateShopStaff = authenticateShopUser;
 
 export function getMasterOwnerPin(): string {
   try {
-    return localStorage.getItem(MASTER_OWNER_PIN_KEY) || '2026';
+    return localStorage.getItem(MASTER_OWNER_PIN_KEY) || '';
   } catch {
-    return '2026';
+    return '';
   }
 }
 
