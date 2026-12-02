@@ -5,7 +5,7 @@ type Props = { onAuthenticated: () => void };
 
 export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
   const [mode, setMode] = useState<'loading' | 'login' | 'bootstrap' | 'setup'>('loading');
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState('owner');
   const [pin, setPin] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [bootstrapToken, setBootstrapToken] = useState('');
@@ -78,8 +78,7 @@ export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
         )}
         {mode !== 'setup' && (
           <>
-            <input value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" placeholder="معرّف المسؤول" className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white" />
-            <input value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 16))} type="password" inputMode="numeric" autoComplete="off" placeholder={mode === 'bootstrap' ? 'PIN إداري من 8 إلى 16 رقمًا' : 'PIN الإداري'} className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white" />
+            <input value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 16))} type="password" inputMode="numeric" autoComplete="off" placeholder={mode === 'bootstrap' ? 'أنشئ PIN من 8 إلى 16 رقمًا' : 'PIN المالك'} className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white" />
           </>
         )}
         {mode === 'setup' && (
@@ -92,7 +91,7 @@ export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
         {mode === 'login' && (
           <input value={totpCode} onChange={e => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="رمز التحقق من التطبيق" className="w-full h-11 px-3 text-center tracking-[0.35em] font-mono rounded-xl bg-surface-2 border border-neutral-700 text-white" />
         )}
-        <button disabled={busy || (mode === 'bootstrap' && (!bootstrapToken || username.length < 3 || !/^\d{8,16}$/.test(pin))) || (mode === 'login' && (!username || !pin || totpCode.length !== 6)) || (mode === 'setup' && setupCode.length !== 6)} className="w-full py-3 rounded-xl bg-amber-500 text-neutral-950 font-black text-xs disabled:opacity-50">
+        <button disabled={busy || (mode === 'bootstrap' && (!bootstrapToken || !/^\d{8,16}$/.test(pin))) || (mode === 'login' && (!username || !pin || totpCode.length !== 6)) || (mode === 'setup' && setupCode.length !== 6)} className="w-full py-3 rounded-xl bg-amber-500 text-neutral-950 font-black text-xs disabled:opacity-50">
           {busy ? 'جارٍ التحقق...' : mode === 'bootstrap' ? 'إنشاء حساب المسؤول الأول' : mode === 'setup' ? 'تفعيل المصادقة الثنائية' : 'تسجيل الدخول الآمن'}
         </button>
       </form>
