@@ -187,7 +187,9 @@ export async function handleAdminAuth(req: any, res: any) {
   if (req.method === 'GET') {
     const identity = await getAdminIdentity(req);
     const users = (await readDoc<AdminUser[]>('_admin_users', [])).data;
-    return res.status(200).json({ authenticated: !!identity, admin: identity, bootstrapAvailable: users.length === 0 || users.some(user => !user.totpEnabled && !user.disabled) });
+    const owner = users.find(user => user.role === 'SUPER_ADMIN' && !user.disabled) as (AdminUser & { passwordHash?: string }) | undefined;
+    const migrationRequired = Boolean(owner && !owner.pinHash && owner.passwordHash && owner.totpEnabled);
+    return res.status(200).json({ authenticated: !!identity, admin: identity, bootstrapAvailable: users.length === 0 || users.some(user => !user.totpEnabled && !user.disabled), migrationRequired });
   }
   if (req.method !== 'POST') return res.status(405).json({ code: 'METHOD_NOT_ALLOWED' });
   assertSameOrigin(req, true);
@@ -219,26 +221,49 @@ export async function handleAdminAuth(req: any, res: any) {
     await mutateDoc<AdminUser[]>('_admin_users', [], rows => rows.map(item => item.username === username ? { ...item, totpEnabled: true } : item));
     const expiresAt = await issueSession(username, res);
     await appendAudit(username, 'ADMIN_TOTP_ENABLED');
-    return res.status(200).json({ authenticated: true, admin: { username, role: user.role }, expiresAt });
+    return res.status(200).json({ authenticated: true, admin: { username: user.username, role: user.role }, expiresAt });
   }
-  if (action === 'login') {
-    const username = 'owner';
+  if (action === 'migrate-to-pin') {
     const pin = String(req.body?.pin || '');
     const code = String(req.body?.code || '');
-    await persistentLimit('admin-login:' + ip + ':' + username, 8, 10 * 60 * 1000);
+    const configured = String(process.env.MALVIA_ADMIN_BOOTSTRAP_TOKEN || '');
+    const supplied = String(req.body?.bootstrapToken || '');
+    await persistentLimit('admin-migrate:' + ip, 5, 10 * 60 * 1000);
+    if (!/^\\d{8,16}$/.test(pin) || configured.length < 32 || !equal(configured, supplied)) {
+      return res.status(401).json({ code: 'ADMIN_MIGRATION_INVALID', error: 'رمز التهيئة أو PIN الجديد غير صحيح.' });
+    }
     const users = (await readDoc<AdminUser[]>('_admin_users', [])).data;
-    const user = users.find(item => item.username === username && !item.disabled);
+    const owner = users.find(item => item.role === 'SUPER_ADMIN' && !item.disabled) as (AdminUser & { passwordHash?: string }) | undefined;
+    if (!owner || owner.pinHash || !owner.passwordHash || !owner.totpEnabled || !verifyTotp(decryptSecret(owner.totpSecretEnc), code)) {
+      await appendAudit(owner?.username || 'UNKNOWN', 'ADMIN_PIN_MIGRATION_REJECTED');
+      return res.status(401).json({ code: 'ADMIN_MIGRATION_INVALID', error: 'تعذر التحقق من حساب الإدارة أو رمز Authenticator.' });
+    }
+    await mutateDoc<AdminUser[]>('_admin_users', [], rows => rows.map(item => {
+      if (item.username !== owner.username) return item;
+      const { passwordHash: _legacyPasswordHash, ...safe } = item as AdminUser & { passwordHash?: string };
+      return { ...safe, pinHash: makePinHash(pin) };
+    }));
+    const expiresAt = await issueSession(owner.username, res);
+    await appendAudit(owner.username, 'ADMIN_PIN_MIGRATED');
+    return res.status(200).json({ authenticated: true, admin: { username: owner.username, role: owner.role }, expiresAt });
+  }
+  if (action === 'login') {
+    const pin = String(req.body?.pin || '');
+    const code = String(req.body?.code || '');
+    const users = (await readDoc<AdminUser[]>('_admin_users', [])).data;
+    const user = users.find(item => item.role === 'SUPER_ADMIN' && !item.disabled);
+    await persistentLimit('admin-login:' + ip + ':' + (user?.username || 'owner'), 8, 10 * 60 * 1000);
     const validPin = user ? checkPin(pin, user.pinHash) : false;
     const validCode = user?.totpEnabled && validPin ? verifyTotp(decryptSecret(user.totpSecretEnc), code) : false;
     if (!user || !validPin || !validCode) {
       const outcome = !user ? 'admin_not_found' : !validPin ? 'pin_mismatch' : !user.totpEnabled ? 'totp_not_enabled' : 'totp_mismatch';
       const traceId = randomBytes(8).toString('hex');
       console.warn('[MALVIA_ADMIN_LOGIN_DIAGNOSTIC]', { traceId, outcome });
-      await appendAudit(username || 'UNKNOWN', 'ADMIN_LOGIN_REJECTED', { traceId, outcome });
+      await appendAudit(user?.username || 'UNKNOWN', 'ADMIN_LOGIN_REJECTED', { traceId, outcome });
       return res.status(401).json({ code: 'ADMIN_INVALID_CREDENTIALS', traceId, error: 'رمز PIN أو رمز التحقق غير صحيح.' });
     }
-    const expiresAt = await issueSession(username, res);
-    await appendAudit(username, 'ADMIN_LOGIN_SUCCEEDED');
+    const expiresAt = await issueSession(user.username, res);
+    await appendAudit(user.username, 'ADMIN_LOGIN_SUCCEEDED');
     return res.status(200).json({ authenticated: true, admin: { username, role: user.role }, expiresAt });
   }
   if (action === 'logout') {
