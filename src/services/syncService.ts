@@ -582,11 +582,9 @@ export async function exportShopBackup(tenantId: string, licenseKey: string, com
 export interface BackupMeta { id: number; kind: string; created_at: string; size_bytes: number; resources: number }
 
 async function adminCall(path: string, init: RequestInit & { headers?: Record<string, string> } = {}) {
-  const token = getAdminToken();
-  if (!token) return { ok: false as const, error: 'لا يوجد رمز إدارة (ADMIN_TOKEN)' };
   try {
-    const headers: Record<string, string> = { ...((init.headers as Record<string, string>) || {}), 'x-admin-token': token };
-    const r = await api(path, { ...init, headers });
+    const headers: Record<string, string> = { ...((init.headers as Record<string, string>) || {}) };
+    const r = await api(path, { ...init, credentials: 'include', headers });
     return r.ok ? { ok: true as const, body: r.body } : { ok: false as const, error: r.body?.error || `HTTP ${r.status}` };
   } catch (e: any) { return { ok: false as const, error: 'لا يوجد اتصال: ' + String(e?.message || e) }; }
 }
