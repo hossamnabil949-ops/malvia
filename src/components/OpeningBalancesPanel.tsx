@@ -13,6 +13,7 @@ interface Props {
   suppliers: Supplier[];
   currentUser: string;
   onApprove: (record: OpeningBalanceRecord) => boolean;
+  openingJournalExists?: boolean;
 }
 const CATEGORIES: { value: OpeningBalanceCategory; label: string }[] = [
   { value: 'inventory', label: 'مخزون بضاعة' }, { value: 'cash', label: 'نقدية بالخزينة' },
@@ -23,7 +24,7 @@ const CATEGORIES: { value: OpeningBalanceCategory; label: string }[] = [
 ];
 const money = (n: number) => Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0';
 
-export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners, parts, bankAccounts, customers, suppliers, currentUser, onApprove }) => {
+export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners, parts, bankAccounts, customers, suppliers, currentUser, onApprove, openingJournalExists = false }) => {
   const approved = existing.find(r => r.status === 'approved');
   const [capital, setCapital] = useState(0);
   const [cutoverDate, setCutoverDate] = useState(new Date().toISOString().slice(0, 10));
@@ -96,6 +97,10 @@ export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners,
         <Metric label="صافي الأصول" value={summary.netAssets}/><Metric label="جاري شركاء (مستحق لهم)" value={summary.partnerCurrentAccountPayable}/><Metric label="جاري شركاء (مستحق عليهم)" value={summary.partnerCurrentAccountReceivable}/>
       </div>
       <div className="rounded-xl bg-surface-1 border border-neutral-700 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <span className={openingJournalExists ? 'text-emerald-400 text-xs font-bold' : 'text-amber-300 text-xs font-bold'}>{openingJournalExists ? 'قيد اليومية الافتتاحي موجود' : 'تنبيه: لم يتم العثور على قيد يومية افتتاحي مرتبط بهذا السجل'}</span>
+          {!openingJournalExists && <button type="button" onClick={() => { if (window.confirm('سيتم إنشاء قيد اليومية فقط من السجل المعتمد، دون إعادة تحميل المخزون أو الخزينة أو العملاء أو الموردين. هل تريد المتابعة؟')) onApprove(approved); }} className="rounded-lg bg-amber-500 text-neutral-950 px-4 py-2 text-xs font-black">استدراك قيد اليومية المفقود</button>}
+        </div>
         <div className="text-xs text-neutral-400">فرق حقوق الملكية الافتتاحي غير المفصل حتى تاريخ بدء MALVIA</div>
         <div className={`text-2xl font-black font-mono mt-1 ${status === 'balanced' ? 'text-emerald-400' : 'text-amber-400'}`}>{difference > 0 ? '+' : ''}{money(difference)} ج.م</div>
         <p className="text-xs text-neutral-400 mt-2">{status === 'balanced' ? 'الأرصدة متوازنة بين صافي الأصول الحالية ورأس المال التاريخي وجاري الشركاء.' : status === 'unexplained_surplus' ? 'فائض افتتاحي غير مفصل من سنوات سابقة؛ يُعرض ضمن حقوق الملكية ولا يُعتبر ربح فترة MALVIA.' : 'عجز افتتاحي غير مفصل من سنوات سابقة؛ يُعرض ضمن حقوق الملكية ولا يُعتبر خسارة فترة MALVIA.'}</p>
