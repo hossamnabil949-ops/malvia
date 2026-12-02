@@ -311,14 +311,7 @@ ${window.location.origin}`;
               </div>
 
               <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowChangePinModal(true)}
-                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-amber-300 font-bold text-xs border border-amber-500/30 transition shadow-sm"
-                  title="تغيير كلمة مرور المالك الرئيسية"
-                >
-                  <Key className="w-3.5 h-3.5 text-amber-400" />
-                  <span>تغيير كلمة سر المالك</span>
-                </button>
+
 
                 <button
                   onClick={() => setShowGenerateModal(true)}
