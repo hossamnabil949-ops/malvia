@@ -210,7 +210,7 @@ export async function handleAdminAuth(req: any, res: any) {
     return res.status(200).json({ setupRequired: true, username, totpSecret: secret, otpauthUri: uri });
   }
   if (action === 'confirm-setup') {
-    const username = String(req.body?.username || '').trim().toLowerCase();
+    const username = 'owner';
     const code = String(req.body?.code || '');
     const users = (await readDoc<AdminUser[]>('_admin_users', [])).data;
     const user = users.find(item => item.username === username && !item.disabled);
@@ -221,7 +221,7 @@ export async function handleAdminAuth(req: any, res: any) {
     return res.status(200).json({ authenticated: true, admin: { username, role: user.role }, expiresAt });
   }
   if (action === 'login') {
-    const username = String(req.body?.username || '').trim().toLowerCase();
+    const username = 'owner';
     const pin = String(req.body?.pin || '');
     const code = String(req.body?.code || '');
     await persistentLimit('admin-login:' + ip + ':' + username, 8, 10 * 60 * 1000);
