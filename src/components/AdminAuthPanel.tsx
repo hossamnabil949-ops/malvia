@@ -4,7 +4,7 @@ import { Lock, ShieldCheck } from 'lucide-react';
 type Props = { onAuthenticated: () => void };
 
 export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
-  const [mode, setMode] = useState<'loading' | 'login' | 'bootstrap' | 'setup'>('loading');
+  const [mode, setMode] = useState<'loading' | 'login' | 'bootstrap' | 'setup' | 'migrate'>('loading');
   const [username, setUsername] = useState('owner');
   const [pin, setPin] = useState('');
   const [totpCode, setTotpCode] = useState('');
@@ -20,7 +20,7 @@ export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
       .then(data => {
         if (!data) { setMode('login'); return; }
         if (data.authenticated) { onAuthenticated(); return; }
-        setMode(data.bootstrapAvailable ? 'bootstrap' : 'login');
+        setMode(data.migrationRequired ? 'migrate' : data.bootstrapAvailable ? 'bootstrap' : 'login');
       })
       .catch(() => { setError('تعذر الاتصال بخدمة دخول مسؤولي MALVIA.'); setMode('login'); });
   }, []);
@@ -42,7 +42,10 @@ export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      if (mode === 'bootstrap') {
+      if (mode === 'migrate') {
+        await post({ action: 'migrate-to-pin', bootstrapToken, pin, code: totpCode });
+        setBootstrapToken(''); setPin(''); setTotpCode(''); onAuthenticated();
+      } else if (mode === 'bootstrap') {
         const data = await post({ action: 'bootstrap', bootstrapToken, username, pin });
         setSetupSecret(String(data.totpSecret || ''));
         setUsername(String(data.username || username));
@@ -67,18 +70,18 @@ export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
       </div>
       <div className="max-w-md space-y-1.5">
         <h3 className="text-lg font-black text-white">دخول مسؤولي MALVIA</h3>
-        <p className="text-xs text-neutral-400">حساب إداري مستقل مع PIN ورمز تحقق متغير من تطبيق المصادقة.</p>
+        <p className="text-xs text-neutral-400">حساب إدارة مستقل: PIN ورمز Authenticator. إذا كان الحساب القديم مضبوطًا، سيظهر ترحيل آمن لمرة واحدة.</p>
       </div>
       <form onSubmit={submit} className="w-full max-w-sm space-y-3 pt-2">
-        {mode === 'bootstrap' && (
+        {(mode === 'bootstrap' || mode === 'migrate') && (
           <>
-            <p className="text-xs text-amber-300">تهيئة أول مسؤول فقط. يلزم رمز تهيئة مضبوط في إعدادات Preview على Vercel.</p>
+            <p className="text-xs text-amber-300">استخدم رمز التهيئة المؤقت لتحديث طريقة الدخول القديمة إلى PIN مع الاحتفاظ بتطبيق Authenticator الحالي.</p>
             <input value={bootstrapToken} onChange={e => setBootstrapToken(e.target.value)} type="password" autoComplete="off" placeholder="رمز التهيئة المؤقت" className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white" />
           </>
         )}
         {mode !== 'setup' && (
           <>
-            <input value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 16))} type="password" inputMode="numeric" autoComplete="off" placeholder={mode === 'bootstrap' ? 'أنشئ PIN من 8 إلى 16 رقمًا' : 'PIN المالك'} className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white" />
+            <input value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 16))} type="password" inputMode="numeric" autoComplete="off" placeholder={mode === 'bootstrap' || mode === 'migrate' ? 'PIN جديد من 8 إلى 16 رقمًا' : 'PIN المالك'} className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white" />
           </>
         )}
         {mode === 'setup' && (
@@ -88,11 +91,11 @@ export const AdminAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
             <input value={setupCode} onChange={e => setSetupCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="رمز التحقق المكوّن من 6 أرقام" className="w-full h-12 text-center tracking-[0.35em] font-mono rounded-xl bg-surface-2 border border-neutral-700 text-white" />
           </>
         )}
-        {mode === 'login' && (
+        {(mode === 'login' || mode === 'migrate') && (
           <input value={totpCode} onChange={e => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="رمز التحقق من التطبيق" className="w-full h-11 px-3 text-center tracking-[0.35em] font-mono rounded-xl bg-surface-2 border border-neutral-700 text-white" />
         )}
-        <button disabled={busy || (mode === 'bootstrap' && (!bootstrapToken || !/^\d{8,16}$/.test(pin))) || (mode === 'login' && (!username || !pin || totpCode.length !== 6)) || (mode === 'setup' && setupCode.length !== 6)} className="w-full py-3 rounded-xl bg-amber-500 text-neutral-950 font-black text-xs disabled:opacity-50">
-          {busy ? 'جارٍ التحقق...' : mode === 'bootstrap' ? 'إنشاء حساب المسؤول الأول' : mode === 'setup' ? 'تفعيل المصادقة الثنائية' : 'تسجيل الدخول الآمن'}
+        <button disabled={busy || (mode === 'bootstrap' && (!bootstrapToken || !/^\d{8,16}$/.test(pin))) || (mode === 'login' && (!pin || totpCode.length !== 6)) || (mode === 'migrate' && (!bootstrapToken || !/^\\d{8,16}$/.test(pin) || totpCode.length !== 6)) || (mode === 'setup' && setupCode.length !== 6)} className="w-full py-3 rounded-xl bg-amber-500 text-neutral-950 font-black text-xs disabled:opacity-50">
+          {busy ? 'جارٍ التحقق...' : mode === 'bootstrap' ? 'إنشاء حساب المالك الأول' : mode === 'setup' ? 'تفعيل المصادقة الثنائية' : mode === 'migrate' ? 'تثبيت PIN الجديد وتأكيد Authenticator' : 'تسجيل الدخول الآمن'}
         </button>
       </form>
       {error && <p className="text-xs text-rose-400 max-w-sm">{error}</p>}
