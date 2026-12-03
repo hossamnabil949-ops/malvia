@@ -547,6 +547,26 @@ export async function restoreBackup(id: number, tenant: string): Promise<{ preRe
   return { preRestoreId, resources: names.length };
 }
 
+/** Import a validated same-tenant backup file, preserving a pre-import snapshot. */
+export async function importBackupDocs(
+  tenant: string,
+  docs: Record<string, { data: unknown; version?: number }>,
+): Promise<{ preImportId: number | null; resources: number }> {
+  const names = Object.keys(docs);
+  if (!names.length) throw new Error('BACKUP_IMPORT_EMPTY');
+  const preImportId = await createBackup(tenant, 'pre-import');
+  const q = await sql();
+  const stmts: any[] = names.map(resource =>
+    q`insert into malvia_docs (tenant, resource, data, version)
+      values (${tenant}, ${resource}, ${JSON.stringify(docs[resource].data)}::jsonb, 1)
+      on conflict (tenant, resource) do update
+      set data = excluded.data, version = malvia_docs.version + 1, updated_at = now()`
+  );
+  stmts.push(q`delete from malvia_docs where tenant = ${tenant} and not (resource = any(${names}))`);
+  await q.transaction(stmts);
+  return { preImportId, resources: names.length };
+}
+
 export async function listTenantsWithData(): Promise<string[]> {
   await init();
   const rows = await (await sql())`select distinct tenant from malvia_docs order by tenant`;
