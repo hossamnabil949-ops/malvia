@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   ShieldCheck, 
   Building2, 
@@ -52,6 +52,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   onSelectTenant,
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  useEffect(() => { try { localStorage.removeItem('malvia_master_owner_pin_v1'); localStorage.removeItem('malvia_admin_token_v1'); } catch { /* browser storage may be unavailable */ } }, []);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | TenantStatus>('all');
