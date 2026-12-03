@@ -2,14 +2,9 @@ import { createHash } from 'node:crypto';
 import { commitSyncBatch, getAuthenticatedEmployee, getOne } from '../../api/_db.js';
 import { clientIp, findLicense, isBackupLicenseActive, rateLimit } from '../../api/_security.js';
 import { buildAccountingRepairPreview } from '../utils/accountingRepairPreview.js';
+import { canApproveAccountingRepair, canCreateAccountingRepair, canPostAccountingRepair, isRepairFingerprintCurrent, isRepairManagerRole } from '../utils/accountingRepairPolicy.js';
 
-const managerRoles = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'];
-const isManager = (employee: any) => managerRoles.includes(String(employee?.role || '').trim().toUpperCase());
-const canRequestRepair = (employee: any) => {
-  const p = employee?.permissions;
-  return isManager(employee)
-    || (Array.isArray(p) ? p.includes('canPostAccountingJournal') : p?.canPostAccountingJournal === true);
-};
+const isManager = (employee: any) => isRepairManagerRole(employee?.role);
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const actorOf = (employee: any) => ({
   id: String(employee?.id || ''),
@@ -69,7 +64,7 @@ export default async function handler(req: any, res: any) {
     const body = req.body || {};
     const action = String(body.action || '');
     if (action === 'create') {
-      if (!canRequestRepair(employee)) return res.status(403).json({ code: 'ACCOUNTING_REPAIR_REQUEST_FORBIDDEN' });
+      if (!canCreateAccountingRepair(employee)) return res.status(403).json({ code: 'ACCOUNTING_REPAIR_REQUEST_FORBIDDEN' });
       const sourceType = String(body.sourceType || '');
       const sourceId = String(body.sourceId || '');
       if (!['sales.invoice', 'sales.return'].includes(sourceType) || !sourceId || sourceId.length > 180) {
@@ -108,11 +103,11 @@ export default async function handler(req: any, res: any) {
     const current = requests[index];
     if (action === 'approve') {
       if (!isManager(employee)) return res.status(403).json({ code: 'ACCOUNTING_MANAGER_APPROVAL_REQUIRED' });
-      if (current.status !== 'pending_approval' || current.createdById === actor.id) {
+      if (!canApproveAccountingRepair(current, actor)) {
         return res.status(409).json({ code: 'ACCOUNTING_APPROVAL_SEPARATION_REQUIRED' });
       }
       const loaded = await loadRepairContext(tenant);
-      if (loaded.fingerprint !== current.sourceFingerprint) return res.status(409).json({ code: 'ACCOUNTING_REPAIR_SOURCE_CHANGED' });
+      if (!isRepairFingerprintCurrent(current.sourceFingerprint, loaded.fingerprint)) return res.status(409).json({ code: 'ACCOUNTING_REPAIR_SOURCE_CHANGED' });
       const now = new Date().toISOString();
       const updated = { ...current, status: 'approved', approvedAt: now, approvedById: actor.id, approvedBy: actor.name, approvedByRole: actor.role };
       const nextRequests = [...requests]; nextRequests[index] = updated;
@@ -128,7 +123,7 @@ export default async function handler(req: any, res: any) {
 
     if (action === 'post') {
       if (!isManager(employee)) return res.status(403).json({ code: 'ACCOUNTING_REPAIR_POST_FORBIDDEN' });
-      if (current.status !== 'approved' || current.createdById === current.approvedById || current.approvedById === actor.id && current.createdById === actor.id) {
+      if (!canPostAccountingRepair(current, actor)) {
         return res.status(409).json({ code: 'ACCOUNTING_REPAIR_NOT_APPROVED' });
       }
       const loaded = await loadRepairContext(tenant);
