@@ -731,6 +731,7 @@ export default function App() {
   };
 
   const handleAddPart = (newPart: AutoPart) => {
+    if (!canUseInventoryFeature) return;
     // إدخال صنف موجود من شاشة المخزون يعني توريد كمية جديدة للصنف نفسه،
     // وليس إنشاء سجل مكرر. التكلفة تُحدّث بمتوسط التكلفة المرجح وسعر البيع بآخر سعر أدخله المستخدم.
     const matches = parts.filter(part => normKey(part.partNumber) === normKey(newPart.partNumber));
@@ -771,6 +772,7 @@ export default function App() {
   // حذف صنف (أُضيف بالخطأ): التحقق من باسورد المدير يتم في الواجهة قبل الاستدعاء.
   // الفواتير القديمة تحتفظ باسم ورقم الصنف داخل سطورها فلا تتأثر.
   const handleDeletePart = (partId: string, approvedBy: string) => {
+    if (!canUseInventoryFeature) return;
     const target = parts.find(p => p.id === partId);
     if (!target) return;
     logAudit('part.delete', `حذف صنف ${target.name} (${target.partNumber}) - رصيد وقت الحذف ${target.stockQuantity} - باعتماد ${approvedBy}`, partId, target.stockQuantity);
@@ -782,6 +784,7 @@ export default function App() {
   };
 
   const handleUpdateStock = (partId: string, addedStock: number) => {
+    if (!canUseInventoryFeature) return;
     const target = parts.find(p => p.id === partId);
     if (target) {
       logStockMovements([{ part: target, qtyDelta: Math.max(-target.stockQuantity, addedStock), type: 'adjustment' }]);
@@ -1317,6 +1320,7 @@ export default function App() {
   };
 
   const handleSaveWarehouse = (w: Warehouse) => {
+    if (!canUseInventoryFeature) return;
     setWarehouses(prev => {
       const updated = prev.some(x => x.id === w.id) ? prev.map(x => (x.id === w.id ? w : x)) : [...prev, w];
       persistChanges({ warehouses: updated });
@@ -1327,6 +1331,7 @@ export default function App() {
   const handleCreateTransfer = (input: {
     fromWarehouseId: string; toWarehouseId: string; items: { partId: string; quantity: number }[]; note?: string;
   }): { ok: boolean; message?: string } => {
+    if (!canUseInventoryFeature) return { ok: false, message: 'ميزة المخزون والجرد غير مفعّلة لهذا المحل.' };
     const lines = input.items.map(i => ({ partId: i.partId, qty: i.quantity }));
     try {
       validateTransfer(input.fromWarehouseId, input.toWarehouseId, lines, parts, stockLevels);
@@ -2612,6 +2617,7 @@ export default function App() {
 
   // Handlers for Inventory Discrepancy Errors
   const handleAddInventoryError = (error: InventoryDiscrepancyError) => {
+    if (!canUseInventoryFeature) return;
     setInventoryErrors(prev => {
       const updated = [error, ...prev];
       persistChanges({ inventoryErrors: updated });
@@ -2620,6 +2626,7 @@ export default function App() {
   };
 
   const handleReviewInventoryError = (errorId: string) => {
+    if (!canUseInventoryFeature) return;
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
     if (!errorRecord || errorRecord.isCorrected || !errorRecord.stocktakeSessionId) return;
     const session = stocktakeSessions.find(item => item.id === errorRecord.stocktakeSessionId);
@@ -2670,6 +2677,7 @@ export default function App() {
   };
 
   const handleRecordStocktakeRecount = (sessionId: string, partId: string, quantity: number) => {
+    if (!canUseInventoryFeature) return;
     const employeeId = currentUser?.employeeId || '';
     const employeeName = currentUser?.employeeName || '';
     const session = stocktakeSessions.find(item => item.id === sessionId);
@@ -2711,6 +2719,7 @@ export default function App() {
   };
 
   const handleRecordThirdStocktakeCount = (sessionId: string, partId: string, quantity: number) => {
+    if (!canUseInventoryFeature) return;
     const employeeId = currentUser?.employeeId || '';
     const employeeName = currentUser?.employeeName || '';
     const session = stocktakeSessions.find(item => item.id === sessionId);
@@ -2730,6 +2739,7 @@ export default function App() {
   };
 
   const handleResolveStocktakeDifference = (sessionId: string, partId: string, quantity: number, reason: string) => {
+    if (!canUseInventoryFeature) return;
     const employeeId = currentUser?.employeeId || '';
     const employeeName = currentUser?.employeeName || 'مدير النظام';
     const session = stocktakeSessions.find(item => item.id === sessionId);
@@ -2768,6 +2778,7 @@ export default function App() {
   };
 
   const handleDeleteInventoryError = (errorId: string) => {
+    if (!canUseInventoryFeature) return;
     setInventoryErrors(prev => {
       const updated = prev.filter(e => e.id !== errorId);
       persistChanges({ inventoryErrors: updated });
@@ -2779,6 +2790,7 @@ export default function App() {
     errorId: string,
     action: InventoryDiscrepancyError['correctionAction']
   ) => {
+    if (!canUseInventoryFeature) return;
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
     if (!errorRecord || errorRecord.isCorrected) return;
     const stocktakeSession = errorRecord.stocktakeSessionId
