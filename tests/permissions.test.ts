@@ -16,6 +16,9 @@ assert.equal(hasTabAccess('أمين مستودع', ROLE_PRESETS['أمين مست
 assert.equal(hasTabAccess('أمين مستودع', ROLE_PRESETS['أمين مستودع'], 'pos'), false);
 // المحاسب: خزنة وتقارير وموردين وعملاء، بدون بيع ولا إعدادات
 const acc = ROLE_PRESETS['محاسب مالي'];
+assert.equal(acc.canPostAccountingJournal, true, 'accountant preset may post accounting journals');
+assert.equal(ROLE_PRESETS['مدير عام'].canPostAccountingJournal, true, 'general manager preset may post accounting journals');
+assert.equal(ROLE_PRESETS['كاشير مبيعات'].canPostAccountingJournal, false, 'cashier cannot post accounting journals by default');
 assert.deepEqual(['finance', 'cheques', 'reports', 'suppliers', 'customers', 'shifts'].map(t => hasTabAccess('محاسب مالي', acc, t)), [true, true, true, true, true, true]);
 assert.deepEqual(['pos', 'settings', 'inventory', 'purchases'].map(t => hasTabAccess('محاسب مالي', acc, t)), [false, false, false, false]);
 // مفتاح واحد يكفي (أي-واحد)

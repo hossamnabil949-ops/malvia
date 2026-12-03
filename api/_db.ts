@@ -7,7 +7,10 @@ let ready: Promise<void> | null = null;
 let client: any = null;
 async function sql() {
   if (client) return client;
-  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING;
+  const isVercelPreview = process.env.VERCEL_ENV === 'preview';
+  const previewUrl = process.env.MALVIA_PREVIEW_DATABASE_URL;
+  if (isVercelPreview && !previewUrl) throw new Error('قاعدة بيانات Preview المعزولة غير مضبوطة؛ تم إيقاف الاتصال لحماية بيانات Production.');
+  const url = isVercelPreview ? previewUrl : (process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING);
   if (!url) throw new Error('قاعدة البيانات غير مربوطة: DATABASE_URL غير موجود (اربط Neon من Storage ثم Redeploy)');
   let mod: any;
   try { mod = await import('@neondatabase/serverless'); }
@@ -452,7 +455,7 @@ export async function executeAgentOperation(tenant: string, tokenHash: string, i
 
 export interface BackupMeta { id: number; kind: string; created_at: string; size_bytes: number; resources: number }
 
-const KEEP: Record<string, number> = { auto: 14, manual: 10, 'pre-restore': 5 };
+const KEEP: Record<string, number> = { auto: 14, manual: 10, 'pre-restore': 5, 'pre-import': 5 };
 
 /** نسخة تلقائية لكل محل تغيّرت بياناته منذ آخر نسخة (يشمل سجل التراخيص). ترجع عدد النسخ المنشأة. */
 export async function backupAllChanged(): Promise<number> {
@@ -471,8 +474,8 @@ export async function backupAllChanged(): Promise<number> {
   return (rows as any[]).length;
 }
 
-/** نسخة فورية لمحل واحد (يدوية أو قبل الاسترجاع). ترجع رقم النسخة أو null إن لم توجد بيانات. */
-export async function createBackup(tenant: string, kind: 'manual' | 'pre-restore'): Promise<number | null> {
+/** نسخة فورية لمحل واحد (يدوية أو قبل الاسترجاع/الاستيراد). ترجع رقم النسخة أو null إن لم توجد بيانات. */
+export async function createBackup(tenant: string, kind: 'manual' | 'pre-restore' | 'pre-import'): Promise<number | null> {
   await init();
   const q = await sql();
   const rows = await q`
@@ -542,6 +545,26 @@ export async function restoreBackup(id: number, tenant: string): Promise<{ preRe
   stmts.push(q`delete from malvia_docs where tenant = ${tenant} and not (resource = any(${names}))`);
   await q.transaction(stmts);
   return { preRestoreId, resources: names.length };
+}
+
+/** Import a validated same-tenant backup file, preserving a pre-import snapshot. */
+export async function importBackupDocs(
+  tenant: string,
+  docs: Record<string, { data: unknown; version?: number }>,
+): Promise<{ preImportId: number | null; resources: number }> {
+  const names = Object.keys(docs);
+  if (!names.length) throw new Error('BACKUP_IMPORT_EMPTY');
+  const preImportId = await createBackup(tenant, 'pre-import');
+  const q = await sql();
+  const stmts: any[] = names.map(resource =>
+    q`insert into malvia_docs (tenant, resource, data, version)
+      values (${tenant}, ${resource}, ${JSON.stringify(docs[resource].data)}::jsonb, 1)
+      on conflict (tenant, resource) do update
+      set data = excluded.data, version = malvia_docs.version + 1, updated_at = now()`
+  );
+  stmts.push(q`delete from malvia_docs where tenant = ${tenant} and not (resource = any(${names}))`);
+  await q.transaction(stmts);
+  return { preImportId, resources: names.length };
 }
 
 export async function listTenantsWithData(): Promise<string[]> {

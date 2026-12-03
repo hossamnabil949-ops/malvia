@@ -22,7 +22,7 @@ export async function verifyManagerApproval(
     return (await verifyPassword(pass, manager.passwordHash)) ? manager : null;
   }
   // حساب قديم لم يُرحَّل بعد (نص) — يُرحَّل عند أول دخول
-  const legacy = manager.password || '123456';
+  const legacy = manager.password || '';
   return pass === legacy ? manager : null;
 }
 
@@ -34,7 +34,7 @@ export async function verifyOwnerPassword(employees: Employee[], password: strin
   for (const m of managers) {
     if (m.passwordHash && isHashed(m.passwordHash)) {
       if (await verifyPassword(pass, m.passwordHash)) return m;
-    } else if (pass === (m.password || '123456')) {
+    } else if (m.password && pass === m.password) {
       return m;
     }
   }

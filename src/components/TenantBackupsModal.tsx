@@ -7,6 +7,7 @@ import {
   adminFetchBackup,
   adminListBackups,
   adminRestoreBackup,
+  adminSetBackupImportPermission,
   downloadJsonFile,
 } from '../services/syncService';
 
@@ -19,6 +20,7 @@ const KIND_LABEL: Record<string, string> = {
   auto: 'تلقائية يومية',
   manual: 'يدوية',
   'pre-restore': 'أمان قبل استرجاع',
+  'pre-import': 'أمان قبل استيراد',
 };
 
 const formatSize = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
@@ -31,18 +33,31 @@ export const TenantBackupsModal: React.FC<Props> = ({ license, onClose }) => {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [importPermissionEnabled, setImportPermissionEnabled] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     const r = await adminListBackups(license.tenantId);
     setLoading(false);
-    if (r.ok) setBackups(r.backups || []);
+    if (r.ok) { setBackups(r.backups || []); setImportPermissionEnabled(r.importPermissionEnabled === true); }
     else setMsg({ ok: false, text: r.error || 'تعذر تحميل القائمة' });
   }, [license.tenantId]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const handleToggleImportPermission = async () => {
+    const next = !importPermissionEnabled;
+    setBusy('permission');
+    setMsg(null);
+    const r = await adminSetBackupImportPermission(license.tenantId, next);
+    setBusy(null);
+    if (r.ok) {
+      setImportPermissionEnabled(next);
+      setMsg({ ok: true, text: next ? 'تم منح المحل صلاحية استيراد ملف نسخة احتياطية.' : 'تم سحب صلاحية استيراد النسخ الاحتياطية من هذا المحل.' });
+    } else setMsg({ ok: false, text: r.error || 'تعذر تحديث صلاحية الاستيراد.' });
+  };
 
   const handleCreate = async () => {
     setBusy('create');
@@ -119,6 +134,17 @@ export const TenantBackupsModal: React.FC<Props> = ({ license, onClose }) => {
               تحديث
             </button>
             <span className="text-[11px] text-neutral-500">يحتفظ النظام بآخر 14 نسخة يومية و10 يدوية.</span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-neutral-700 bg-neutral-900/50 p-3">
+            <div>
+              <div className="text-xs font-bold text-white">صلاحية استيراد ملف نسخة احتياطية للمحل</div>
+              <div className="text-[11px] text-neutral-400 mt-1">يتحكم مالك MALVIA في هذه الصلاحية لكل محل بشكل مستقل. الاستيراد يتطلب مدير المحل ويأخذ نسخة أمان قبل التنفيذ.</div>
+              <div className={`text-[11px] mt-1 ${importPermissionEnabled ? 'text-emerald-300' : 'text-amber-300'}`}>{importPermissionEnabled ? 'مسموح لهذا المحل' : 'غير مسموح — مغلق افتراضيًا'}</div>
+            </div>
+            <button type="button" onClick={handleToggleImportPermission} disabled={!!busy || loading} className={`px-4 py-2 rounded-lg text-xs font-black disabled:opacity-50 ${importPermissionEnabled ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>
+              {busy === 'permission' ? 'جارٍ الحفظ...' : importPermissionEnabled ? 'سحب الصلاحية' : 'منح الصلاحية'}
+            </button>
           </div>
 
           {msg && (

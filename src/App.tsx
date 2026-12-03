@@ -13,7 +13,7 @@ import {
   clearTenantDemoData,
   updateOwnerPassword
 } from './services/tenantService';
-import { startSync, stopSync, SYNC_EVENT, fetchRegistry, pushRegistry, getAdminToken, setAdminToken, clearAdminToken } from './services/syncService';
+import { startSync, stopSync, SYNC_EVENT, fetchRegistry, pushRegistry } from './services/syncService';
 import * as syncSvc from './services/syncService';
 import { INITIAL_TENANT_LICENSES } from './data/autoPartsData';
 import { SyncBadge } from './components/SyncBadge';
@@ -211,10 +211,15 @@ export default function App() {
   const effectiveRole = liveEmployee?.role ?? currentUser?.role;
   const canManageCapital = effectiveRole === 'مدير عام' || effectiveRole === 'محاسب مالي';
   const effectivePermissions = liveEmployee?.permissions ?? currentUser?.permissions;
+  // صلاحيات الترخيص على مستوى المحل تسبق صلاحيات الموظف؛ القيمة القديمة غير المحددة تظل مفعّلة للتوافق.
+  const canUseInventoryFeature = activeTenant?.allowedFeatures?.canUseInventory !== false;
+  const inventoryTabs = ['inventory', 'lowstock', 'warehouses', 'tracking'];
   const simpleMode = Boolean(currentUser) && isSimpleCashier(effectiveRole, effectivePermissions);
-  const canAccessTab = (tab: string): boolean =>
-    !currentUser || (hasTabAccess(effectiveRole, effectivePermissions, tab) && (!simpleMode || SIMPLE_MODE_TABS.includes(tab)));
-  const canManageInventoryNow = !currentUser || hasTabAccess(effectiveRole, effectivePermissions, 'inventory');
+  const canAccessTab = (tab: string): boolean => {
+    if (inventoryTabs.includes(tab) && !canUseInventoryFeature) return false;
+    return !currentUser || (hasTabAccess(effectiveRole, effectivePermissions, tab) && (!simpleMode || SIMPLE_MODE_TABS.includes(tab)));
+  };
+  const canManageInventoryNow = canUseInventoryFeature && (!currentUser || hasTabAccess(effectiveRole, effectivePermissions, 'inventory'));
   const viewTab: ActiveTab | null = canAccessTab(currentTab) ? currentTab : null;
   useEffect(() => {
     // أي تحويل برمجي (بحث صوتي، أزرار سريعة...) لشاشة ممنوعة يرجع لأول شاشة مسموحة
@@ -237,6 +242,16 @@ export default function App() {
   const [showVoiceAssistant, setShowVoiceAssistant] = useState<boolean>(false);
   const [showInventoryAudit, setShowInventoryAudit] = useState<boolean>(false);
   const [showBarcodeStocktake, setShowBarcodeStocktake] = useState<boolean>(false);
+
+  // إغلاق أي نافذة مخزون مفتوحة فور تعطيل الميزة من لوحة المالك.
+  useEffect(() => {
+    if (!canUseInventoryFeature) {
+      setShowInventoryErrors(false);
+      setShowBarcodeStocktake(false);
+      setShowInventoryAudit(false);
+      setSelectedAuditPart(null);
+    }
+  }, [canUseInventoryFeature]);
   const [selectedAuditPart, setSelectedAuditPart] = useState<AutoPart | null>(null);
   const [selectedInvoiceForDetail, setSelectedInvoiceForDetail] = useState<Invoice | null>(null);
 
@@ -356,29 +371,6 @@ export default function App() {
     };
     window.addEventListener('malvia-sync-warning', onSyncWarning);
     return () => window.removeEventListener('malvia-sync-warning', onSyncWarning);
-  }, []);
-
-  // لوحة المالك: اقرأ سجل المحلات من السحابة (يتطلب رمز الإدارة)
-  useEffect(() => {
-    if (window.location.pathname.replace(/\/$/, '') !== '/owner') return;
-    (async () => {
-      if (!getAdminToken()) {
-        const t = window.prompt('أدخل رمز الإدارة السحابي (ADMIN_TOKEN) لربط لوحة المالك بالسحابة، أو اتركه فارغاً للعمل محلياً فقط');
-        if (t && t.trim()) setAdminToken(t); else return;
-      }
-      const remote = await fetchRegistry();
-      if (remote && remote.length > 0) {
-        setLicenses(remote as TenantLicense[]); saveTenantLicenses(remote as TenantLicense[]);
-      } else if (remote && remote.length === 0) {
-        const demoKeys = new Set(INITIAL_TENANT_LICENSES.map(l => l.licenseKey.toUpperCase()));
-        const mine = loadTenantLicenses().filter(l => !demoKeys.has(l.licenseKey.toUpperCase()));
-        if (mine.length) pushRegistry(mine);
-      } else {
-        const why = syncSvc.lastRegistryError;
-        if (why === 'bad-token') { clearAdminToken(); window.alert('رمز الإدارة غير صحيح أو غير مضبوط في Vercel (ADMIN_TOKEN). أعد فتح الصفحة لإدخاله من جديد.'); }
-        else window.alert('تعذر الاتصال بسجل السحابة: ' + why);
-      }
-    })();
   }, []);
 
   // Handle URL Query Parameters (Direct links: admin, store, cashier, specific modules)
@@ -712,6 +704,7 @@ export default function App() {
 
   // Handlers for Inventory
   const handleUpdatePart = (updatedPart: AutoPart) => {
+    if (!canUseInventoryFeature) return;
     const previous = parts.find(p => p.id === updatedPart.id);
     if (!previous) return;
     const changed: string[] = [];
@@ -739,6 +732,7 @@ export default function App() {
   };
 
   const handleAddPart = (newPart: AutoPart) => {
+    if (!canUseInventoryFeature) return;
     // إدخال صنف موجود من شاشة المخزون يعني توريد كمية جديدة للصنف نفسه،
     // وليس إنشاء سجل مكرر. التكلفة تُحدّث بمتوسط التكلفة المرجح وسعر البيع بآخر سعر أدخله المستخدم.
     const matches = parts.filter(part => normKey(part.partNumber) === normKey(newPart.partNumber));
@@ -779,6 +773,7 @@ export default function App() {
   // حذف صنف (أُضيف بالخطأ): التحقق من باسورد المدير يتم في الواجهة قبل الاستدعاء.
   // الفواتير القديمة تحتفظ باسم ورقم الصنف داخل سطورها فلا تتأثر.
   const handleDeletePart = (partId: string, approvedBy: string) => {
+    if (!canUseInventoryFeature) return;
     const target = parts.find(p => p.id === partId);
     if (!target) return;
     logAudit('part.delete', `حذف صنف ${target.name} (${target.partNumber}) - رصيد وقت الحذف ${target.stockQuantity} - باعتماد ${approvedBy}`, partId, target.stockQuantity);
@@ -790,6 +785,7 @@ export default function App() {
   };
 
   const handleUpdateStock = (partId: string, addedStock: number) => {
+    if (!canUseInventoryFeature) return;
     const target = parts.find(p => p.id === partId);
     if (target) {
       logStockMovements([{ part: target, qtyDelta: Math.max(-target.stockQuantity, addedStock), type: 'adjustment' }]);
@@ -808,6 +804,7 @@ export default function App() {
   };
 
   const handleUpdatePartPrices = (partId: string, costPrice: number, salePrice: number, barcode?: string) => {
+    if (!canUseInventoryFeature) return;
     setParts(prev => {
       const updated = prev.map(p => {
         if (p.id === partId) {
@@ -1325,6 +1322,7 @@ export default function App() {
   };
 
   const handleSaveWarehouse = (w: Warehouse) => {
+    if (!canUseInventoryFeature) return;
     setWarehouses(prev => {
       const updated = prev.some(x => x.id === w.id) ? prev.map(x => (x.id === w.id ? w : x)) : [...prev, w];
       persistChanges({ warehouses: updated });
@@ -1335,6 +1333,7 @@ export default function App() {
   const handleCreateTransfer = (input: {
     fromWarehouseId: string; toWarehouseId: string; items: { partId: string; quantity: number }[]; note?: string;
   }): { ok: boolean; message?: string } => {
+    if (!canUseInventoryFeature) return { ok: false, message: 'ميزة المخزون والجرد غير مفعّلة لهذا المحل.' };
     const lines = input.items.map(i => ({ partId: i.partId, qty: i.quantity }));
     try {
       validateTransfer(input.fromWarehouseId, input.toWarehouseId, lines, parts, stockLevels);
@@ -2620,6 +2619,7 @@ export default function App() {
 
   // Handlers for Inventory Discrepancy Errors
   const handleAddInventoryError = (error: InventoryDiscrepancyError) => {
+    if (!canUseInventoryFeature) return;
     setInventoryErrors(prev => {
       const updated = [error, ...prev];
       persistChanges({ inventoryErrors: updated });
@@ -2628,6 +2628,7 @@ export default function App() {
   };
 
   const handleReviewInventoryError = (errorId: string) => {
+    if (!canUseInventoryFeature) return;
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
     if (!errorRecord || errorRecord.isCorrected || !errorRecord.stocktakeSessionId) return;
     const session = stocktakeSessions.find(item => item.id === errorRecord.stocktakeSessionId);
@@ -2678,6 +2679,7 @@ export default function App() {
   };
 
   const handleRecordStocktakeRecount = (sessionId: string, partId: string, quantity: number) => {
+    if (!canUseInventoryFeature) return;
     const employeeId = currentUser?.employeeId || '';
     const employeeName = currentUser?.employeeName || '';
     const session = stocktakeSessions.find(item => item.id === sessionId);
@@ -2719,6 +2721,7 @@ export default function App() {
   };
 
   const handleRecordThirdStocktakeCount = (sessionId: string, partId: string, quantity: number) => {
+    if (!canUseInventoryFeature) return;
     const employeeId = currentUser?.employeeId || '';
     const employeeName = currentUser?.employeeName || '';
     const session = stocktakeSessions.find(item => item.id === sessionId);
@@ -2738,6 +2741,7 @@ export default function App() {
   };
 
   const handleResolveStocktakeDifference = (sessionId: string, partId: string, quantity: number, reason: string) => {
+    if (!canUseInventoryFeature) return;
     const employeeId = currentUser?.employeeId || '';
     const employeeName = currentUser?.employeeName || 'مدير النظام';
     const session = stocktakeSessions.find(item => item.id === sessionId);
@@ -2776,6 +2780,7 @@ export default function App() {
   };
 
   const handleDeleteInventoryError = (errorId: string) => {
+    if (!canUseInventoryFeature) return;
     setInventoryErrors(prev => {
       const updated = prev.filter(e => e.id !== errorId);
       persistChanges({ inventoryErrors: updated });
@@ -2787,6 +2792,7 @@ export default function App() {
     errorId: string,
     action: InventoryDiscrepancyError['correctionAction']
   ) => {
+    if (!canUseInventoryFeature) return;
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
     if (!errorRecord || errorRecord.isCorrected) return;
     const stocktakeSession = errorRecord.stocktakeSessionId
@@ -3349,15 +3355,20 @@ export default function App() {
     return (
       <SuperAdminPortal
         isOpen={true}
-        onClose={() => { window.location.replace('/'); }}
+        onClose={() => { fetch('/api/registry?auth=owner', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) }).catch(() => {}).finally(() => window.location.replace('/')); }}
         licenses={licenses}
         activeTenantId={activeTenantId}
+        onAuthenticated={async () => {
+          const remote = await fetchRegistry();
+          if (remote && remote.length > 0) { setLicenses(remote as TenantLicense[]); saveTenantLicenses(remote as TenantLicense[]); }
+          else if (remote && remote.length === 0) {
+            const demoKeys = new Set(INITIAL_TENANT_LICENSES.map(l => l.licenseKey.toUpperCase()));
+            const mine = loadTenantLicenses().filter(l => !demoKeys.has(l.licenseKey.toUpperCase()));
+            if (mine.length) { const result = await pushRegistry(mine); if (result.ok) { setLicenses(mine); saveTenantLicenses(mine); } }
+          } else { window.alert('تعذر تحميل سجل المحلات: ' + syncSvc.lastRegistryError); }
+        }}
         onUpdateLicenses={async (newLicenses) => {
           // Never report a renewal as successful until the central registry confirms it.
-          if (!getAdminToken()) {
-            window.alert('لم يتم حفظ التجديد: انتهت جلسة إدارة المالك. سجّل الدخول إلى لوحة المالك مرة أخرى ثم أعد المحاولة.');
-            return;
-          }
           const result = await pushRegistry(newLicenses);
           if (!result.ok) {
             window.alert('لم يتم حفظ التجديد في سجل التراخيص المركزي: ' + (result.error || 'خطأ غير معروف') + '. لم يتم اعتماد التغيير محلياً.');
@@ -3437,8 +3448,8 @@ export default function App() {
         onOpenNotifications={() => setShowNotifications(true)}
         onOpenVoiceAssistant={() => setShowVoiceAssistant(true)}
         onOpenDeploymentGuide={() => setShowDeploymentGuide(true)}
-        onOpenInventoryAudit={() => setShowBarcodeStocktake(true)}
-        onOpenInventoryErrors={() => setShowInventoryErrors(true)}
+        onOpenInventoryAudit={() => { if (canUseInventoryFeature) setShowBarcodeStocktake(true); }}
+        onOpenInventoryErrors={() => { if (canUseInventoryFeature) setShowInventoryErrors(true); }}
         onOpenCarModels={() => setShowCarModels(true)}
         onOpenPhotoSharing={() => setShowPhotoSharing(true)}
         onOpenExcelModal={() => setShowExcelModal(true)}
@@ -3622,8 +3633,8 @@ export default function App() {
             }}
             onOpenPhotoSharing={() => setShowPhotoSharing(true)}
             onOpenExcelModal={() => setShowExcelModal(true)}
-            onOpenInventoryErrors={() => setShowInventoryErrors(true)}
-            onOpenBarcodeStocktake={() => setShowBarcodeStocktake(true)}
+            onOpenInventoryErrors={() => { if (canUseInventoryFeature) setShowInventoryErrors(true); }}
+            onOpenBarcodeStocktake={() => { if (canUseInventoryFeature) setShowBarcodeStocktake(true); }}
           />
         )}
 
@@ -3939,7 +3950,7 @@ export default function App() {
             accountingAccounts={accountingAccounts}
             accountingPeriods={accountingPeriods}
             accountingJournalEntries={accountingJournalEntries}
-            canManageAccounting={effectiveRole === 'مدير عام' || effectiveRole === 'محاسب مالي' || Boolean(effectivePermissions?.canManageTreasury)}
+            canManageAccounting={effectiveRole === 'مدير عام' || Boolean(effectivePermissions?.canPostAccountingJournal ?? (effectiveRole === 'محاسب مالي' && effectivePermissions?.canManageTreasury))}
             onSaveAccounting={(updates) => {
               if (!activeTenant?.tenantId) return false;
               const saved = persistChanges({
@@ -4554,7 +4565,7 @@ export default function App() {
       {/* ===================== MODALS ===================== */}
 
       {/* 1. Inventory Errors & Discrepancies Modal */}
-      {showInventoryErrors && (
+      {canUseInventoryFeature && showInventoryErrors && (
         <InventoryErrorsModal
           isOpen={showInventoryErrors}
           onClose={() => setShowInventoryErrors(false)}
@@ -4576,7 +4587,7 @@ export default function App() {
       )}
 
       {/* 1b. جرد بالباركود */}
-      {showBarcodeStocktake && (
+      {canUseInventoryFeature && showBarcodeStocktake && (
         <BarcodeStocktakeModal
           isOpen={showBarcodeStocktake}
           onClose={() => setShowBarcodeStocktake(false)}
@@ -4781,7 +4792,7 @@ export default function App() {
       )}
 
       {/* 10. Inventory Audit Modal */}
-      {showInventoryAudit && (
+      {canUseInventoryFeature && showInventoryAudit && (
         <InventoryAuditModal
           part={selectedAuditPart}
           isOpen={showInventoryAudit}

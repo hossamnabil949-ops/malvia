@@ -3,7 +3,7 @@
 // التحقق من المدخلات وحد المعدل وأكواد الأخطاء في _security.ts.
 import { getAll, getOne, putIfVersion, getAuthenticatedEmployee } from './_db.js';
 import { createHash } from 'node:crypto';
-import { ApiError, clientIp, findLicense, rateLimit, sendError, validateSyncBody } from './_security.js';
+import { ApiError, clientIp, findLicense, hasAccountingJournalPostPermission, rateLimit, sendError, validateSyncBody } from './_security.js';
 
 export default async function handler(req: any, res: any) {
   let phase = 'start';
@@ -64,7 +64,10 @@ export default async function handler(req: any, res: any) {
         carModels: ['canManageInventory'], reservations: ['canSellPos'], cheques: ['canManageTreasury'],
       };
       const keys = policy[resource] || ['canManageSettings'];
-      if (!allowed(keys)) return res.status(403).json({ code: 'EMPLOYEE_PERMISSION_DENIED', error: 'لا تملك صلاحية مزامنة هذا النوع من البيانات.' });
+      const resourceAllowed = resource === 'accountingJournalEntries'
+        ? hasAccountingJournalPostPermission(employee)
+        : allowed(keys);
+      if (!resourceAllowed) return res.status(403).json({ code: 'EMPLOYEE_PERMISSION_DENIED', error: 'لا تملك صلاحية مزامنة هذا النوع من البيانات.' });
       if (resource === 'partnerCurrentAccountTransactions') {
         return res.status(409).json({ code: 'PARTNER_CURRENT_ACCOUNT_SYNC_BATCH_REQUIRED', error: 'يجب مزامنة حركة جاري الشركاء مع الخزينة ودفتر البنك في معاملة واحدة.' });
       }

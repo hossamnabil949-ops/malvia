@@ -1,7 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   ShieldCheck, 
-  Key, 
   Building2, 
   Plus, 
   Search, 
@@ -12,6 +11,7 @@ import {
   XCircle, 
   Copy, 
   Check, 
+  Key, 
   X, 
   Sparkles, 
   RotateCcw, 
@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { TenantLicense, TenantPlan, TenantStatus } from '../types/autoParts';
 import { TenantBackupsModal } from './TenantBackupsModal';
+import { OwnerAuthPanel } from './OwnerAuthPanel';
 
 interface SuperAdminPortalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ interface SuperAdminPortalProps {
   licenses: TenantLicense[];
   activeTenantId: string;
   onUpdateLicenses: (newLicenses: TenantLicense[]) => void;
+  onAuthenticated: () => void;
   onSelectTenant: (tenantId: string) => void;
 }
 
@@ -46,11 +48,11 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   licenses,
   activeTenantId,
   onUpdateLicenses,
+  onAuthenticated,
   onSelectTenant,
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [pinCode, setPinCode] = useState('');
-  const [pinError, setPinError] = useState(false);
+  useEffect(() => { try { localStorage.removeItem('malvia_master_owner_pin_v1'); localStorage.removeItem('malvia_admin_token_v1'); } catch { /* browser storage may be unavailable */ } }, []);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | TenantStatus>('all');
@@ -64,6 +66,8 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   const [newCity, setNewCity] = useState('القاهرة');
   const [newPlan, setNewPlan] = useState<TenantPlan>('باقة سنوية PRO');
   const [durationMonths, setDurationMonths] = useState<number>(12);
+  const [newSubscriptionPrice, setNewSubscriptionPrice] = useState<number>(0);
+  const [editingLicense, setEditingLicense] = useState<TenantLicense | null>(null);
   const [newMaxEmployees, setNewMaxEmployees] = useState<number>(5);
   const [newNotes, setNewNotes] = useState('');
 
@@ -78,40 +82,25 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
     canUseVoiceAI: true,
   });
 
-  const MASTER_PIN_KEY = 'malvia_master_owner_pin_v1';
-
-  const [showChangePinModal, setShowChangePinModal] = useState(false);
   const [backupLicense, setBackupLicense] = useState<TenantLicense | null>(null);
-  const [newMasterPin, setNewMasterPin] = useState('');
-  const [pinChangeSuccess, setPinChangeSuccess] = useState(false);
+  const [showChangePinModal, setShowChangePinModal] = useState(false);
+  const [currentOwnerPin, setCurrentOwnerPin] = useState('');
+  const [nextOwnerPin, setNextOwnerPin] = useState('');
+  const [ownerTotpCode, setOwnerTotpCode] = useState('');
+  const [pinUpdateError, setPinUpdateError] = useState('');
+  const [pinUpdateBusy, setPinUpdateBusy] = useState(false);
+  const [pinUpdateSuccess, setPinUpdateSuccess] = useState(false);
 
-  const handleVerifyPin = (e: React.FormEvent) => {
-    e.preventDefault();
-    const storedPin = localStorage.getItem(MASTER_PIN_KEY) || '';
-    if (!storedPin || ['2026', 'malvia', 'admin'].includes(storedPin.toLowerCase())) {
-      if (pinCode.trim().length < 12) { setPinError(true); return; }
-      localStorage.setItem(MASTER_PIN_KEY, pinCode.trim());
-      setIsAuthenticated(true); setPinError(false); setPinCode(''); return;
-    }
-    if (pinCode.trim() === storedPin) {
-      setIsAuthenticated(true);
-      setPinError(false);
-      setPinCode('');
-    } else {
-      setPinError(true);
-    }
-  };
-
-  const handleSaveNewPin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newMasterPin.trim()) return;
-    localStorage.setItem(MASTER_PIN_KEY, newMasterPin.trim());
-    setPinChangeSuccess(true);
-    setTimeout(() => {
-      setPinChangeSuccess(false);
-      setShowChangePinModal(false);
-      setNewMasterPin('');
-    }, 1500);
+  const handleChangeOwnerPin = async (event: React.FormEvent) => {
+    event.preventDefault(); setPinUpdateBusy(true); setPinUpdateError('');
+    try {
+      const response = await fetch('/api/registry?auth=owner', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'change-pin', oldPin: currentOwnerPin, newPin: nextOwnerPin, code: ownerTotpCode }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || 'تعذر تغيير PIN.');
+      setPinUpdateSuccess(true); setCurrentOwnerPin(''); setNextOwnerPin(''); setOwnerTotpCode('');
+      window.setTimeout(() => { setPinUpdateSuccess(false); setShowChangePinModal(false); }, 1400);
+    } catch (error: any) { setPinUpdateError(String(error?.message || 'تعذر تغيير PIN.')); }
+    finally { setPinUpdateBusy(false); }
   };
 
   const filteredLicenses = useMemo(() => {
@@ -177,6 +166,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       phone: newPhone.trim(),
       city: newCity.trim(),
       plan: newPlan,
+      subscriptionPrice: Math.max(0, Number(newSubscriptionPrice) || 0),
       startDate: startDate.toISOString().split('T')[0],
       expiryDate: expiryDate.toISOString().split('T')[0],
       maxEmployees: newMaxEmployees,
@@ -224,12 +214,28 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
     onUpdateLicenses(updated);
   };
 
+  const handleSaveEditedLicense = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingLicense) return;
+    if (!editingLicense.companyName.trim() || !editingLicense.ownerName.trim() || !editingLicense.phone.trim()) return;
+    const normalized = { ...editingLicense, companyName: editingLicense.companyName.trim(), ownerName: editingLicense.ownerName.trim(), phone: editingLicense.phone.trim(), city: editingLicense.city.trim(), subscriptionPrice: Math.max(0, Number(editingLicense.subscriptionPrice) || 0), maxEmployees: Math.max(1, Number(editingLicense.maxEmployees) || 1), allowedFeatures: { ...editingLicense.allowedFeatures } };
+    onUpdateLicenses(licenses.map(item => item.id === normalized.id ? normalized : item));
+    setEditingLicense(null);
+  };
+
+  const handleCloseSubscription = (lic: TenantLicense) => {
+    const confirmed = window.confirm(`تأكيد إغلاق اشتراك ${lic.companyName}؟ سيتم منع تفعيل الترخيص، مع الاحتفاظ بسجل المحل وبياناته دون حذف.`);
+    if (!confirmed) return;
+    onUpdateLicenses(licenses.map(item => item.id === lic.id ? { ...item, status: 'ملغي' as TenantStatus } : item));
+  };
+
   const handleCopyKey = (key: string, lic: TenantLicense) => {
     const message = `مرحباً أستاذ ${lic.ownerName}،
 تم إصدار وتفعيل ترخيص نظام MALVIA لقطع الغيار والمخازن لمحلك:
 اسم المحل: ${lic.companyName}
 مفتاح التفعيل الخاص بك: ${key}
 الباقة: ${lic.plan}
+قيمة الاشتراك: ${(lic.subscriptionPrice ?? 0).toLocaleString('en-US')} جنيه
 تاريخ الانتهاء: ${lic.expiryDate}
 رابط تشغيل التطبيق والسيستم:
 ${window.location.origin}`;
@@ -275,48 +281,7 @@ ${window.location.origin}`;
         </div>
 
         {!isAuthenticated ? (
-          <div className="p-8 sm:p-12 flex flex-col items-center justify-center text-center space-y-4 flex-1">
-            <div className="w-16 h-16 rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shadow-lg">
-              <Lock className="w-8 h-8" />
-            </div>
-            
-            <div className="max-w-md space-y-1.5">
-              <h3 className="text-lg font-black text-white">المنطقة مقيدة لمالك النظام فقط</h3>
-              <p className="text-xs text-neutral-400">
-                أدخل رمز المالك. عند أول استخدام، أنشئ رمزًا قويًا لا يقل عن 12 حرفًا أو رقمًا.
-              </p>
-            </div>
-
-            <form onSubmit={handleVerifyPin} className="w-full max-w-xs space-y-3 pt-2">
-              <input
-                type="password"
-                autoFocus
-                value={pinCode}
-                onChange={(e) => {
-                  setPinCode(e.target.value);
-                  setPinError(false);
-                }}
-                placeholder="أدخل رمز المالك أو أنشئه أول مرة (12 خانة على الأقل)"
-                className="w-full h-12 text-center text-lg tracking-widest font-mono rounded-2xl bg-surface-2 border border-neutral-700 text-amber-400 placeholder:text-neutral-600 focus:outline-none focus:border-amber-500"
-              />
-
-              {pinError && (
-                <div className="text-xs text-rose-400 flex items-center justify-center gap-1 font-bold">
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>رمز الأمان غير صحيح. يرجى التأكد من كتابة رمز المالك المعتمد.</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 text-neutral-950 font-black text-xs shadow-lg shadow-amber-500/20 active:scale-95 transition-all"
-              >
-                تأكيد الدخول للوحة المالك
-              </button>
-            </form>
-
-            <span className="text-[11px] text-neutral-500 font-mono">MALVIA Enterprise Multi-Tenant Engine</span>
-          </div>
+          <OwnerAuthPanel onAuthenticated={() => { setIsAuthenticated(true); onAuthenticated(); }} />
         ) : (
           <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -379,6 +344,7 @@ ${window.location.origin}`;
                   <option value="نشط">نشط فقط</option>
                   <option value="معلق مؤقتاً">معلق مؤقتاً</option>
                   <option value="منتهي الصلاحية">منتهي الصلاحية</option>
+                  <option value="ملغي">ملغي</option>
                 </select>
               </div>
 
@@ -386,12 +352,10 @@ ${window.location.origin}`;
                 <button
                   onClick={() => setShowChangePinModal(true)}
                   className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-amber-300 font-bold text-xs border border-amber-500/30 transition shadow-sm"
-                  title="تغيير كلمة مرور المالك الرئيسية"
                 >
-                  <Key className="w-3.5 h-3.5 text-amber-400" />
-                  <span>تغيير كلمة سر المالك</span>
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>تغيير PIN المالك</span>
                 </button>
-
                 <button
                   onClick={() => setShowGenerateModal(true)}
                   className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 text-neutral-950 font-black text-xs shadow-md shadow-amber-500/20 active:scale-95 transition-all"
@@ -410,6 +374,7 @@ ${window.location.origin}`;
                     <th className="p-3.5">مفتاح التفعيل (License Key)</th>
                     <th className="p-3.5">المالك والاتصال</th>
                     <th className="p-3.5">نوع الباقة</th>
+                    <th className="p-3.5">قيمة الاشتراك</th>
                     <th className="p-3.5">فترة الترخيص</th>
                     <th className="p-3.5">المتبقي</th>
                     <th className="p-3.5">الحالة</th>
@@ -476,6 +441,8 @@ ${window.location.origin}`;
                           </span>
                         </td>
 
+                        <td className="p-3.5 text-[11px] text-amber-300 font-mono font-bold">{(lic.subscriptionPrice ?? 0).toLocaleString('en-US')} ج.م</td>
+
                         <td className="p-3.5 text-[11px] text-neutral-300 font-mono">
                           <div>من: {lic.startDate}</div>
                           <div>إلى: {lic.expiryDate}</div>
@@ -505,6 +472,11 @@ ${window.location.origin}`;
                         <td className="p-3.5">
                           <div className="flex items-center justify-center gap-1.5">
                             <button
+                              onClick={() => setEditingLicense({ ...lic, allowedFeatures: { ...lic.allowedFeatures } })}
+                              className="px-2 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 text-[10px] font-bold"
+                              title="تعديل بيانات الاشتراك والسعر والصلاحيات"
+                            >تعديل</button>
+                            <button
                               onClick={() => handleToggleStatus(lic.id)}
                               className={`p-1.5 rounded-xl border text-[11px] font-bold transition-all ${
                                 lic.status === 'نشط'
@@ -524,6 +496,12 @@ ${window.location.origin}`;
                               +سنة
                             </button>
 
+                            <button
+                              onClick={() => handleCloseSubscription(lic)}
+                              disabled={lic.status === 'ملغي'}
+                              className="px-2 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-[10px] font-bold disabled:opacity-40"
+                              title="إغلاق الاشتراك مع الاحتفاظ ببيانات المحل"
+                            >إغلاق</button>
                             <button
                               onClick={() => setBackupLicense(lic)}
                               className="p-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 text-[11px]"
@@ -642,7 +620,7 @@ ${window.location.origin}`;
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
                     <label className="text-neutral-300 font-bold block mb-1">نوع الباقة</label>
                     <select
@@ -673,6 +651,10 @@ ${window.location.origin}`;
                     </select>
                   </div>
 
+                  <div>
+                    <label className="text-neutral-300 font-bold block mb-1">قيمة الاشتراك (جنيه)</label>
+                    <input type="number" min="0" step="0.01" value={newSubscriptionPrice} onChange={(e) => setNewSubscriptionPrice(Math.max(0, Number(e.target.value) || 0))} className="w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white font-mono" />
+                  </div>
                   <div>
                     <label className="text-neutral-300 font-bold block mb-1">عدد الموظفين المسموح</label>
                     <input
@@ -786,75 +768,46 @@ ${window.location.origin}`;
           </div>
         )}
 
-        {/* Change Master PIN Modal */}
-        {showChangePinModal && (
-          <div 
-            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
-            onClick={() => setShowChangePinModal(false)}
-          >
-            <div 
-              className="w-full max-w-md bg-surface-2 rounded-3xl border border-amber-500/40 p-6 text-white shadow-2xl space-y-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
-                <div className="flex items-center gap-2">
-                  <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400">
-                    <Key className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-black text-white">تغيير رمز مرور المالك (Master PIN)</h3>
-                    <p className="text-[11px] text-neutral-400">الرمز الخاص بك للدخول إلى لوحة المالك المركزية</p>
-                  </div>
-                </div>
-                <button onClick={() => setShowChangePinModal(false)} className="text-neutral-400 hover:text-white">
-                  <X className="w-4 h-4" />
-                </button>
+
+        {editingLicense && (
+          <div className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto" onClick={() => setEditingLicense(null)}>
+            <form onSubmit={handleSaveEditedLicense} onClick={e => e.stopPropagation()} className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-surface-2 rounded-3xl border border-sky-500/40 p-6 text-white shadow-2xl space-y-4">
+              <div className="flex items-center justify-between border-b border-neutral-800 pb-3"><div><h3 className="font-black text-sm">تعديل بيانات الاشتراك</h3><p className="text-[11px] text-neutral-400">تعديل الترخيص لا يحذف بيانات المحل</p></div><button type="button" onClick={() => setEditingLicense(null)} className="text-neutral-400"><X className="w-4 h-4" /></button></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="text-xs text-neutral-300">اسم المحل<input required value={editingLicense.companyName} onChange={e => setEditingLicense({...editingLicense,companyName:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">اسم المالك<input required value={editingLicense.ownerName} onChange={e => setEditingLicense({...editingLicense,ownerName:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">الهاتف<input required value={editingLicense.phone} onChange={e => setEditingLicense({...editingLicense,phone:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">المدينة<input value={editingLicense.city} onChange={e => setEditingLicense({...editingLicense,city:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">الباقة<select value={editingLicense.plan} onChange={e => setEditingLicense({...editingLicense,plan:e.target.value as TenantPlan})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white"><option value="تجريبي مجاني (14 يوم)">تجريبي مجاني (14 يوم)</option><option value="اشتراك شهري">اشتراك شهري</option><option value="باقة سنوية PRO">باقة سنوية PRO</option><option value="باقة VIP شاملة الفروع">باقة VIP شاملة الفروع</option><option value="ترخيص دائم مدى الحياة">ترخيص دائم مدى الحياة</option></select></label>
+                <label className="text-xs text-neutral-300">قيمة الاشتراك (جنيه)<input type="number" min="0" step="0.01" value={editingLicense.subscriptionPrice ?? 0} onChange={e => setEditingLicense({...editingLicense,subscriptionPrice:Math.max(0,Number(e.target.value)||0)})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white font-mono" /></label>
+                <label className="text-xs text-neutral-300">بداية الاشتراك<input type="date" value={editingLicense.startDate} onChange={e => setEditingLicense({...editingLicense,startDate:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">نهاية الاشتراك<input type="date" value={editingLicense.expiryDate} onChange={e => setEditingLicense({...editingLicense,expiryDate:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">الحد الأقصى للموظفين<input type="number" min="1" value={editingLicense.maxEmployees} onChange={e => setEditingLicense({...editingLicense,maxEmployees:Math.max(1,Number(e.target.value)||1)})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">حالة الاشتراك<select value={editingLicense.status} onChange={e => setEditingLicense({...editingLicense,status:e.target.value as TenantStatus})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white"><option value="نشط">نشط</option><option value="معلق مؤقتاً">معلق مؤقتاً</option><option value="منتهي الصلاحية">منتهي الصلاحية</option><option value="في انتظار التفعيل">في انتظار التفعيل</option><option value="ملغي">ملغي</option></select></label>
               </div>
+              <div className="p-3 rounded-2xl bg-surface-1 border border-neutral-800 space-y-2"><span className="text-[11px] font-bold text-amber-400">الصلاحيات والميزات</span><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                {([['canUsePos','البيع والكاشير'],['canUseInventory','المخزون والجرد'],['canUsePurchases','المشتريات'],['canUseSuppliers','الموردون'],['canUseCustomers','العملاء والورش'],['canUseTreasury','الخزينة والمالية'],['canUseReports','التقارير'],['canUseVoiceAI','المساعد الصوتي AI']] as const).map(([key,label]) => <label key={key} className="flex items-center gap-1.5"><input type="checkbox" checked={!!editingLicense.allowedFeatures?.[key]} onChange={e => setEditingLicense({...editingLicense,allowedFeatures:{...editingLicense.allowedFeatures,[key]:e.target.checked}})} className="rounded text-amber-500" /><span>{label}</span></label>)}
+              </div></div>
+              <label className="block text-xs text-neutral-300">ملاحظات الترخيص<textarea value={editingLicense.notes || ''} onChange={e => setEditingLicense({...editingLicense,notes:e.target.value})} rows={2} className="mt-1 w-full p-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+              <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditingLicense(null)} className="px-4 py-2 rounded-xl bg-neutral-800 text-neutral-300">إلغاء</button><button type="submit" className="px-5 py-2 rounded-xl bg-sky-500 text-white font-bold">حفظ التعديلات</button></div>
+            </form>
+          </div>
+        )}
 
-              {pinChangeSuccess ? (
-                <div className="p-6 text-center space-y-2">
-                  <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 mx-auto flex items-center justify-center">
-                    <CheckCircle2 className="w-6 h-6" />
-                  </div>
-                  <h4 className="font-bold text-white text-sm">تم حفظ رمز المرور الجديد بنجاح!</h4>
-                  <p className="text-xs text-neutral-400">احتفظ برمزك الجديد لاستخدامه في المرات القادمة.</p>
-                </div>
-              ) : (
-                <form onSubmit={handleSaveNewPin} className="space-y-4 text-xs">
-                  <div>
-                    <label className="text-neutral-300 font-bold block mb-1">
-                      رمز المرور الجديد <span className="text-amber-400">*</span>
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      autoFocus
-                      placeholder="أدخل رمز مرور جديد قوي (أرقام أو حروف)"
-                      value={newMasterPin}
-                      onChange={(e) => setNewMasterPin(e.target.value)}
-                      className="w-full h-11 px-3.5 rounded-xl bg-surface-1 border border-neutral-700 text-white font-mono text-center tracking-widest text-sm focus:outline-none focus:border-amber-500"
-                    />
-                    <p className="text-[10px] text-neutral-400 mt-1">
-                      هذا الرمز خاص بك وحدك كصاحب النظام ولا يظهر لأي عميل أو موظف.
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-800">
-                    <button
-                      type="button"
-                      onClick={() => setShowChangePinModal(false)}
-                      className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-bold"
-                    >
-                      إلغاء
-                    </button>
-                    <button
-                      type="submit"
-                      className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-black shadow-lg shadow-amber-500/20 active:scale-95 transition"
-                    >
-                      <Check className="w-4 h-4 stroke-[3]" />
-                      <span>حفظ الرمز الجديد</span>
-                    </button>
-                  </div>
+        {showChangePinModal && (
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4" onClick={() => setShowChangePinModal(false)}>
+            <div className="w-full max-w-md bg-surface-2 rounded-3xl border border-amber-500/40 p-6 text-white shadow-2xl space-y-4" onClick={e => e.stopPropagation()}>
+              <div className="flex items-center justify-between">
+                <div><h3 className="text-sm font-black">تغيير PIN المالك</h3><p className="text-[11px] text-neutral-400">يتطلب PIN الحالي ورمز Authenticator للتحقق</p></div>
+                <button onClick={() => setShowChangePinModal(false)} className="text-neutral-400 hover:text-white"><X className="w-4 h-4" /></button>
+              </div>
+              {pinUpdateSuccess ? <p className="text-sm text-emerald-400 text-center py-6">تم تغيير PIN بنجاح.</p> : (
+                <form onSubmit={handleChangeOwnerPin} className="space-y-3">
+                  <input type="password" required value={currentOwnerPin} onChange={e => setCurrentOwnerPin(e.target.value)} placeholder="PIN الحالي" autoComplete="current-password" className="w-full h-11 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" />
+                  <input type="password" required minLength={12} value={nextOwnerPin} onChange={e => setNextOwnerPin(e.target.value)} placeholder="PIN الجديد (12 خانة على الأقل)" autoComplete="new-password" className="w-full h-11 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" />
+                  <input inputMode="numeric" required maxLength={6} value={ownerTotpCode} onChange={e => setOwnerTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="رمز Authenticator" className="w-full h-11 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white text-center tracking-widest" />
+                  {pinUpdateError && <p className="text-xs text-rose-400">{pinUpdateError}</p>}
+                  <button disabled={pinUpdateBusy || !currentOwnerPin || nextOwnerPin.length < 12 || ownerTotpCode.length !== 6} className="w-full py-3 rounded-xl bg-amber-500 text-neutral-950 font-black text-xs disabled:opacity-50">{pinUpdateBusy ? 'جارٍ التحقق...' : 'تأكيد تغيير PIN'}</button>
                 </form>
               )}
             </div>
