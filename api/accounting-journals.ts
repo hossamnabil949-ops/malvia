@@ -3,11 +3,10 @@ import { commitSyncBatch, getAuthenticatedEmployee, getOne } from './_db.js';
 import { clientIp, findLicense, rateLimit } from './_security.js';
 import { createJournalEntry } from '../src/utils/accountingCore.js';
 
-const isManager = (employee: any) => ['مدير عام','ADMIN','OWNER','SUPER_ADMIN'].includes(String(employee?.role || '').trim().toUpperCase())
-  || String(employee?.username || '').trim().toLowerCase() === 'admin';
+const isManager = (employee: any) => ['مدير عام','ADMIN','OWNER','SUPER_ADMIN'].includes(String(employee?.role || '').trim().toUpperCase());
 const canDraft = (employee: any) => {
   const p = employee?.permissions;
-  return isManager(employee) || employee?.role === 'محاسب مالي'
+  return isManager(employee)
     || (Array.isArray(p) ? p.includes('canPostAccountingJournal') : p?.canPostAccountingJournal === true);
 };
 const canPost = (employee: any) => { const p = employee?.permissions; return isManager(employee) || (Array.isArray(p) ? p.includes('canPostAccountingJournal') : p?.canPostAccountingJournal === true); };
