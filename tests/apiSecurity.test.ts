@@ -1,6 +1,6 @@
 // اختبار مباشر لدوال الأمان النقية في طبقة API. لا يتم استدعاء قاعدة البيانات أثناء هذه الاختبارات.
 import assert from 'node:assert/strict';
-import { validateSyncBody, rateLimit, safeEqual, hasAccountingJournalPostPermission, ApiError, sendError } from '../api/_security.ts';
+import { validateSyncBody, rateLimit, safeEqual, isBackupImportEnabled, hasAccountingJournalPostPermission, ApiError, sendError } from '../api/_security.ts';
 const code = (fn: () => unknown) => { try { fn(); } catch (e) { return (e as ApiError).code; } return 'OK'; };
 assert.equal(code(() => validateSyncBody({ resource: 'parts', data: [{ id: 'a' }], baseVersion: 0 })), 'OK');
 assert.equal(code(() => validateSyncBody({ resource: 'auditLog', data: [{ id: 'a' }], baseVersion: 0 })), 'OK');
@@ -15,6 +15,9 @@ assert.equal(code(() => validateSyncBody({ resource: 'invoices', data: [{ id: 1,
 for (let i = 0; i < 3; i++) rateLimit('k', 3, 1000, 0);
 assert.equal(code(() => rateLimit('k', 3, 1000, 10)), 'RATE_LIMITED');
 assert.ok(safeEqual('abc', 'abc') && !safeEqual('abc', 'abd'));
+assert.equal(isBackupImportEnabled('tenant-a', [{ tenantId: 'tenant-a', enabled: true }]), true);
+assert.equal(isBackupImportEnabled('tenant-a', [{ tenantId: 'tenant-b', enabled: true }]), false, 'backup grants cannot cross tenants');
+assert.equal(isBackupImportEnabled('tenant-a', [{ tenantId: 'tenant-a', enabled: false }]), false);
 assert.equal(hasAccountingJournalPostPermission({ role: 'مدير عام', permissions: {} }), true);
 assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: { canPostAccountingJournal: true } }), true);
 assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: { canPostAccountingJournal: false, canManageTreasury: true } }), false);
