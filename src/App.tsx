@@ -704,6 +704,7 @@ export default function App() {
 
   // Handlers for Inventory
   const handleUpdatePart = (updatedPart: AutoPart) => {
+    if (!canUseInventoryFeature) return;
     const previous = parts.find(p => p.id === updatedPart.id);
     if (!previous) return;
     const changed: string[] = [];
@@ -803,6 +804,7 @@ export default function App() {
   };
 
   const handleUpdatePartPrices = (partId: string, costPrice: number, salePrice: number, barcode?: string) => {
+    if (!canUseInventoryFeature) return;
     setParts(prev => {
       const updated = prev.map(p => {
         if (p.id === partId) {
