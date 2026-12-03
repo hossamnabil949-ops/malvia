@@ -41,6 +41,11 @@ export function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ha, hb);
 }
 
+/** Owner-granted backup import is scoped to one exact tenant ID. */
+export function isBackupImportEnabled(tenantId: string, grants: unknown): boolean {
+  return Array.isArray(grants) && grants.some((item: any) => String(item?.tenantId || '') === tenantId && item?.enabled === true);
+}
+
 /** Separate authority to synchronize immutable accounting journal postings. */
 export function hasAccountingJournalPostPermission(employee: any): boolean {
   const role = String(employee?.role || '').trim();
