@@ -521,12 +521,22 @@ export async function authenticateShopUser(
   const cleanUser = usernameOrPhone.trim().toLowerCase();
   const cleanPass = passwordInput.trim();
 
-  const matchedEmp = employees.find(e => 
+  let matchedEmp = employees.find(e => 
     (e.username && e.username.toLowerCase() === cleanUser) ||
     e.phone === cleanUser ||
     e.name.toLowerCase() === cleanUser ||
     (cleanUser === 'admin' && e.role === 'مدير عام')
   );
+  // "admin" is the stable owner login alias. Older browser caches may not contain
+  // the current cloud owner row; in that case defer identity/password validation
+  // to the server rather than rejecting the owner against stale local employees.
+  const requiresCloudOwnerAuth = cleanUser === 'admin' && !matchedEmp;
+  if (requiresCloudOwnerAuth) {
+    if (typeof navigator === 'undefined' || !navigator.onLine) {
+      return { success: false, message: 'يلزم الاتصال بالإنترنت للتحقق من حساب المالك admin بأمان.', employees };
+    }
+    matchedEmp = { ...INITIAL_EMPLOYEES[0] };
+  }
 
   if (!matchedEmp) {
     return {
@@ -545,7 +555,10 @@ export async function authenticateShopUser(
 
   // التحقق: الحساب المجزّأ أولاً. الحسابات القديمة (نص) تُقبل مرة واحدة ثم تُحوَّل كلها إلى تجزئة.
   let passwordOk = false;
-  if (matchedEmp.passwordHash && isHashed(matchedEmp.passwordHash)) {
+  if (requiresCloudOwnerAuth) {
+    // Do not compare against the demo seed password: the cloud owns this identity.
+    passwordOk = true;
+  } else if (matchedEmp.passwordHash && isHashed(matchedEmp.passwordHash)) {
     passwordOk = await verifyPassword(cleanPass, matchedEmp.passwordHash);
   } else {
     const legacyPlain = matchedEmp.password || (matchedEmp.role === 'مدير عام' ? '123456' : '1234');
@@ -561,7 +574,7 @@ export async function authenticateShopUser(
 
   // ترحيل: أي موظف ما زالت كلمته نصاً (أو بلا كلمة) تُحفظ مجزّأة وتُحذف النسخة النصية من الداتا المتزامنة
   let migratedEmployees = employees;
-  if (employees.some(e => !e.passwordHash || e.password !== undefined)) {
+  if (!requiresCloudOwnerAuth && employees.some(e => !e.passwordHash || e.password !== undefined)) {
     migratedEmployees = await Promise.all(employees.map(async (e) => {
       if (e.passwordHash && e.password === undefined) return e;
       const { password: plain, ...rest } = e;
@@ -597,7 +610,7 @@ export async function authenticateShopUser(
       if (!authResponse.ok || typeof authBody.token !== 'string' || authBody.token.length < 32) {
         // Only a credential/employee mismatch can fall back to the locally verified account.
         // License, authorization, rate-limit and server errors must still fail closed.
-        if (authResponse.status === 401 && authBody.code === 'EMPLOYEE_INVALID_CREDENTIALS') {
+        if (authResponse.status === 401 && authBody.code === 'EMPLOYEE_INVALID_CREDENTIALS' && !requiresCloudOwnerAuth) {
           localOnlyLogin = true;
         } else {
           return {
@@ -609,6 +622,9 @@ export async function authenticateShopUser(
       } else {
         serverSessionToken = authBody.token;
         serverSessionExpiresAt = typeof authBody.expiresAt === 'string' ? authBody.expiresAt : undefined;
+        if (requiresCloudOwnerAuth && authBody.employee) {
+          matchedEmp = { ...matchedEmp, ...authBody.employee, status: 'نشط' } as Employee;
+        }
       }
     } catch (e) {
       console.warn('Cloud employee authentication failed.', e);
