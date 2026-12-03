@@ -75,7 +75,7 @@ async function importForShop(req: any, res: any) {
     return res.status(403).json({ code: 'LICENSE_INACTIVE', error: 'ترخيص المحل غير نشط.' });
   }
   const tenant = String(license.tenantId || '');
-  const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1] || '';
+  const bearer = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
   if (!bearer) return res.status(401).json({ code: 'EMPLOYEE_SESSION_REQUIRED', error: 'يلزم تسجيل دخول مدير المحل.' });
   const employee = await getAuthenticatedEmployee(tenant, createHash('sha256').update(bearer).digest('hex'));
   if (!employee) return res.status(401).json({ code: 'EMPLOYEE_SESSION_INVALID', error: 'جلسة الموظف غير صالحة.' });
