@@ -567,14 +567,18 @@ export async function restoreBackup(id: number, tenant: string): Promise<{ preRe
   if (b.tenant !== tenant) throw new Error('هذه النسخة تخص محلاً آخر');
   const preRestoreId = await createBackup(tenant, 'pre-restore');
   const q = await sql();
-  const names = Object.keys(b.docs);
+  // The accounting repair audit is append-only: a historical backup must never
+  // roll it back or cause its protected row to be deleted. Preserve the live audit
+  // trail while restoring the other tenant resources.
+  const names = Object.keys(b.docs).filter(resource => resource !== 'accountingRepairAudit');
   const stmts: any[] = names.map(r =>
     q`insert into malvia_docs (tenant, resource, data, version)
       values (${tenant}, ${r}, ${JSON.stringify(b.docs[r].data)}::jsonb, 1)
       on conflict (tenant, resource) do update
       set data = excluded.data, version = malvia_docs.version + 1, updated_at = now()`
   );
-  stmts.push(q`delete from malvia_docs where tenant = ${tenant} and not (resource = any(${names}))`);
+  stmts.push(q`delete from malvia_docs where tenant = ${tenant}
+    and resource <> 'accountingRepairAudit' and not (resource = any(${names}))`);
   await q.transaction(stmts);
   return { preRestoreId, resources: names.length };
 }
