@@ -1,4 +1,5 @@
 import { mergeRejectedResourceSnapshot } from '../src/utils/syncRejectionMerge.js';
+import { hasAccountingJournalPostPermission } from './_security.js';
 
 // FIN-18: atomic multi-resource sync. Every resource is validated and committed in one PostgreSQL transaction.
 
@@ -202,7 +203,9 @@ export default async function handler(req: any, res: any) {
       || permissionList.includes('*') || permissions['*'] === true;
     const hasPermission = (permission: string) => owner || permissionList.includes('*') || permissionList.includes(permission) || permissions[permission] === true || permissions['*'] === true;
     for (const op of operations) {
-      const allowed = owner || (role === 'محاسب مالي' && policy[op.resource].includes('canManagePartners')) || policy[op.resource].some(hasPermission);
+      const allowed = op.resource === 'accountingJournalEntries'
+        ? hasAccountingJournalPostPermission(employee)
+        : owner || (role === 'محاسب مالي' && policy[op.resource].includes('canManagePartners')) || policy[op.resource].some(hasPermission);
       if (!allowed) {
         // Safe server-side diagnostics: never log employee identity, credentials, or payload.
         console.warn('[MALVIA_PERMISSION_DIAGNOSTIC]', {
