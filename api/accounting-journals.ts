@@ -6,7 +6,7 @@ import { createJournalEntry } from '../src/utils/accountingCore.js';
 const isManager = (employee: any) => ['مدير عام','ADMIN','OWNER','SUPER_ADMIN'].includes(String(employee?.role || '').trim().toUpperCase())
   || String(employee?.username || '').trim().toLowerCase() === 'admin';
 const canDraft = (employee: any) => {\n  const p = employee?.permissions;\n  return isManager(employee) || employee?.role === 'محاسب مالي'\n    || (Array.isArray(p) ? p.includes('canPostAccountingJournal') || p.includes('canManageTreasury') : p?.canPostAccountingJournal === true || p?.canManageTreasury === true);\n};
-const canPost = (employee: any) => isManager(employee) || employee?.permissions?.canPostAccountingJournal === true;
+const canPost = (employee: any) => { const p = employee?.permissions; return isManager(employee) || (Array.isArray(p) ? p.includes('canPostAccountingJournal') : p?.canPostAccountingJournal === true); };
 
 export default async function handler(req: any, res: any) {
   try {
@@ -50,8 +50,10 @@ export default async function handler(req: any, res: any) {
       if (!dateOk || !String(memo || '').trim() || !Number.isFinite(value) || value <= 0 || Math.round(value*100)!==value*100 || !debit || !credit || debit.id === credit.id || !period) {
         return res.status(400).json({ code:'ACCOUNTING_DRAFT_INVALID', error:'راجع التاريخ والبيان والمبلغ والحسابات والفترة المفتوحة.' });
       }
-      const id = 'DRAFT:' + randomUUID();
-      if (drafts.some(d => d.id === id)) return res.status(409).json({ code:'ACCOUNTING_DRAFT_DUPLICATE' });
+      const requestId = String(body.requestId || randomUUID());
+      const id = 'DRAFT:' + createHash('sha256').update(tenant + ':' + actorId + ':' + requestId).digest('hex').slice(0,32);
+      const replay = drafts.find(d => d.id === id);
+      if (replay) return res.status(200).json({ success:true, draft:replay, idempotentReplay:true });
       responseDraft = { id, tenantId:tenant, branchId, currency, date, periodId:period.id, memo:String(memo).trim().slice(0,500), lines:[{accountId:debit.id,debit:value,credit:0},{accountId:credit.id,debit:0,credit:value}], status:'draft', createdAt:new Date().toISOString(), createdById:actorId, createdBy:actorName };
       nextDrafts.unshift(responseDraft);
     } else {
@@ -86,7 +88,7 @@ export default async function handler(req: any, res: any) {
     }
 
     operations.unshift({ resource:'accountingJournalDrafts', data:nextDrafts, baseVersion:Number(draftRow?.version || 0) });
-    const idempotencyKey = String(body.idempotencyKey || createHash('sha256').update(tenant + ':' + action + ':' + (responseDraft?.id || draftId) + ':' + (responseDraft?.status || '')).digest('hex'));
+    const idempotencyKey = String(body.idempotencyKey || (action === 'create' && body.requestId ? 'journal-create:' + String(body.requestId) : createHash('sha256').update(tenant + ':' + action + ':' + (responseDraft?.id || draftId) + ':' + (responseDraft?.status || '')).digest('hex')));
     const requestHash = createHash('sha256').update(JSON.stringify(operations)).digest('hex');
     const committed = await commitSyncBatch(tenant, idempotencyKey, requestHash, operations);
     if (committed?.conflict) return res.status(409).json({ code:'VERSION_CONFLICT', resource:committed.resource });
