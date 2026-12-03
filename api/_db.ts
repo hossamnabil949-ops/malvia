@@ -578,7 +578,8 @@ export async function restoreBackup(id: number, tenant: string): Promise<{ preRe
       set data = excluded.data, version = malvia_docs.version + 1, updated_at = now()`
   );
   stmts.push(q`delete from malvia_docs where tenant = ${tenant}
-    and resource <> all(${Array.from(protectedResources)}) and not (resource = any(${names}))`);
+    and resource not in ('accountingJournalEntries', 'accountingRepairRequests', 'accountingRepairAudit')
+    and not (resource = any(${names}))`);
   await q.transaction(stmts);
   return { preRestoreId, resources: names.length };
 }
