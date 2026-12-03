@@ -22,6 +22,8 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({ version: v });
   } catch (e: any) {
     if (e?.message === 'OWNER_UNAUTHORIZED') return res.status(401).json({ code: 'OWNER_UNAUTHORIZED', error: 'يلزم تسجيل الدخول إلى لوحة المالك.' });
+    if (e?.message === 'OWNER_ORIGIN_INVALID') return res.status(403).json({ code: 'OWNER_ORIGIN_INVALID', error: 'الطلب غير مسموح من هذا المصدر.' });
+    if (e?.message === 'RATE_LIMITED') return res.status(429).json({ code: 'RATE_LIMITED', error: 'محاولات كثيرة، حاول بعد قليل.' });
     return sendError(res, e);
   }
 }
