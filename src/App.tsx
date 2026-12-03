@@ -13,7 +13,7 @@ import {
   clearTenantDemoData,
   updateOwnerPassword
 } from './services/tenantService';
-import { startSync, stopSync, SYNC_EVENT, fetchRegistry, pushRegistry, getAdminToken, setAdminToken, clearAdminToken } from './services/syncService';
+import { startSync, stopSync, SYNC_EVENT, fetchRegistry, pushRegistry } from './services/syncService';
 import * as syncSvc from './services/syncService';
 import { INITIAL_TENANT_LICENSES } from './data/autoPartsData';
 import { SyncBadge } from './components/SyncBadge';
@@ -356,29 +356,6 @@ export default function App() {
     };
     window.addEventListener('malvia-sync-warning', onSyncWarning);
     return () => window.removeEventListener('malvia-sync-warning', onSyncWarning);
-  }, []);
-
-  // لوحة المالك: اقرأ سجل المحلات من السحابة (يتطلب رمز الإدارة)
-  useEffect(() => {
-    if (window.location.pathname.replace(/\/$/, '') !== '/owner') return;
-    (async () => {
-      if (!getAdminToken()) {
-        const t = window.prompt('أدخل رمز الإدارة السحابي (ADMIN_TOKEN) لربط لوحة المالك بالسحابة، أو اتركه فارغاً للعمل محلياً فقط');
-        if (t && t.trim()) setAdminToken(t); else return;
-      }
-      const remote = await fetchRegistry();
-      if (remote && remote.length > 0) {
-        setLicenses(remote as TenantLicense[]); saveTenantLicenses(remote as TenantLicense[]);
-      } else if (remote && remote.length === 0) {
-        const demoKeys = new Set(INITIAL_TENANT_LICENSES.map(l => l.licenseKey.toUpperCase()));
-        const mine = loadTenantLicenses().filter(l => !demoKeys.has(l.licenseKey.toUpperCase()));
-        if (mine.length) pushRegistry(mine);
-      } else {
-        const why = syncSvc.lastRegistryError;
-        if (why === 'bad-token') { clearAdminToken(); window.alert('رمز الإدارة غير صحيح أو غير مضبوط في Vercel (ADMIN_TOKEN). أعد فتح الصفحة لإدخاله من جديد.'); }
-        else window.alert('تعذر الاتصال بسجل السحابة: ' + why);
-      }
-    })();
   }, []);
 
   // Handle URL Query Parameters (Direct links: admin, store, cashier, specific modules)
@@ -3352,12 +3329,17 @@ export default function App() {
         onClose={() => { window.location.replace('/'); }}
         licenses={licenses}
         activeTenantId={activeTenantId}
+        onAuthenticated={async () => {
+          const remote = await fetchRegistry();
+          if (remote && remote.length > 0) { setLicenses(remote as TenantLicense[]); saveTenantLicenses(remote as TenantLicense[]); }
+          else if (remote && remote.length === 0) {
+            const demoKeys = new Set(INITIAL_TENANT_LICENSES.map(l => l.licenseKey.toUpperCase()));
+            const mine = loadTenantLicenses().filter(l => !demoKeys.has(l.licenseKey.toUpperCase()));
+            if (mine.length) { const result = await pushRegistry(mine); if (result.ok) { setLicenses(mine); saveTenantLicenses(mine); } }
+          } else { window.alert('تعذر تحميل سجل المحلات: ' + syncSvc.lastRegistryError); }
+        }}
         onUpdateLicenses={async (newLicenses) => {
           // Never report a renewal as successful until the central registry confirms it.
-          if (!getAdminToken()) {
-            window.alert('لم يتم حفظ التجديد: انتهت جلسة إدارة المالك. سجّل الدخول إلى لوحة المالك مرة أخرى ثم أعد المحاولة.');
-            return;
-          }
           const result = await pushRegistry(newLicenses);
           if (!result.ok) {
             window.alert('لم يتم حفظ التجديد في سجل التراخيص المركزي: ' + (result.error || 'خطأ غير معروف') + '. لم يتم اعتماد التغيير محلياً.');
