@@ -496,7 +496,7 @@ export default async function handler(req: any, res: any) {
           groupIds,
         );
       };
-      const previousById = new Map(previous.map((entry: any) => [String(entry?.id || ''), stableJson(entry)]));
+      const previousIds = new Set(previous.map((entry: any) => String(entry?.id || '')));\n      const directManualPosts = incoming.filter((entry: any) => entry?.source?.type === 'manual.journal' && !previousIds.has(String(entry?.id || '')));\n      if (directManualPosts.length) return res.status(403).json({ code: 'ACCOUNTING_MANAGER_APPROVAL_REQUIRED', resource: 'accountingJournalEntries', error: 'القيد اليدوي يجب أن يمر بمسودة واعتماد مدير من الخادم قبل الترحيل.' });\n      const previousById = new Map(previous.map((entry: any) => [String(entry?.id || ''), stableJson(entry)]));
       const incomingIds = new Set<string>();
       for (const entry of incoming) {
         const id = String(entry?.id || '');
