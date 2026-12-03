@@ -1,10 +1,11 @@
 // النسخ الاحتياطي واسترجاع بيانات المحلات.
 //  - النسخة اليومية التلقائية: ملف api/cron-backup.ts (Vercel Cron)
 //  - العميل (ترخيصه):    GET  /api/backup?action=export     (x-license-key)  ملف نسخة لبياناته الحالية
-//  - صاحب المنظومة:      (x-admin-token)  GET ?tenant=ID قائمة النسخ | GET ?id=N تفاصيل النسخة (تنزيل)
+//  - صاحب المنظومة:      جلسة مالك خادمية HttpOnly  GET ?tenant=ID قائمة النسخ | GET ?id=N تفاصيل النسخة (تنزيل)
 //                        POST {action:'create', tenant} نسخة الآن | POST {action:'restore', tenant, id} استرجاع
 import { backupAllChanged, createBackup, getAll, getBackup, getOne, listBackups, restoreBackup } from './_db.js';
-import { ApiError, clientIp, findLicense, rateLimit, safeEqual, sendError } from './_security.js';
+import { ApiError, clientIp, findLicense, rateLimit, sendError } from './_security.js';
+import { requireOwnerSession } from './_ownerAuth.js';
 
 // رسائل الاسترجاع المقصودة للمالك (أي خطأ آخر لا يُسرَّب)
 const SAFE_MESSAGES = new Set(['النسخة غير موجودة', 'هذه النسخة تخص محلاً آخر']);
@@ -28,9 +29,12 @@ export default async function handler(req: any, res: any) {
     }
 
     // ---- 3) صاحب المنظومة فقط ----
-    const token = String(req.headers['x-admin-token'] || '');
+    await requireOwnerSession(req);
     rateLimit(`admin:${clientIp(req)}`, 30, 10 * 60_000);
-    if (!process.env.ADMIN_TOKEN || !safeEqual(token, process.env.ADMIN_TOKEN)) throw new ApiError('ADMIN_UNAUTHORIZED');
+    if (req.method === 'POST') {
+      const origin = String(req.headers?.origin || ''), host = String(req.headers?.host || '');
+      if (!origin || !host || new URL(origin).host.toLowerCase() !== host.toLowerCase()) throw new ApiError('ADMIN_UNAUTHORIZED');
+    }
 
     if (req.method === 'GET') {
       if (q.id) {
