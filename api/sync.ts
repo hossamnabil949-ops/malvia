@@ -27,7 +27,7 @@ export default async function handler(req: any, res: any) {
       const tokenHash = createHash('sha256').update(bearer).digest('hex');
       const employee = await getAuthenticatedEmployee(tenant, tokenHash);
       if (!employee) return res.status(401).json({ code: 'EMPLOYEE_SESSION_INVALID', error: 'جلسة الموظف غير صالحة أو انتهت.' });
-      return res.status(200).json({ tenant: lic, docs: await getAll(tenant) });
+      const docs = await getAll(tenant);\n      // Drafts are private workflow records; they are fetched only through the approval endpoint.\n      delete docs.accountingJournalDrafts;\n      return res.status(200).json({ tenant: lic, docs });
     }
     if (req.method === 'POST') {
       phase = 'validate_body';
