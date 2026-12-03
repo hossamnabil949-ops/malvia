@@ -20,7 +20,7 @@ export const OwnerAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
         setMode(data?.bootstrapAvailable ? 'bootstrap' : 'login');
       })
       .catch(() => { setError('تعذر الاتصال بخدمة دخول المالك.'); setMode('login'); });
-  }, [onAuthenticated]);
+  }, []);
 
   const post = async (body: Record<string, string>) => {
     const response = await fetch('/api/owner/auth', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
