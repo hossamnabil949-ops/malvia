@@ -3,9 +3,11 @@
 // التحقق من المدخلات وحد المعدل وأكواد الأخطاء في _security.ts.
 import { getAll, getOne, putIfVersion, getAuthenticatedEmployee } from './_db.js';
 import { createHash } from 'node:crypto';
+import accountingJournalsHandler from '../src/server/accountingJournals.js';
 import { ApiError, clientIp, findLicense, hasAccountingJournalPostPermission, isBackupLicenseActive, rateLimit, sendError, validateSyncBody } from './_security.js';
 
 export default async function handler(req: any, res: any) {
+  if (String(req.query?.workflow || '') === 'accounting-journals') return accountingJournalsHandler(req, res);
   let phase = 'start';
   let resource = '';
   try {
