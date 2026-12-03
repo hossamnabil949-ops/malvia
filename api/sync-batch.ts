@@ -202,6 +202,9 @@ export default async function handler(req: any, res: any) {
     const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
       || permissionList.includes('*') || permissions['*'] === true;
     const hasPermission = (permission: string) => owner || permissionList.includes('*') || permissionList.includes(permission) || permissions[permission] === true || permissions['*'] === true;
+    if (operations.some((op: any) => ['accountingRepairRequests', 'accountingRepairAudit'].includes(String(op.resource)))) {
+      return res.status(403).json({ code: 'ACCOUNTING_REPAIR_SERVER_ONLY', error: 'سجلات طلبات التصحيح ومراجعتها تُدار من مسار الخادم المحمي فقط.' });
+    }
     for (const op of operations) {
       const allowed = op.resource === 'accountingJournalEntries'
         ? hasAccountingJournalPostPermission(employee)
