@@ -57,6 +57,7 @@ export function hasAccountingJournalPostPermission(employee: any): boolean {
     || list.includes('*') || p['*'] === true;
   if (owner) return true;
   if (typeof p.canPostAccountingJournal === 'boolean') return p.canPostAccountingJournal;
+  if (list.includes('canPostAccountingJournal')) return true;
   // Backward compatibility: existing accountants retain their former treasury-based access
   // until an explicit true/false journal permission is saved on their employee record.
   return role === 'محاسب مالي' && p.canManageTreasury === true;
