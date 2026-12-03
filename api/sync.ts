@@ -71,7 +71,10 @@ export default async function handler(req: any, res: any) {
         ? hasAccountingJournalPostPermission(employee)
         : allowed(keys);
       if (!resourceAllowed) return res.status(403).json({ code: 'EMPLOYEE_PERMISSION_DENIED', error: 'لا تملك صلاحية مزامنة هذا النوع من البيانات.' });
-      if (resource === 'accountingJournalDrafts') {\n        return res.status(403).json({ code: 'ACCOUNTING_DRAFT_SERVER_ONLY', error: 'إدارة مسودات القيود تتم عبر مسار الاعتماد الخادمي فقط.' });\n      }\n      if (resource === 'accountingJournalEntries') {
+      if (resource === 'accountingJournalDrafts') {
+        return res.status(403).json({ code: 'ACCOUNTING_DRAFT_SERVER_ONLY', error: 'إدارة مسودات القيود تتم عبر مسار الاعتماد الخادمي فقط.' });
+      }
+      if (resource === 'accountingJournalEntries') {
         return res.status(403).json({ code: 'ACCOUNTING_JOURNAL_SERVER_ONLY', error: 'تعديل دفتر القيود يتم عبر مسار الترحيل الخادمي المحمي فقط.' });
       }
       if (resource === 'partnerCurrentAccountTransactions') {
