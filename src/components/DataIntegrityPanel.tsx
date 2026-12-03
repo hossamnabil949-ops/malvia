@@ -66,7 +66,7 @@ export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, licenseK
       const result = await workflowRequest({}, 'GET');
       setRequests(Array.isArray(result.requests) ? result.requests : []);
       setRepairAudit(Array.isArray(result.audit) ? result.audit : []);
-      setActorId(readSession().actorId);
+      setActorId(String(result.actorId || readSession().actorId));
     } catch (error: any) { setWorkflowNotice(error.message || 'تعذر تحميل طلبات التصحيح.'); }
   };
   useEffect(() => { if (isGeneralManager) void refreshRequests(); }, [isGeneralManager, licenseKey]);
