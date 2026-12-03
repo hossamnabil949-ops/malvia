@@ -591,7 +591,7 @@ export async function adminSetBackupImportPermission(tenantId: string, enabled: 
   const r = await adminCall('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'set_import_permission', tenant: tenantId, enabled }) });
   return r.ok ? { ok: true } : { ok: false, error: r.error };
 }
-export async function importShopBackup(tenantId: string, licenseKey: string, backup: unknown): Promise<{ ok: boolean; preImportId?: number | null; resources?: number; error?: string }> {
+export async function importShopBackup(licenseKey: string, backup: unknown): Promise<{ ok: boolean; preImportId?: number | null; resources?: number; error?: string }> {
   try {
     const r = await api('/api/backup?action=import', {
       method: 'POST',
