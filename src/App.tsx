@@ -3326,7 +3326,7 @@ export default function App() {
     return (
       <SuperAdminPortal
         isOpen={true}
-        onClose={() => { fetch('/api/owner/auth', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) }).finally(() => window.location.replace('/')); }}
+        onClose={() => { fetch('/api/owner/auth', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) }).catch(() => {}).finally(() => window.location.replace('/')); }}
         licenses={licenses}
         activeTenantId={activeTenantId}
         onAuthenticated={async () => {
