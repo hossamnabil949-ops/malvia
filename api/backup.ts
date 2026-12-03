@@ -30,6 +30,21 @@ async function setImportGrant(tenantId: string, enabled: boolean) {
   throw new Error('BACKUP_IMPORT_GRANT_CONFLICT');
 }
 
+async function appendGrantAudit(tenantId: string, enabled: boolean) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const row = await getOne('_registry', 'backup_import_audit');
+    const current = Array.isArray(row?.data) ? row!.data as any[] : [];
+    const next = [...current, {
+      at: new Date().toISOString(),
+      action: enabled ? 'BACKUP_IMPORT_PERMISSION_GRANTED' : 'BACKUP_IMPORT_PERMISSION_REVOKED',
+      tenantId, actor: 'MALVIA_OWNER', enabled,
+    }].slice(-2000);
+    const version = await putIfVersion('_registry', 'backup_import_audit', next, Number(row?.version || 0));
+    if (version !== null) return;
+  }
+  throw new Error('BACKUP_IMPORT_GRANT_AUDIT_CONFLICT');
+}
+
 async function appendImportAudit(tenantId: string, employee: any, resources: number, preImportId: number | null) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const row = await getOne('_registry', 'backup_import_audit');
@@ -151,7 +166,10 @@ export default async function handler(req: any, res: any) {
       if (action === 'set_import_permission') {
         if (!tenant || typeof tenant !== 'string' || typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'بيانات الصلاحية غير مكتملة.' });
         await setImportGrant(tenant, req.body.enabled);
-        return res.status(200).json({ ok: true, enabled: req.body.enabled });
+        let auditRecorded = true;
+        try { await appendGrantAudit(tenant, req.body.enabled); }
+        catch (auditError) { auditRecorded = false; console.error('Backup import permission audit append failed:', auditError); }
+        return res.status(200).json({ ok: true, enabled: req.body.enabled, auditRecorded });
       }
       if (action === 'create_all') {
         return res.status(200).json({ ok: true, backedUp: await backupAllChanged() });
