@@ -557,20 +557,16 @@ export interface BackupFile {
   docs: Record<string, { data: unknown; version?: number }>;
 }
 
-/** نسخة من بيانات المحل: من السيرفر (الأحدث)، وإن تعذر الاتصال من النسخة المحفوظة على هذا الجهاز. */
+/** نسخة من بيانات المحل: لا يُسمح بالتصدير إلا بعد تحقق الخادم من منح مالك MALVIA للصلاحية. */
 export async function exportShopBackup(tenantId: string, licenseKey: string, company?: string): Promise<{ ok: boolean; file?: BackupFile; error?: string }> {
   try {
     const r = await api('/api/backup?action=export', { method: 'GET', headers: { 'x-license-key': licenseKey.trim().toUpperCase() } });
     if (r.ok && r.body?.docs) return { ok: true, file: { ...r.body, source: 'server' } };
-    if (r.status === 401 || r.status === 403) return { ok: false, error: r.body?.error || 'مفتاح الترخيص غير صالح' };
-  } catch { /* offline: fall back to the copy on this device */ }
-  const docs: BackupFile['docs'] = {};
-  for (const res of SYNC_RESOURCES) {
-    const d = readLocal(tenantId, res);
-    if (d !== undefined) docs[res] = { data: d };
+    return { ok: false, error: r.body?.error || (r.status ? `تعذر تحميل النسخة (HTTP ${r.status}).` : 'تعذر التحقق من صلاحية النسخ الاحتياطي؛ اتصل بالإنترنت وحاول مجددًا.') };
+  } catch {
+    // Fail closed: an offline local copy must not bypass the server-controlled owner grant.
+    return { ok: false, error: 'لا يمكن التحقق من صلاحية النسخ الاحتياطي دون اتصال بالخادم. اتصل بالإنترنت وحاول مجددًا.' };
   }
-  if (!Object.keys(docs).length) return { ok: false, error: 'لا توجد بيانات على هذا الجهاز' };
-  return { ok: true, file: { app: 'MALVIA', format: 1, exportedAt: new Date().toISOString(), company, tenantId, source: 'device', docs } };
 }
 
 export interface BackupMeta { id: number; kind: string; created_at: string; size_bytes: number; resources: number }
