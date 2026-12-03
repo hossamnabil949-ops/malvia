@@ -36,8 +36,8 @@ async function appendGrantAudit(tenantId: string, enabled: boolean) {
     const current = Array.isArray(row?.data) ? row!.data as any[] : [];
     const next = [...current, {
       at: new Date().toISOString(),
-      action: enabled ? 'BACKUP_IMPORT_PERMISSION_GRANTED' : 'BACKUP_IMPORT_PERMISSION_REVOKED',
-      tenantId, actor: 'MALVIA_OWNER', enabled,
+      action: 'BACKUP_IMPORT_PERMISSION_CHANGE_AUTHORIZED',
+      tenantId, actor: 'MALVIA_OWNER', requestedEnabled: enabled,
     }].slice(-2000);
     const version = await putIfVersion('_registry', 'backup_import_audit', next, Number(row?.version || 0));
     if (version !== null) return;
@@ -50,7 +50,7 @@ async function appendImportAudit(tenantId: string, employee: any, resources: num
     const row = await getOne('_registry', 'backup_import_audit');
     const current = Array.isArray(row?.data) ? row!.data as any[] : [];
     const next = [...current, {
-      at: new Date().toISOString(), action: 'BACKUP_FILE_IMPORTED', tenantId,
+      at: new Date().toISOString(), action: 'BACKUP_FILE_IMPORT_AUTHORIZED', tenantId,
       employeeId: String(employee?.id || '').slice(0, 120),
       employeeName: String(employee?.name || '').slice(0, 120),
       role: String(employee?.role || '').slice(0, 80), resources, preImportId,
@@ -111,11 +111,11 @@ async function importForShop(req: any, res: any) {
   }
   const journalValidationError = validateBackupJournalDocs(tenant, backup.docs);
   if (journalValidationError) return res.status(400).json({ code: journalValidationError, error: 'تم رفض النسخة لأن بيانات دفتر الأستاذ لا تجتاز فحص التوازن أو الربط أو العزل.' });
+  // Audit authorization must be durable before any tenant data is replaced.
+  // importBackupDocs creates the pre-import snapshot and commits the replacement atomically.
+  await appendImportAudit(tenant, employee, Object.keys(backup.docs).length, null);
   const result = await importBackupDocs(tenant, backup.docs);
-  let auditRecorded = true;
-  try { await appendImportAudit(tenant, employee, result.resources, result.preImportId); }
-  catch (auditError) { auditRecorded = false; console.error('Backup import audit append failed:', auditError); }
-  return res.status(200).json({ ok: true, ...result, auditRecorded });
+  return res.status(200).json({ ok: true, ...result, auditRecorded: true });
 }
 
 // رسائل الاسترجاع المقصودة للمالك (أي خطأ آخر لا يُسرَّب)
@@ -167,11 +167,10 @@ export default async function handler(req: any, res: any) {
       const { action, tenant, id } = req.body || {};
       if (action === 'set_import_permission') {
         if (!tenant || typeof tenant !== 'string' || typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'بيانات الصلاحية غير مكتملة.' });
+        // Do not grant or revoke access unless the authorization event is durably audited.
+        await appendGrantAudit(tenant, req.body.enabled);
         await setImportGrant(tenant, req.body.enabled);
-        let auditRecorded = true;
-        try { await appendGrantAudit(tenant, req.body.enabled); }
-        catch (auditError) { auditRecorded = false; console.error('Backup import permission audit append failed:', auditError); }
-        return res.status(200).json({ ok: true, enabled: req.body.enabled, auditRecorded });
+        return res.status(200).json({ ok: true, enabled: req.body.enabled, auditRecorded: true });
       }
       if (action === 'create_all') {
         return res.status(200).json({ ok: true, backedUp: await backupAllChanged() });
