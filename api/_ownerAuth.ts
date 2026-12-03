@@ -147,6 +147,21 @@ export async function handleOwnerAuth(req: any, res: any) {
     const expiresAt = await issueSession(res); await audit('OWNER_LOGIN_SUCCEEDED');
     return res.status(200).json({ authenticated: true, expiresAt });
   }
+  if (action === 'change-pin') {
+    await requireOwnerSession(req);
+    await limit('owner-change-pin:' + addr, 5, 10 * 60_000);
+    const oldPin = String(req.body?.oldPin || ''), newPin = String(req.body?.newPin || ''), code = String(req.body?.code || '');
+    const owner = (await read<OwnerRecord | null>('_owner_auth', null)).data;
+    if (!owner || !owner.totpEnabled || !verifyPin(oldPin, owner.pinHash) || !verifyTotp(decryptSecret(owner.totpSecretEnc), code)) {
+      await audit('OWNER_PIN_CHANGE_REJECTED');
+      return res.status(401).json({ code: 'OWNER_INVALID_CREDENTIALS', error: 'PIN الحالي أو رمز Authenticator غير صحيح.' });
+    }
+    if (newPin.length < 12 || newPin.length > 128 || newPin === oldPin) return res.status(400).json({ code: 'OWNER_PIN_WEAK', error: 'اختر PIN جديدًا لا يقل عن 12 خانة ويختلف عن الحالي.' });
+    await write<OwnerRecord | null>('_owner_auth', null, current => current ? { ...current, pinHash: hashPin(newPin) } : current);
+    const expiresAt = await issueSession(res);
+    await audit('OWNER_PIN_CHANGED');
+    return res.status(200).json({ ok: true, expiresAt });
+  }
   if (action === 'logout') {
     const token = tokenFrom(req);
     if (token) await write<any[]>('_owner_sessions', [], rows => rows.map(x => x.tokenHash === sha(token) ? { ...x, expiresAt: 0 } : x));
