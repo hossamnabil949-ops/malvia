@@ -116,6 +116,14 @@ export function rateLimit(key: string, max: number, windowMs: number, now = Date
 }
 
 // ---------- الترخيص ----------
+
+/** Shared fail-closed license check for customer backup import/export. */
+export function isBackupLicenseActive(license: any, today = new Date().toISOString().slice(0, 10)): boolean {
+  if (!license || license.status === 'معلق مؤقتاً' || license.status === 'منتهي الصلاحية' || license.status === 'ملغي') return false;
+  const expiry = String(license.expiryDate || '').trim();
+  return !expiry || expiry >= today;
+}
+
 export async function findLicense(key: string): Promise<any | null> {
   const reg = await getOne('_registry', 'licenses');
   const list = (reg?.data as any[]) || [];
