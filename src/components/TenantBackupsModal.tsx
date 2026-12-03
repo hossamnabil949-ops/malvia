@@ -55,7 +55,7 @@ export const TenantBackupsModal: React.FC<Props> = ({ license, onClose }) => {
     setBusy(null);
     if (r.ok) {
       setImportPermissionEnabled(next);
-      setMsg({ ok: true, text: next ? 'تم منح المحل صلاحية استيراد ملف نسخة احتياطية.' : 'تم سحب صلاحية استيراد النسخ الاحتياطية من هذا المحل.' });
+      setMsg({ ok: true, text: next ? 'تم منح المحل صلاحية تحميل واستيراد النسخ الاحتياطية.' : 'تم سحب صلاحية تحميل واستيراد النسخ الاحتياطية من هذا المحل.' });
     } else setMsg({ ok: false, text: r.error || 'تعذر تحديث صلاحية الاستيراد.' });
   };
 
@@ -138,9 +138,9 @@ export const TenantBackupsModal: React.FC<Props> = ({ license, onClose }) => {
 
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-neutral-700 bg-neutral-900/50 p-3">
             <div>
-              <div className="text-xs font-bold text-white">صلاحية استيراد ملف نسخة احتياطية للمحل</div>
-              <div className="text-[11px] text-neutral-400 mt-1">يتحكم مالك MALVIA في هذه الصلاحية لكل محل بشكل مستقل. الاستيراد يتطلب مدير المحل ويأخذ نسخة أمان قبل التنفيذ.</div>
-              <div className={`text-[11px] mt-1 ${importPermissionEnabled ? 'text-emerald-300' : 'text-amber-300'}`}>{importPermissionEnabled ? 'مسموح لهذا المحل' : 'غير مسموح — مغلق افتراضيًا'}</div>
+              <div className="text-xs font-bold text-white">صلاحية النسخ الاحتياطي للمحل</div>
+              <div className="text-[11px] text-neutral-400 mt-1">يتحكم مالك MALVIA في هذه الصلاحية لكل محل بشكل مستقل. تشمل تحميل نسخة من بيانات المحل واستيراد ملف نسخة خارجية. الاستيراد يتطلب مدير المحل ويأخذ نسخة أمان قبل التنفيذ.</div>
+              <div className={`text-[11px] mt-1 ${importPermissionEnabled ? 'text-emerald-300' : 'text-amber-300'}`}>{importPermissionEnabled ? 'مسموح لهذا المحل بالتحميل والاستيراد' : 'مغلق — لا يُسمح بالتحميل أو الاستيراد'}</div>
             </div>
             <button type="button" onClick={handleToggleImportPermission} disabled={!!busy || loading} className={`px-4 py-2 rounded-lg text-xs font-black disabled:opacity-50 ${importPermissionEnabled ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>
               {busy === 'permission' ? 'جارٍ الحفظ...' : importPermissionEnabled ? 'سحب الصلاحية' : 'منح الصلاحية'}
