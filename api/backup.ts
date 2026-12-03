@@ -5,7 +5,7 @@
 //                        POST {action:'create', tenant} نسخة الآن | POST {action:'restore', tenant, id} استرجاع
 import { createHash } from 'node:crypto';
 import { backupAllChanged, createBackup, getAll, getBackup, getOne, getAuthenticatedEmployee, importBackupDocs, listBackups, putIfVersion, restoreBackup } from './_db.js';
-import { ApiError, clientIp, findLicense, rateLimit, sendError } from './_security.js';
+import { ApiError, clientIp, findLicense, isBackupImportEnabled, rateLimit, sendError } from './_security.js';
 import { requireOwnerSession } from './_ownerAuth.js';
 
 const IMPORT_RESOURCES = new Set([
@@ -51,6 +51,7 @@ async function importForShop(req: any, res: any) {
   if (!origin || !host || new URL(origin).host.toLowerCase() !== host.toLowerCase()) {
     return res.status(403).json({ code: 'BACKUP_IMPORT_ORIGIN_DENIED', error: 'الطلب غير مسموح من هذا المصدر.' });
   }
+  rateLimit('backup-import:' + clientIp(req), 3, 10 * 60_000);
   const key = String(req.headers['x-license-key'] || '').trim();
   if (!key) return res.status(401).json({ code: 'LICENSE_REQUIRED', error: 'مفتاح الترخيص مطلوب.' });
   const license = await findLicense(key);
@@ -70,7 +71,7 @@ async function importForShop(req: any, res: any) {
 
   const grantRow = await getOne('_registry', 'backup_import_permissions');
   const grants = Array.isArray(grantRow?.data) ? grantRow!.data as any[] : [];
-  if (!grants.some(item => String(item?.tenantId) === tenant && item?.enabled === true)) {
+  if (!isBackupImportEnabled(tenant, grants)) {
     return res.status(403).json({ code: 'BACKUP_IMPORT_NOT_GRANTED', error: 'لم يمنح مالك MALVIA هذا المحل صلاحية استيراد النسخ الاحتياطية.' });
   }
 
@@ -94,8 +95,10 @@ async function importForShop(req: any, res: any) {
     return res.status(400).json({ code: 'BACKUP_IMPORT_SCHEMA_INVALID', error: 'محتوى النسخة لا يطابق بنية بيانات MALVIA.' });
   }
   const result = await importBackupDocs(tenant, backup.docs);
-  await appendImportAudit(tenant, employee, result.resources, result.preImportId);
-  return res.status(200).json({ ok: true, ...result });
+  let auditRecorded = true;
+  try { await appendImportAudit(tenant, employee, result.resources, result.preImportId); }
+  catch (auditError) { auditRecorded = false; console.error('Backup import audit append failed:', auditError); }
+  return res.status(200).json({ ok: true, ...result, auditRecorded });
 }
 
 // رسائل الاسترجاع المقصودة للمالك (أي خطأ آخر لا يُسرَّب)
@@ -139,7 +142,7 @@ export default async function handler(req: any, res: any) {
       if (!tenant) return res.status(400).json({ error: 'tenant مطلوب' });
       const grantRow = await getOne('_registry', 'backup_import_permissions');
       const grants = Array.isArray(grantRow?.data) ? grantRow!.data as any[] : [];
-      const importPermissionEnabled = grants.some(item => String(item?.tenantId) === tenant && item?.enabled === true);
+      const importPermissionEnabled = isBackupImportEnabled(tenant, grants);
       return res.status(200).json({ backups: await listBackups(tenant), importPermissionEnabled });
     }
 
