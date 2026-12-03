@@ -92,7 +92,8 @@ export default async function handler(req: any, res: any) {
         { resource: 'accountingRepairRequests', data: nextRequests, baseVersion: Number(requestRow?.version || 0) },
         { resource: 'accountingRepairAudit', data: nextAudit, baseVersion: Number(auditRow?.version || 0) },
       ];
-      const result = await commitSyncBatch(tenant, 'accounting-repair:create:' + id, hash(operations), operations);
+      const operationHash = hash(operations);
+      const result = await commitSyncBatch(tenant, 'accounting-repair:create:' + id + ':' + operationHash.slice(0, 16), operationHash, operations);
       if (result?.conflict) return res.status(409).json({ code: 'ACCOUNTING_REPAIR_CONFLICT' });
       return res.status(201).json({ success: true, request, versions: result?.versions || {} });
     }
@@ -103,6 +104,9 @@ export default async function handler(req: any, res: any) {
     const current = requests[index];
     if (action === 'approve') {
       if (!isManager(employee)) return res.status(403).json({ code: 'ACCOUNTING_MANAGER_APPROVAL_REQUIRED' });
+      if (current.status === 'approved' && current.approvedById === actor.id) {
+        return res.status(200).json({ success: true, request: current, idempotentReplay: true });
+      }
       if (!canApproveAccountingRepair(current, actor)) {
         return res.status(409).json({ code: 'ACCOUNTING_APPROVAL_SEPARATION_REQUIRED' });
       }
@@ -116,13 +120,20 @@ export default async function handler(req: any, res: any) {
         { resource: 'accountingRepairRequests', data: nextRequests, baseVersion: Number(requestRow?.version || 0) },
         { resource: 'accountingRepairAudit', data: nextAudit, baseVersion: Number(auditRow?.version || 0) },
       ];
-      const result = await commitSyncBatch(tenant, 'accounting-repair:approve:' + requestId, hash(operations), operations);
+      const operationHash = hash(operations);
+      const result = await commitSyncBatch(tenant, 'accounting-repair:approve:' + requestId + ':' + operationHash.slice(0, 16), operationHash, operations);
       if (result?.conflict) return res.status(409).json({ code: 'ACCOUNTING_REPAIR_CONFLICT' });
       return res.status(200).json({ success: true, request: updated, versions: result?.versions || {} });
     }
 
     if (action === 'post') {
       if (!isManager(employee)) return res.status(403).json({ code: 'ACCOUNTING_REPAIR_POST_FORBIDDEN' });
+      if (current.status === 'posted') {
+        const journalRow = await getOne(tenant, 'accountingJournalEntries');
+        const entries = Array.isArray(journalRow?.data) ? journalRow!.data as any[] : [];
+        const journalEntry = entries.find(entry => entry.id === current.journalEntryId) || null;
+        return res.status(200).json({ success: true, request: current, journalEntry, idempotentReplay: true });
+      }
       if (!canPostAccountingRepair(current, actor)) {
         return res.status(409).json({ code: 'ACCOUNTING_REPAIR_NOT_APPROVED' });
       }
@@ -144,7 +155,8 @@ export default async function handler(req: any, res: any) {
           resource, data: loaded.docs[resource].data, baseVersion: Number(loaded.docs[resource].version || 0), checkOnly: true,
         })),
       ];
-      const result = await commitSyncBatch(tenant, 'accounting-repair:post:' + requestId, hash(operations), operations);
+      const operationHash = hash(operations);
+      const result = await commitSyncBatch(tenant, 'accounting-repair:post:' + requestId + ':' + operationHash.slice(0, 16), operationHash, operations);
       if (result?.conflict) return res.status(409).json({ code: 'ACCOUNTING_REPAIR_CONFLICT', resource: result.resource });
       return res.status(200).json({ success: true, request: updated, journalEntry: entry, versions: result?.versions || {} });
     }
