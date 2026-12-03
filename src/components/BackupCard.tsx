@@ -115,7 +115,7 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
     }
     setBusy(true);
     setMsg(null);
-    const result = await importShopBackup(tenantId, licenseKey, parsedBackup);
+    const result = await importShopBackup(licenseKey, parsedBackup);
     setBusy(false);
     if (result.ok) {
       setMsg({ ok: true, text: `تم استيراد ${result.resources || 0} قسم بيانات. أُنشئت نسخة أمان قبل الاستيراد (رقم ${result.preImportId ?? 'غير متاح'}). أغلق التطبيق وافتحه مجددًا على الأجهزة المتصلة.` });
