@@ -5,10 +5,7 @@ import { createJournalEntry } from '../src/utils/accountingCore.js';
 
 const isManager = (employee: any) => ['مدير عام','ADMIN','OWNER','SUPER_ADMIN'].includes(String(employee?.role || '').trim().toUpperCase())
   || String(employee?.username || '').trim().toLowerCase() === 'admin';
-const canDraft = (employee: any) => isManager(employee)
-  || employee?.role === 'محاسب مالي'
-  || employee?.permissions?.canPostAccountingJournal === true
-  || employee?.permissions?.canManageTreasury === true;
+const canDraft = (employee: any) => {\n  const p = employee?.permissions;\n  return isManager(employee) || employee?.role === 'محاسب مالي'\n    || (Array.isArray(p) ? p.includes('canPostAccountingJournal') || p.includes('canManageTreasury') : p?.canPostAccountingJournal === true || p?.canManageTreasury === true);\n};
 const canPost = (employee: any) => isManager(employee) || employee?.permissions?.canPostAccountingJournal === true;
 
 export default async function handler(req: any, res: any) {
@@ -28,7 +25,7 @@ export default async function handler(req: any, res: any) {
     const actorName = String(employee.name || employee.employeeName || employee.username || 'المستخدم').slice(0,120);
     const draftRow = await getOne(tenant, 'accountingJournalDrafts');
     const drafts: any[] = Array.isArray(draftRow?.data) ? draftRow!.data as any[] : [];
-    if (req.method === 'GET') return res.status(200).json({ drafts: drafts.filter(d => d.status !== 'draft' || d.createdById === actorId || isManager(employee)) });
+    if (req.method === 'GET') return res.status(200).json({ drafts: drafts.filter(d => d.createdById === actorId || isManager(employee)) });
     if (!canDraft(employee)) return res.status(403).json({ code:'ACCOUNTING_DRAFT_FORBIDDEN' });
     const body = req.body || {};
     const action = String(body.action || '');
