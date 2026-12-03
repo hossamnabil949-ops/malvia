@@ -31,7 +31,7 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
     let token = '';
     try { const raw = localStorage.getItem('malvia_user_session_v1'); token = String((raw ? JSON.parse(raw) : null)?.serverSessionToken || ''); } catch { token = ''; }
     if (!licenseKey || !token) throw new Error('يلزم اتصال موثق بالمحل قبل تنفيذ دورة اعتماد القيود.');
-    const response = await fetch('/api/accounting-journals', { method, headers: { 'Content-Type':'application/json', 'x-license-key':licenseKey, Authorization:'Bearer ' + token }, ...(method === 'POST' ? { body:JSON.stringify(payload) } : {}) });
+    const response = await fetch('/api/sync?workflow=accounting-journals', { method, headers: { 'Content-Type':'application/json', 'x-license-key':licenseKey, Authorization:'Bearer ' + token }, ...(method === 'POST' ? { body:JSON.stringify(payload) } : {}) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || result.code || 'تعذر تنفيذ العملية.');
     return result;
