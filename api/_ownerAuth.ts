@@ -158,6 +158,7 @@ export async function handleOwnerAuth(req: any, res: any) {
     }
     if (newPin.length < 12 || newPin.length > 128 || newPin === oldPin) return res.status(400).json({ code: 'OWNER_PIN_WEAK', error: 'اختر PIN جديدًا لا يقل عن 12 خانة ويختلف عن الحالي.' });
     await write<OwnerRecord | null>('_owner_auth', null, current => current ? { ...current, pinHash: hashPin(newPin) } : current);
+    await write<any[]>('_owner_sessions', [], rows => rows.map(session => ({ ...session, expiresAt: 0 })));
     const expiresAt = await issueSession(res);
     await audit('OWNER_PIN_CHANGED');
     return res.status(200).json({ ok: true, expiresAt });
