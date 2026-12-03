@@ -811,7 +811,7 @@ export type TenantPlan =
   | 'باقة VIP شاملة الفروع' 
   | 'ترخيص دائم مدى الحياة';
 
-export type TenantStatus = 'نشط' | 'معلق مؤقتاً' | 'منتهي الصلاحية' | 'في انتظار التفعيل';
+export type TenantStatus = 'نشط' | 'معلق مؤقتاً' | 'منتهي الصلاحية' | 'في انتظار التفعيل' | 'ملغي';
 
 export interface TenantLicense {
   id: string;
@@ -822,6 +822,7 @@ export interface TenantLicense {
   phone: string;
   city: string;
   plan: TenantPlan;
+  subscriptionPrice?: number;
   startDate: string;
   expiryDate: string;
   maxEmployees: number;
