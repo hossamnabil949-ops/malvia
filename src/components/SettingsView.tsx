@@ -175,6 +175,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     canViewCashBalances: false,
     canRegisterCheques: false,
     canManageChequeLifecycle: false,
+    canPostAccountingJournal: false,
     canManageExpenses: false,
     canReceivePurchases: false,
   });
@@ -327,6 +328,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { key: 'canReceivePurchases', label: 'استلام وتسجيل فواتير المشتريات', desc: 'تسجيل فاتورة شراء واستلام البضاعة دون صلاحية إدارة مرتجعات الموردين والمدفوعات' },
     { key: 'canManageExpenses', label: 'تسجيل ومراجعة المصروفات التشغيلية', desc: 'إضافة المصروفات والاطلاع على سجلها دون الوصول إلى رأس المال أو حسابات الشركاء أو أرصدة الخزينة' },
     { key: 'canManageTreasury', label: 'إدارة الخزينة والحسابات المالية', desc: 'إدارة الأرصدة والحركات والتحويلات والتسويات المالية' },
+    { key: 'canPostAccountingJournal', label: 'ترحيل القيود المحاسبية', desc: 'السماح بترحيل ومزامنة القيود المحاسبية؛ مستقلة عن صلاحية إدارة الخزينة.' },
     { key: 'canViewCashBalances', label: 'عرض رصيد درج الكاش والوردية فقط', desc: 'عرض رصيد الدرج وحركة الوردية دون الاطلاع على رأس المال أو الشركاء أو إدارة الحسابات' },
     { key: 'canRegisterCheques', label: 'تسجيل الشيكات', desc: 'تسجيل شيك وارد من عميل أو صادر لمورد دون صلاحية تحصيله أو صرفه' },
     { key: 'canManageChequeLifecycle', label: 'إدارة حالات الشيكات', desc: 'إيداع الشيك بالبنك أو تأكيد تحصيله أو صرفه أو تسجيل ارتداده وإلغائه' },
