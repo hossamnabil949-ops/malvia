@@ -4513,6 +4513,7 @@ export default function App() {
             settings={settings}
             employees={employees}
             activeLicense={activeTenant}
+            employeeSessionToken={currentUser?.serverSessionToken}
             isGeneralManager={effectiveRole === 'مدير عام'}
             integrityData={{
               invoices, purchaseInvoices, salesReturns, purchaseReturns, treasury,
