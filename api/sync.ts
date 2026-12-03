@@ -44,6 +44,9 @@ export default async function handler(req: any, res: any) {
       const body = validateSyncBody(req.body);
       resource = body.resource;
       const { data, baseVersion } = body;
+      if (['accountingRepairRequests', 'accountingRepairAudit'].includes(resource)) {
+        return res.status(403).json({ code: 'ACCOUNTING_REPAIR_SERVER_ONLY', error: 'سجلات طلبات التصحيح ومراجعتها تُدار من مسار الخادم المحمي فقط.' });
+      }
       phase = 'authenticate_employee';
       const bearer = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
       if (!bearer) return res.status(401).json({ code: 'EMPLOYEE_SESSION_REQUIRED', error: 'يلزم تسجيل دخول موظف موثق قبل مزامنة التعديلات.' });
