@@ -20,7 +20,7 @@ export default async function handler(req: any, res: any) {
     rateLimit('accounting-journals:' + clientIp(req), 90, 60_000);
     const license = await findLicense(licenseKey);
     if (!license || license.status === 'معلق مؤقتاً') return res.status(403).json({ code:'LICENSE_INVALID' });
-    const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1] || '';
+    const bearer = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
     if (!bearer) return res.status(401).json({ code:'EMPLOYEE_SESSION_REQUIRED' });
     const tenant = String(license.tenantId);
     const employee = await getAuthenticatedEmployee(tenant, createHash('sha256').update(bearer).digest('hex'));
@@ -49,7 +49,7 @@ export default async function handler(req: any, res: any) {
       const { date, memo, debitAccountId, creditAccountId, amount, branchId = 'MAIN', currency = 'EGP' } = body;
       const value = Number(amount);
       const parsedDate = typeof date === 'string' ? new Date(date + 'T00:00:00.000Z') : new Date(NaN);
-      const dateOk = typeof date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === date;
+      const dateOk = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === date;
       const period = periods.find(p => p.tenantId === tenant && p.branchId === branchId && String(p.currency).toUpperCase() === String(currency).toUpperCase() && p.status === 'open' && date >= p.startDate && date <= p.endDate);
       const debit = accounts.find(a => a.id === debitAccountId && a.tenantId === tenant && a.branchId === branchId && a.active);
       const credit = accounts.find(a => a.id === creditAccountId && a.tenantId === tenant && a.branchId === branchId && a.active);
