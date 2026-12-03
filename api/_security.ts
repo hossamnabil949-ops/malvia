@@ -6,12 +6,12 @@ import { makeJournalId, makeSourceKey, roundCurrency } from '../src/utils/accoun
 
 // ---------- أخطاء موحدة: الكود للآلة، والترجمة العربية في الواجهة ----------
 export type ApiErrorCode =
-  | 'LICENSE_REQUIRED' | 'LICENSE_INVALID' | 'LICENSE_SUSPENDED' | 'ADMIN_UNAUTHORIZED'
+  | 'LICENSE_REQUIRED' | 'LICENSE_INVALID' | 'LICENSE_SUSPENDED' | 'LICENSE_INACTIVE' | 'ADMIN_UNAUTHORIZED'
   | 'RESOURCE_NOT_ALLOWED' | 'INVALID_BODY' | 'PAYLOAD_TOO_LARGE' | 'RATE_LIMITED'
   | 'VERSION_CONFLICT' | 'METHOD_NOT_ALLOWED' | 'INTERNAL';
 
 const STATUS: Record<ApiErrorCode, number> = {
-  LICENSE_REQUIRED: 401, LICENSE_INVALID: 403, LICENSE_SUSPENDED: 403, ADMIN_UNAUTHORIZED: 401,
+  LICENSE_REQUIRED: 401, LICENSE_INVALID: 403, LICENSE_SUSPENDED: 403, LICENSE_INACTIVE: 403, ADMIN_UNAUTHORIZED: 401,
   RESOURCE_NOT_ALLOWED: 400, INVALID_BODY: 400, PAYLOAD_TOO_LARGE: 413, RATE_LIMITED: 429,
   VERSION_CONFLICT: 409, METHOD_NOT_ALLOWED: 405, INTERNAL: 500,
 };
@@ -23,7 +23,7 @@ export class ApiError extends Error {
 
 // رسائل للمستخدم (الواجهة الحالية تعرض حقل error كنص). الكود في حقل code للتعامل البرمجي.
 const MESSAGES: Record<ApiErrorCode, string> = {
-  LICENSE_REQUIRED: 'مفتاح الترخيص مطلوب', LICENSE_INVALID: 'مفتاح غير مسجل', LICENSE_SUSPENDED: 'الترخيص معلق',
+  LICENSE_REQUIRED: 'مفتاح الترخيص مطلوب', LICENSE_INVALID: 'مفتاح غير مسجل', LICENSE_SUSPENDED: 'الترخيص معلق', LICENSE_INACTIVE: 'ترخيص المحل غير نشط',
   ADMIN_UNAUTHORIZED: 'غير مصرح', RESOURCE_NOT_ALLOWED: 'مورد غير مسموح', INVALID_BODY: 'بيانات غير صالحة',
   PAYLOAD_TOO_LARGE: 'حجم البيانات كبير جداً', RATE_LIMITED: 'محاولات كثيرة، حاول بعد قليل',
   VERSION_CONFLICT: 'تعارض في الإصدار', METHOD_NOT_ALLOWED: 'method not allowed', INTERNAL: 'خطأ داخلي في الخادم',
