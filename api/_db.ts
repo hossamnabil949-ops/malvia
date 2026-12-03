@@ -7,7 +7,10 @@ let ready: Promise<void> | null = null;
 let client: any = null;
 async function sql() {
   if (client) return client;
-  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING;
+  const isVercelPreview = process.env.VERCEL_ENV === 'preview';
+  const previewUrl = process.env.MALVIA_PREVIEW_DATABASE_URL;
+  if (isVercelPreview && !previewUrl) throw new Error('قاعدة بيانات Preview المعزولة غير مضبوطة؛ تم إيقاف الاتصال لحماية بيانات Production.');
+  const url = isVercelPreview ? previewUrl : (process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING);
   if (!url) throw new Error('قاعدة البيانات غير مربوطة: DATABASE_URL غير موجود (اربط Neon من Storage ثم Redeploy)');
   let mod: any;
   try { mod = await import('@neondatabase/serverless'); }
