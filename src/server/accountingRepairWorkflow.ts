@@ -64,7 +64,7 @@ export default async function handler(req: any, res: any) {
 
     if (req.method === 'GET') {
       const visible = isManager(employee) ? requests : requests.filter(item => item.createdById === actor.id);
-      return res.status(200).json({ requests: visible, audit: isManager(employee) ? audit : audit.filter(item => item.actorId === actor.id || visible.some(r => r.id === item.requestId)) });
+      return res.status(200).json({ actorId: actor.id, requests: visible, audit: isManager(employee) ? audit : audit.filter(item => item.actorId === actor.id || visible.some(r => r.id === item.requestId)) });
     }
     const body = req.body || {};
     const action = String(body.action || '');
