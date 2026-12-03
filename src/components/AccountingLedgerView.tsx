@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  buildTrialBalanceRows, createDefaultChartOfAccounts, createJournalEntry, createReversalEntry,
+  buildTrialBalanceRows, createDefaultChartOfAccounts, createJournalEntry,
   type LedgerAccount, type AccountingPeriod, type JournalEntry, type AccountType,
 } from '../utils/accountingCore';
 import { AccountingStatementsPanel } from './AccountingStatementsPanel';
@@ -86,13 +86,7 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
     } catch (error:any) { setNotice(error.message || 'تعذر تنفيذ الإجراء.'); }
     finally { setWorkflowBusy(false); }
   };
-  const reverseEntry = (entry: JournalEntry) => {
-    if (!canManage || !currentPeriod) return;
-    const result = createReversalEntry(entry.id, 'REV-' + crypto.randomUUID(), today(), currentPeriod.id, new Date().toISOString(), currentUserName, activeAccounts, periods.length ? periods : [currentPeriod], entries);
-    if (result.error || !result.entry) { setNotice('تعذر عكس القيد: ' + (result.error || 'UNKNOWN')); return; }
-    const ok = onSave({ entries: [...entries, result.entry] });
-    setNotice(ok ? 'تم حفظ قيد العكس. القيد الأصلي لم يتغير.' : 'فشل حفظ قيد العكس.');
-  };
+
 
   return <section className="space-y-4 text-right" dir="rtl">
     <header className="rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
@@ -144,7 +138,7 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
       <div className="space-y-2">{periodEntries.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(entry=><article key={entry.id} className="rounded-lg border border-slate-700 bg-slate-800/60 p-3">
         <div className="flex flex-wrap justify-between gap-2"><div><strong className="text-white">{entry.memo || 'قيد بدون بيان'}</strong><div className="text-xs text-slate-400">{entry.date} • {entry.source.type} • {entry.id}</div></div><div className="text-xs text-emerald-300">مدين = دائن: {money(entry.lines.reduce((s,l)=>s+l.debit,0))} ج.م</div></div>
         <div className="mt-2 space-y-1 text-xs text-slate-300">{entry.lines.map((line,i)=>{const account=activeAccounts.find(a=>a.id===line.accountId);return <div key={i} className="flex justify-between gap-3"><span>{account?.code} — {account?.name}</span><span>مدين {money(line.debit)} / دائن {money(line.credit)}</span></div>})}</div>
-        {canManage && !entry.reversalOf && <button onClick={()=>reverseEntry(entry)} className="mt-2 rounded-md border border-rose-500/60 px-2 py-1 text-xs text-rose-300">عكس القيد</button>}
+        <p className="mt-2 text-xs text-slate-500">أي تصحيح أو عكس يحتاج مسار اعتماد خادمي مستقل؛ القيد المرحّل غير قابل للتعديل.</p>
       </article>)}{!periodEntries.length&&<p className="text-sm text-slate-400">لا توجد قيود حتى الآن.</p>}</div>
     </div>
     <div className="rounded-xl border border-slate-700 bg-slate-900 p-4">
