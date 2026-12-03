@@ -93,7 +93,7 @@ export default async function handler(req: any, res: any) {
         { resource: 'accountingRepairAudit', data: nextAudit, baseVersion: Number(auditRow?.version || 0) },
       ];
       const operationHash = hash(operations);
-      const result = await commitSyncBatch(tenant, 'accounting-repair:create:' + id + ':' + operationHash.slice(0, 16), operationHash, operations);
+      const result = await commitSyncBatch(tenant, 'accounting-repair:create:' + id + ':' + operationHash, operationHash, operations);
       if (result?.conflict) return res.status(409).json({ code: 'ACCOUNTING_REPAIR_CONFLICT' });
       return res.status(201).json({ success: true, request, versions: result?.versions || {} });
     }
@@ -132,6 +132,7 @@ export default async function handler(req: any, res: any) {
         const journalRow = await getOne(tenant, 'accountingJournalEntries');
         const entries = Array.isArray(journalRow?.data) ? journalRow!.data as any[] : [];
         const journalEntry = entries.find(entry => entry.id === current.journalEntryId) || null;
+        if (!journalEntry) return res.status(409).json({ code: 'ACCOUNTING_REPAIR_POSTED_JOURNAL_MISSING' });
         return res.status(200).json({ success: true, request: current, journalEntry, idempotentReplay: true });
       }
       if (!canPostAccountingRepair(current, actor)) {
