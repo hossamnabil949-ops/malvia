@@ -66,6 +66,8 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   const [newCity, setNewCity] = useState('القاهرة');
   const [newPlan, setNewPlan] = useState<TenantPlan>('باقة سنوية PRO');
   const [durationMonths, setDurationMonths] = useState<number>(12);
+  const [newSubscriptionPrice, setNewSubscriptionPrice] = useState<number>(0);
+  const [editingLicense, setEditingLicense] = useState<TenantLicense | null>(null);
   const [newMaxEmployees, setNewMaxEmployees] = useState<number>(5);
   const [newNotes, setNewNotes] = useState('');
 
@@ -164,6 +166,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       phone: newPhone.trim(),
       city: newCity.trim(),
       plan: newPlan,
+      subscriptionPrice: Math.max(0, Number(newSubscriptionPrice) || 0),
       startDate: startDate.toISOString().split('T')[0],
       expiryDate: expiryDate.toISOString().split('T')[0],
       maxEmployees: newMaxEmployees,
@@ -209,6 +212,21 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       return l;
     });
     onUpdateLicenses(updated);
+  };
+
+  const handleSaveEditedLicense = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingLicense) return;
+    if (!editingLicense.companyName.trim() || !editingLicense.ownerName.trim() || !editingLicense.phone.trim()) return;
+    const normalized = { ...editingLicense, companyName: editingLicense.companyName.trim(), ownerName: editingLicense.ownerName.trim(), phone: editingLicense.phone.trim(), city: editingLicense.city.trim(), subscriptionPrice: Math.max(0, Number(editingLicense.subscriptionPrice) || 0), maxEmployees: Math.max(1, Number(editingLicense.maxEmployees) || 1), allowedFeatures: { ...editingLicense.allowedFeatures } };
+    onUpdateLicenses(licenses.map(item => item.id === normalized.id ? normalized : item));
+    setEditingLicense(null);
+  };
+
+  const handleCloseSubscription = (lic: TenantLicense) => {
+    const confirmed = window.confirm(`تأكيد إغلاق اشتراك ${lic.companyName}؟ سيتم منع تفعيل الترخيص، مع الاحتفاظ بسجل المحل وبياناته دون حذف.`);
+    if (!confirmed) return;
+    onUpdateLicenses(licenses.map(item => item.id === lic.id ? { ...item, status: 'ملغي' as TenantStatus } : item));
   };
 
   const handleCopyKey = (key: string, lic: TenantLicense) => {
@@ -325,6 +343,7 @@ ${window.location.origin}`;
                   <option value="نشط">نشط فقط</option>
                   <option value="معلق مؤقتاً">معلق مؤقتاً</option>
                   <option value="منتهي الصلاحية">منتهي الصلاحية</option>
+                  <option value="ملغي">ملغي</option>
                 </select>
               </div>
 
@@ -449,6 +468,11 @@ ${window.location.origin}`;
                         <td className="p-3.5">
                           <div className="flex items-center justify-center gap-1.5">
                             <button
+                              onClick={() => setEditingLicense({ ...lic, allowedFeatures: { ...lic.allowedFeatures } })}
+                              className="px-2 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 text-[10px] font-bold"
+                              title="تعديل بيانات الاشتراك والسعر والصلاحيات"
+                            >تعديل</button>
+                            <button
                               onClick={() => handleToggleStatus(lic.id)}
                               className={`p-1.5 rounded-xl border text-[11px] font-bold transition-all ${
                                 lic.status === 'نشط'
@@ -468,6 +492,12 @@ ${window.location.origin}`;
                               +سنة
                             </button>
 
+                            <button
+                              onClick={() => handleCloseSubscription(lic)}
+                              disabled={lic.status === 'ملغي'}
+                              className="px-2 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-[10px] font-bold disabled:opacity-40"
+                              title="إغلاق الاشتراك مع الاحتفاظ ببيانات المحل"
+                            >إغلاق</button>
                             <button
                               onClick={() => setBackupLicense(lic)}
                               className="p-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 text-[11px]"
@@ -586,7 +616,7 @@ ${window.location.origin}`;
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
                     <label className="text-neutral-300 font-bold block mb-1">نوع الباقة</label>
                     <select
@@ -617,6 +647,10 @@ ${window.location.origin}`;
                     </select>
                   </div>
 
+                  <div>
+                    <label className="text-neutral-300 font-bold block mb-1">قيمة الاشتراك (جنيه)</label>
+                    <input type="number" min="0" step="0.01" value={newSubscriptionPrice} onChange={(e) => setNewSubscriptionPrice(Math.max(0, Number(e.target.value) || 0))} className="w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white font-mono" />
+                  </div>
                   <div>
                     <label className="text-neutral-300 font-bold block mb-1">عدد الموظفين المسموح</label>
                     <input
@@ -727,6 +761,32 @@ ${window.location.origin}`;
                 </button>
               </form>
             </div>
+          </div>
+        )}
+
+
+        {editingLicense && (
+          <div className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto" onClick={() => setEditingLicense(null)}>
+            <form onSubmit={handleSaveEditedLicense} onClick={e => e.stopPropagation()} className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-surface-2 rounded-3xl border border-sky-500/40 p-6 text-white shadow-2xl space-y-4">
+              <div className="flex items-center justify-between border-b border-neutral-800 pb-3"><div><h3 className="font-black text-sm">تعديل بيانات الاشتراك</h3><p className="text-[11px] text-neutral-400">تعديل الترخيص لا يحذف بيانات المحل</p></div><button type="button" onClick={() => setEditingLicense(null)} className="text-neutral-400"><X className="w-4 h-4" /></button></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="text-xs text-neutral-300">اسم المحل<input required value={editingLicense.companyName} onChange={e => setEditingLicense({...editingLicense,companyName:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">اسم المالك<input required value={editingLicense.ownerName} onChange={e => setEditingLicense({...editingLicense,ownerName:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">الهاتف<input required value={editingLicense.phone} onChange={e => setEditingLicense({...editingLicense,phone:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">المدينة<input value={editingLicense.city} onChange={e => setEditingLicense({...editingLicense,city:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">الباقة<select value={editingLicense.plan} onChange={e => setEditingLicense({...editingLicense,plan:e.target.value as TenantPlan})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white"><option value="تجريبي مجاني (14 يوم)">تجريبي مجاني (14 يوم)</option><option value="اشتراك شهري">اشتراك شهري</option><option value="باقة سنوية PRO">باقة سنوية PRO</option><option value="باقة VIP شاملة الفروع">باقة VIP شاملة الفروع</option><option value="ترخيص دائم مدى الحياة">ترخيص دائم مدى الحياة</option></select></label>
+                <label className="text-xs text-neutral-300">قيمة الاشتراك (جنيه)<input type="number" min="0" step="0.01" value={editingLicense.subscriptionPrice ?? 0} onChange={e => setEditingLicense({...editingLicense,subscriptionPrice:Math.max(0,Number(e.target.value)||0)})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white font-mono" /></label>
+                <label className="text-xs text-neutral-300">بداية الاشتراك<input type="date" value={editingLicense.startDate} onChange={e => setEditingLicense({...editingLicense,startDate:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">نهاية الاشتراك<input type="date" value={editingLicense.expiryDate} onChange={e => setEditingLicense({...editingLicense,expiryDate:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">الحد الأقصى للموظفين<input type="number" min="1" value={editingLicense.maxEmployees} onChange={e => setEditingLicense({...editingLicense,maxEmployees:Math.max(1,Number(e.target.value)||1)})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">حالة الاشتراك<select value={editingLicense.status} onChange={e => setEditingLicense({...editingLicense,status:e.target.value as TenantStatus})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white"><option value="نشط">نشط</option><option value="معلق مؤقتاً">معلق مؤقتاً</option><option value="منتهي الصلاحية">منتهي الصلاحية</option><option value="في انتظار التفعيل">في انتظار التفعيل</option><option value="ملغي">ملغي</option></select></label>
+              </div>
+              <div className="p-3 rounded-2xl bg-surface-1 border border-neutral-800 space-y-2"><span className="text-[11px] font-bold text-amber-400">الصلاحيات والميزات</span><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                {([['canUsePos','البيع والكاشير'],['canUseInventory','المخزون والجرد'],['canUsePurchases','المشتريات'],['canUseSuppliers','الموردون'],['canUseCustomers','العملاء والورش'],['canUseTreasury','الخزينة والمالية'],['canUseReports','التقارير'],['canUseVoiceAI','المساعد الصوتي AI']] as const).map(([key,label]) => <label key={key} className="flex items-center gap-1.5"><input type="checkbox" checked={!!editingLicense.allowedFeatures?.[key]} onChange={e => setEditingLicense({...editingLicense,allowedFeatures:{...editingLicense.allowedFeatures,[key]:e.target.checked}})} className="rounded text-amber-500" /><span>{label}</span></label>)}
+              </div></div>
+              <label className="block text-xs text-neutral-300">ملاحظات الترخيص<textarea value={editingLicense.notes || ''} onChange={e => setEditingLicense({...editingLicense,notes:e.target.value})} rows={2} className="mt-1 w-full p-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+              <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditingLicense(null)} className="px-4 py-2 rounded-xl bg-neutral-800 text-neutral-300">إلغاء</button><button type="submit" className="px-5 py-2 rounded-xl bg-sky-500 text-white font-bold">حفظ التعديلات</button></div>
+            </form>
           </div>
         )}
 
