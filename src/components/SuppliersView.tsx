@@ -813,7 +813,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
       {/* Tab 3: Goods Returns & Credits Table */}
       {activeTab === 'returns' && (
         <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-          <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/40">
+          <div className="p-3 sm:p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-950/40">
             <div>
               <h3 className="text-sm font-black text-white">سجل مرتجعات البضائع للموردين والأرصدة المحتسبة</h3>
               <p className="text-[11px] text-slate-400">
