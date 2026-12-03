@@ -13,7 +13,7 @@ export const OwnerAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch('/api/owner/auth', { credentials: 'include' })
+    fetch('/api/registry?auth=owner', { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (data?.authenticated) { onAuthenticated(); return; }
@@ -23,7 +23,7 @@ export const OwnerAuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
   }, []);
 
   const post = async (body: Record<string, string>) => {
-    const response = await fetch('/api/owner/auth', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const response = await fetch('/api/registry?auth=owner', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data?.error || 'تعذر إتمام العملية.');
     return data;
