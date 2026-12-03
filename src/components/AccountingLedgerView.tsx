@@ -80,8 +80,8 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
       const result = await workflowRequest({ action, draftId, idempotencyKey:crypto.randomUUID() });
       setDrafts(prev => prev.map(d => d.id === draftId ? result.draft : d));
       if (action === 'post' && result.draft?.journalEntryId) {
-        setNotice('تم ترحيل القيد من الخادم. حدّث المزامنة لعرضه في دفتر القيود.');
-        window.dispatchEvent(new CustomEvent('malvia-sync-request'));
+        if (result.journalEntry) onSave({ entries:[...entries, result.journalEntry] });
+        setNotice('تم ترحيل القيد من الخادم. القيد أصبح ضمن دفتر القيود.');
       } else setNotice(action === 'submit' ? 'تم إرسال المسودة للمراجعة.' : 'تم اعتماد المسودة من المدير.');
     } catch (error:any) { setNotice(error.message || 'تعذر تنفيذ الإجراء.'); }
     finally { setWorkflowBusy(false); }
