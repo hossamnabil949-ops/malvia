@@ -574,6 +574,7 @@ export async function exportShopBackup(tenantId: string, licenseKey: string, com
 }
 
 export interface BackupMeta { id: number; kind: string; created_at: string; size_bytes: number; resources: number }
+export interface AdminBackupList { ok: boolean; backups?: BackupMeta[]; importPermissionEnabled?: boolean; error?: string }
 
 async function adminCall(path: string, init: RequestInit & { headers?: Record<string, string> } = {}) {
   try {
@@ -582,9 +583,23 @@ async function adminCall(path: string, init: RequestInit & { headers?: Record<st
   } catch (e: any) { return { ok: false as const, error: 'لا يوجد اتصال: ' + String(e?.message || e) }; }
 }
 
-export async function adminListBackups(tenantId: string): Promise<{ ok: boolean; backups?: BackupMeta[]; error?: string }> {
+export async function adminListBackups(tenantId: string): Promise<AdminBackupList> {
   const r = await adminCall(`/api/backup?tenant=${encodeURIComponent(tenantId)}`);
-  return r.ok ? { ok: true, backups: r.body.backups } : { ok: false, error: r.error };
+  return r.ok ? { ok: true, backups: r.body.backups, importPermissionEnabled: r.body.importPermissionEnabled === true } : { ok: false, error: r.error };
+}
+export async function adminSetBackupImportPermission(tenantId: string, enabled: boolean): Promise<{ ok: boolean; error?: string }> {
+  const r = await adminCall('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'set_import_permission', tenant: tenantId, enabled }) });
+  return r.ok ? { ok: true } : { ok: false, error: r.error };
+}
+export async function importShopBackup(tenantId: string, licenseKey: string, employeeToken: string, backup: unknown): Promise<{ ok: boolean; preImportId?: number | null; resources?: number; error?: string }> {
+  try {
+    const r = await api('/api/backup?action=import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-license-key': licenseKey.trim().toUpperCase(), authorization: 'Bearer ' + employeeToken },
+      body: JSON.stringify({ backup }),
+    });
+    return r.ok ? { ok: true, preImportId: r.body.preImportId, resources: r.body.resources } : { ok: false, error: r.body?.error || ('HTTP ' + r.status) };
+  } catch (e: any) { return { ok: false, error: String(e?.message || 'تعذر استيراد النسخة.') }; }
 }
 export async function adminCreateBackup(tenantId: string): Promise<{ ok: boolean; error?: string }> {
   const r = await adminCall('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', tenant: tenantId }) });
