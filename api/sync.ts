@@ -3,16 +3,23 @@
 // التحقق من المدخلات وحد المعدل وأكواد الأخطاء في _security.ts.
 import { getAll, getOne, putIfVersion, getAuthenticatedEmployee } from './_db.js';
 import { createHash } from 'node:crypto';
-import accountingJournalsHandler from '../src/server/accountingJournals.js';
-import accountingRepairWorkflowHandler from '../src/server/accountingRepairWorkflow.js';
 import { ApiError, clientIp, findLicense, hasAccountingJournalPostPermission, isBackupLicenseActive, rateLimit, sendError, validateSyncBody } from './_security.js';
 
 export default async function handler(req: any, res: any) {
-  if (String(req.query?.workflow || '') === 'accounting-journals') return accountingJournalsHandler(req, res);
-  if (String(req.query?.workflow || '') === 'accounting-repairs') return accountingRepairWorkflowHandler(req, res);
   let phase = 'start';
   let resource = '';
   try {
+    const workflow = String(req.query?.workflow || '');
+    if (workflow === 'accounting-journals') {
+      phase = 'accounting_journals_module_loading';
+      const module = await import('../src/server/accountingJournals.js');
+      return module.default(req, res);
+    }
+    if (workflow === 'accounting-repairs') {
+      phase = 'accounting_repairs_module_loading';
+      const module = await import('../src/server/accountingRepairWorkflow.js');
+      return module.default(req, res);
+    }
     const key = String(req.headers['x-license-key'] || '').trim();
     if (!key) throw new ApiError('LICENSE_REQUIRED');
     const ip = clientIp(req);
