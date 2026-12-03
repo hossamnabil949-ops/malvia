@@ -455,7 +455,7 @@ export async function executeAgentOperation(tenant: string, tokenHash: string, i
 
 export interface BackupMeta { id: number; kind: string; created_at: string; size_bytes: number; resources: number }
 
-const KEEP: Record<string, number> = { auto: 14, manual: 10, 'pre-restore': 5 };
+const KEEP: Record<string, number> = { auto: 14, manual: 10, 'pre-restore': 5, 'pre-import': 5 };
 
 /** نسخة تلقائية لكل محل تغيّرت بياناته منذ آخر نسخة (يشمل سجل التراخيص). ترجع عدد النسخ المنشأة. */
 export async function backupAllChanged(): Promise<number> {
@@ -474,8 +474,8 @@ export async function backupAllChanged(): Promise<number> {
   return (rows as any[]).length;
 }
 
-/** نسخة فورية لمحل واحد (يدوية أو قبل الاسترجاع). ترجع رقم النسخة أو null إن لم توجد بيانات. */
-export async function createBackup(tenant: string, kind: 'manual' | 'pre-restore'): Promise<number | null> {
+/** نسخة فورية لمحل واحد (يدوية أو قبل الاسترجاع/الاستيراد). ترجع رقم النسخة أو null إن لم توجد بيانات. */
+export async function createBackup(tenant: string, kind: 'manual' | 'pre-restore' | 'pre-import'): Promise<number | null> {
   await init();
   const q = await sql();
   const rows = await q`
