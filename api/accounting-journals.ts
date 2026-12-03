@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { commitSyncBatch, getAuthenticatedEmployee, getOne } from './_db.js';
 import { clientIp, findLicense, rateLimit } from './_security.js';
 import { createJournalEntry } from '../src/utils/accountingCore.js';
@@ -53,7 +53,7 @@ export default async function handler(req: any, res: any) {
       if (!dateOk || !String(memo || '').trim() || !Number.isFinite(value) || value <= 0 || Math.round(value*100)!==value*100 || !debit || !credit || debit.id === credit.id || !period) {
         return res.status(400).json({ code:'ACCOUNTING_DRAFT_INVALID', error:'راجع التاريخ والبيان والمبلغ والحسابات والفترة المفتوحة.' });
       }
-      const id = 'DRAFT:' + createHash('sha256').update(tenant + ':' + actorId + ':' + String(body.requestId || '')).digest('hex').slice(0,32);
+      const id = 'DRAFT:' + randomUUID();
       if (drafts.some(d => d.id === id)) return res.status(409).json({ code:'ACCOUNTING_DRAFT_DUPLICATE' });
       responseDraft = { id, tenantId:tenant, branchId, currency, date, periodId:period.id, memo:String(memo).trim().slice(0,500), lines:[{accountId:debit.id,debit:value,credit:0},{accountId:credit.id,debit:0,credit:value}], status:'draft', createdAt:new Date().toISOString(), createdById:actorId, createdBy:actorName };
       nextDrafts.unshift(responseDraft);
