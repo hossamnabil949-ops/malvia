@@ -5,7 +5,7 @@
 //                        POST {action:'create', tenant} نسخة الآن | POST {action:'restore', tenant, id} استرجاع
 import { createHash } from 'node:crypto';
 import { backupAllChanged, createBackup, getAll, getBackup, getOne, getAuthenticatedEmployee, importBackupDocs, listBackups, putIfVersion, restoreBackup } from './_db.js';
-import { ApiError, clientIp, findLicense, isBackupImportEnabled, rateLimit, sendError } from './_security.js';
+import { ApiError, clientIp, findLicense, isBackupImportEnabled, rateLimit, sendError, validateBackupJournalDocs } from './_security.js';
 import { requireOwnerSession } from './_ownerAuth.js';
 
 const IMPORT_RESOURCES = new Set([
@@ -109,6 +109,8 @@ async function importForShop(req: any, res: any) {
   )) {
     return res.status(400).json({ code: 'BACKUP_IMPORT_SCHEMA_INVALID', error: 'محتوى النسخة لا يطابق بنية بيانات MALVIA.' });
   }
+  const journalValidationError = validateBackupJournalDocs(tenant, backup.docs);
+  if (journalValidationError) return res.status(400).json({ code: journalValidationError, error: 'تم رفض النسخة لأن بيانات دفتر الأستاذ لا تجتاز فحص التوازن أو الربط أو العزل.' });
   const result = await importBackupDocs(tenant, backup.docs);
   let auditRecorded = true;
   try { await appendImportAudit(tenant, employee, result.resources, result.preImportId); }
