@@ -27,7 +27,10 @@ export default async function handler(req: any, res: any) {
       const tokenHash = createHash('sha256').update(bearer).digest('hex');
       const employee = await getAuthenticatedEmployee(tenant, tokenHash);
       if (!employee) return res.status(401).json({ code: 'EMPLOYEE_SESSION_INVALID', error: 'جلسة الموظف غير صالحة أو انتهت.' });
-      const docs = await getAll(tenant);\n      // Drafts are private workflow records; they are fetched only through the approval endpoint.\n      delete docs.accountingJournalDrafts;\n      return res.status(200).json({ tenant: lic, docs });
+      const docs = await getAll(tenant);
+      // Drafts are private workflow records; they are fetched only through the approval endpoint.
+      delete docs.accountingJournalDrafts;
+      return res.status(200).json({ tenant: lic, docs });
     }
     if (req.method === 'POST') {
       phase = 'validate_body';
@@ -68,7 +71,10 @@ export default async function handler(req: any, res: any) {
         ? hasAccountingJournalPostPermission(employee)
         : allowed(keys);
       if (!resourceAllowed) return res.status(403).json({ code: 'EMPLOYEE_PERMISSION_DENIED', error: 'لا تملك صلاحية مزامنة هذا النوع من البيانات.' });
-      if (resource === 'accountingJournalEntries') {\n        return res.status(403).json({ code: 'ACCOUNTING_JOURNAL_SERVER_ONLY', error: 'تعديل دفتر القيود يتم عبر مسار الترحيل الخادمي المحمي فقط.' });\n      }\n      if (resource === 'partnerCurrentAccountTransactions') {
+      if (resource === 'accountingJournalEntries') {
+        return res.status(403).json({ code: 'ACCOUNTING_JOURNAL_SERVER_ONLY', error: 'تعديل دفتر القيود يتم عبر مسار الترحيل الخادمي المحمي فقط.' });
+      }
+      if (resource === 'partnerCurrentAccountTransactions') {
         return res.status(409).json({ code: 'PARTNER_CURRENT_ACCOUNT_SYNC_BATCH_REQUIRED', error: 'يجب مزامنة حركة جاري الشركاء مع الخزينة ودفتر البنك في معاملة واحدة.' });
       }
       phase = 'database_write';
