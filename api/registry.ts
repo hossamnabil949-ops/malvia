@@ -1,9 +1,10 @@
 import { getOne, putIfVersion } from './_db.js';
 import { ApiError, sendError } from './_security.js';
-import { requireOwnerSession } from './_ownerAuth.js';
+import { requireOwnerSession, handleOwnerAuth } from './_ownerAuth.js';
 
 export default async function handler(req: any, res: any) {
   try {
+    if (String(req.query?.auth || '') === 'owner') return await handleOwnerAuth(req, res);
     if (req.method !== 'GET' && req.method !== 'POST') throw new ApiError('METHOD_NOT_ALLOWED');
     await requireOwnerSession(req);
     if (req.method === 'POST') {
