@@ -95,7 +95,7 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
       text:
         r.file.source === 'server'
           ? 'تم تحميل نسخة كاملة من بيانات المحل الحالية.'
-          : 'لا يوجد اتصال بالإنترنت، فتم تحميل النسخة المحفوظة على هذا الجهاز.',
+          : '',
     });
   };
 
@@ -132,7 +132,7 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
         </div>
         <div>
           <h2 className="text-sm font-extrabold text-white">النسخ الاحتياطي لبيانات المحل</h2>
-          <p className="text-xs text-neutral-400">نسخة تلقائية كل يوم على السيرفر، ونسخة تحمّلها بنفسك على جهازك</p>
+          <p className="text-xs text-neutral-400">تحميل النسخة يتطلب منح مالك MALVIA للصلاحية لهذا المحل</p>
         </div>
       </div>
 
