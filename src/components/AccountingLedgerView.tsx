@@ -80,8 +80,14 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
       const result = await workflowRequest({ action, draftId, idempotencyKey:crypto.randomUUID() });
       setDrafts(prev => prev.map(d => d.id === draftId ? result.draft : d));
       if (action === 'post' && result.draft?.journalEntryId) {
-        if (result.journalEntry) onSave({ entries:[...entries, result.journalEntry] });
-        setNotice('تم ترحيل القيد من الخادم. القيد أصبح ضمن دفتر القيود.');
+        if (result.journalEntry) {
+          const savedLocally = onSave({ entries:[...entries, result.journalEntry] });
+          setNotice(savedLocally
+            ? 'تم ترحيل القيد من الخادم وتحديث دفتر القيود.'
+            : 'تم ترحيل القيد على الخادم، لكن تعذر تحديث العرض المحلي. حدّث بيانات المحل قبل متابعة العمل.');
+        } else {
+          setNotice('أكد الخادم ترحيل القيد، لكن لم يُرجع تفاصيله. حدّث بيانات المحل للتحقق من ظهوره في الدفتر.');
+        }
       } else setNotice(action === 'submit' ? 'تم إرسال المسودة للمراجعة.' : 'تم اعتماد المسودة من المدير.');
     } catch (error:any) { setNotice(error.message || 'تعذر تنفيذ الإجراء.'); }
     finally { setWorkflowBusy(false); }
