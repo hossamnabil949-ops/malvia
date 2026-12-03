@@ -36,11 +36,18 @@ export default async function handler(req: any, res: any) {
     if (!tenant) throw new ApiError('LICENSE_INVALID');
     const row = await getOne(tenant, 'employees');
     const employees = Array.isArray(row?.data) ? row!.data as any[] : [];
-    const employee = employees.find((e) => e && e.status !== 'معلق' && (
+    let employee = employees.find((e) => e && e.status !== 'معلق' && (
       String(e.username || '').toLowerCase() === username ||
       String(e.phone || '').toLowerCase() === username ||
       String(e.name || '').toLowerCase() === username
     ));
+    // Backward-compatible owner alias: "admin" resolves only to one unambiguous,
+    // active general-manager record. Password verification remains against that
+    // record's stored hash; no default password or synthetic account is accepted.
+    if (!employee && username === 'admin') {
+      const owners = employees.filter((e) => e && e.status !== 'معلق' && e.role === 'مدير عام');
+      if (owners.length === 1) employee = owners[0];
+    }
     if (!employee || !verifyStoredPassword(password, employee)) {
       rateLimit(`employee-login-fail:${ip}`, 8, 10 * 60_000);
       return res.status(401).json({ code: 'EMPLOYEE_INVALID_CREDENTIALS', error: 'اسم المستخدم أو كلمة المرور غير صحيحة، أو أن بيانات الموظف غير متاحة على الخادم.' });
