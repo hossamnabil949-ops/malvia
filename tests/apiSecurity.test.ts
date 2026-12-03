@@ -46,7 +46,7 @@ assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', p
 assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: ['canPostAccountingJournal'] }), true);
 assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: { canPostAccountingJournal: false, canManageTreasury: true } }), false);
 assert.equal(hasAccountingJournalPostPermission({ role: 'كاشير مبيعات', permissions: { canManageTreasury: true } }), false);
-assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: { canManageTreasury: true } }), true, 'legacy accountant access remains until explicit setting is saved');
+assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: { canManageTreasury: true } }), false, 'treasury access must not imply journal posting');
 // الاستجابة: نص عربي + كود، وبدون تسريب رسالة الخطأ الداخلية
 let out: any; const res: any = { status: (c: number) => ({ json: (b: any) => { out = { c, b }; } }) };
 const originalConsoleError = console.error;
