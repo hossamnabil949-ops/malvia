@@ -3946,6 +3946,7 @@ export default function App() {
             openingBalances={openingBalances}
             canManageOpeningBalances={canManageCapital}
             accountingTenantId={activeTenant?.tenantId || ''}
+            accountingLicenseKey={activeTenant?.licenseKey || ''}
             accountingBranchId="MAIN"
             accountingAccounts={accountingAccounts}
             accountingPeriods={accountingPeriods}
