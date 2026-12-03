@@ -32,13 +32,11 @@ export async function init() {
         primary key (tenant, resource)
       )`;
       await q`create or replace function malvia_guard_accounting_repair_audit()
-      returns trigger language plpgsql as $
+      returns trigger language plpgsql as $malvia_audit$
       declare v_old_len integer; v_new_len integer; v_index integer;
       begin
         if TG_OP = 'DELETE' then
-          if OLD.resource = 'accountingRepairAudit' then
-            raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE';
-          end if;
+          if OLD.resource = 'accountingRepairAudit' then raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE'; end if;
           return OLD;
         end if;
         if OLD.resource = 'accountingRepairAudit' then
@@ -49,17 +47,17 @@ export async function init() {
           v_new_len := jsonb_array_length(NEW.data);
           if v_new_len < v_old_len then raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE'; end if;
           for v_index in 0..v_old_len-1 loop
-            if OLD.data->v_index is distinct from NEW.data->v_index then
-              raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE';
-            end if;
+            if OLD.data->v_index is distinct from NEW.data->v_index then raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE'; end if;
           end loop;
         end if;
         return NEW;
-      end $`;
-      await q`drop trigger if exists malvia_accounting_repair_audit_append_only on malvia_docs`;
-      await q`create trigger malvia_accounting_repair_audit_append_only
-        before update or delete on malvia_docs
-        for each row execute function malvia_guard_accounting_repair_audit()`;
+      end $malvia_audit$`;
+      await q`do $malvia_trigger$
+      begin
+        if not exists (select 1 from pg_trigger where tgname = 'malvia_accounting_repair_audit_append_only' and tgrelid = 'malvia_docs'::regclass and not tgisinternal) then
+          execute 'create trigger malvia_accounting_repair_audit_append_only before update or delete on malvia_docs for each row execute function malvia_guard_accounting_repair_audit()';
+        end if;
+      end $malvia_trigger$`;
       await q`create table if not exists malvia_backups (
         id bigserial primary key,
         tenant text not null,
