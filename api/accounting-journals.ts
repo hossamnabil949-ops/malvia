@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { commitSyncBatch, getAuthenticatedEmployee, getOne } from './_db.js';
-import { clientIp, findLicense, rateLimit } from './_security.js';
+import { clientIp, findLicense, isBackupLicenseActive, rateLimit } from './_security.js';
 import { createJournalEntry } from '../src/utils/accountingCore.js';
 
 const isManager = (employee: any) => ['مدير عام','ADMIN','OWNER','SUPER_ADMIN'].includes(String(employee?.role || '').trim().toUpperCase());
@@ -18,7 +18,7 @@ export default async function handler(req: any, res: any) {
     if (!licenseKey) return res.status(401).json({ code:'LICENSE_REQUIRED' });
     rateLimit('accounting-journals:' + clientIp(req), 90, 60_000);
     const license = await findLicense(licenseKey);
-    if (!license || license.status === 'معلق مؤقتاً') return res.status(403).json({ code:'LICENSE_INVALID' });
+    if (!isBackupLicenseActive(license)) return res.status(403).json({ code:'LICENSE_INVALID' });
     const bearer = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
     if (!bearer) return res.status(401).json({ code:'EMPLOYEE_SESSION_REQUIRED' });
     const tenant = String(license.tenantId);
