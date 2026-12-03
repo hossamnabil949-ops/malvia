@@ -6,10 +6,9 @@ interface BackupCardProps {
   tenantId?: string;
   licenseKey?: string;
   companyName?: string;
-  employeeSessionToken?: string;
 }
 
-export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, companyName, employeeSessionToken }) => {
+export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, companyName }) => {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -101,7 +100,7 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
   };
 
   const handleImport = async () => {
-    if (!tenantId || !licenseKey || !employeeSessionToken || !parsedBackup || !selectedFile) {
+    if (!tenantId || !licenseKey || !parsedBackup || !selectedFile) {
       setMsg({ ok: false, text: 'يلزم ترخيص نشط وجلسة مدير المحل قبل الاستيراد.' });
       return;
     }
@@ -116,7 +115,7 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
     }
     setBusy(true);
     setMsg(null);
-    const result = await importShopBackup(tenantId, licenseKey, employeeSessionToken, parsedBackup);
+    const result = await importShopBackup(tenantId, licenseKey, parsedBackup);
     setBusy(false);
     if (result.ok) {
       setMsg({ ok: true, text: `تم استيراد ${result.resources || 0} قسم بيانات. أُنشئت نسخة أمان قبل الاستيراد (رقم ${result.preImportId ?? 'غير متاح'}). أغلق التطبيق وافتحه مجددًا على الأجهزة المتصلة.` });
@@ -188,7 +187,7 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
             </div>
             {inspection.warnings.map((warning, i) => <div key={i} className="text-xs text-amber-200 bg-amber-950/30 border border-amber-500/20 rounded-lg p-2">{warning}</div>)}
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={handleImport} disabled={busy || !parsedBackup || !employeeSessionToken || !tenantId || !licenseKey || Boolean(selectedFile && selectedFile.size > 3 * 1024 * 1024) || Boolean(inspection.warnings.some(w => w.includes('معرف محل مختلف')))} className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-xs font-black">
+              <button type="button" onClick={handleImport} disabled={busy || !parsedBackup || !tenantId || !licenseKey || Boolean(selectedFile && selectedFile.size > 3 * 1024 * 1024) || Boolean(inspection.warnings.some(w => w.includes('معرف محل مختلف')))} className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-xs font-black">
                 {busy ? 'جارٍ الاستيراد...' : 'استيراد النسخة إلى هذا المحل'}
               </button>
               <span className="text-[11px] text-neutral-400">يتطلب موافقة مالك MALVIA المسبقة، ويُنفّذه مدير المحل فقط. الحد الحالي 3 ميجابايت.</span>
