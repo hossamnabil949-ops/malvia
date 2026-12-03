@@ -442,8 +442,81 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         />
       </div>
 
-      {/* Parts Table */}
-      <div className="rounded-3xl bg-surface-2 border border-neutral-800 overflow-hidden shadow-xl">
+      {/* Mobile inventory cards: readable without a wide desktop table */}
+      <section className="md:hidden space-y-2" aria-label="قائمة أصناف المخزون">
+        <div className="flex items-center justify-between px-1 text-[11px] text-neutral-400">
+          <span>الأصناف الظاهرة</span>
+          <strong className="text-amber-300 tabular-nums">{filteredParts.length} صنف</strong>
+        </div>
+        {filteredParts.length === 0 ? (
+          <div className="rounded-2xl border border-neutral-800 bg-surface-2 p-6 text-center text-sm text-neutral-400">
+            لا توجد أصناف تطابق معايير البحث أو الفلاتر الحالية.
+          </div>
+        ) : filteredParts.map((part) => {
+          const isLow = part.stockQuantity <= part.minAlertStock;
+          const isOut = part.stockQuantity <= 0;
+          return (
+            <article key={part.id} className="min-w-0 rounded-2xl border border-neutral-800 bg-surface-2 p-3 shadow-lg">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-black text-white leading-6 break-words">{part.name}</p>
+                  <p className="mt-0.5 text-[11px] font-mono text-amber-300 break-all">{part.partNumber}</p>
+                  <p className="mt-1 text-[11px] text-neutral-400">{part.brand} · {part.origin}</p>
+                </div>
+                <span className={`shrink-0 rounded-lg border px-2 py-1 text-[11px] font-bold ${isOut ? 'border-rose-500/40 bg-rose-500/10 text-rose-300' : isLow ? 'border-amber-500/40 bg-amber-500/10 text-amber-300' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'}`}>
+                  {part.stockQuantity} {part.unit}
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+                <div className="rounded-xl bg-surface-1 p-2 min-w-0">
+                  <span className="block text-neutral-500">سعر البيع</span>
+                  <strong className="text-white">{part.salePrice.toLocaleString()} ج.م</strong>
+                </div>
+                <div className="rounded-xl bg-surface-1 p-2 min-w-0">
+                  <span className="block text-neutral-500">سعر الشراء</span>
+                  <strong className="text-neutral-200">{part.costPrice.toLocaleString()} ج.م</strong>
+                </div>
+                <div className="col-span-2 rounded-xl bg-surface-1 p-2 min-w-0">
+                  <span className="text-neutral-500">مكان الرف: </span>
+                  <strong className="text-neutral-200 break-words">{part.shelfLocation || '—'}</strong>
+                </div>
+                <div className="col-span-2 rounded-xl bg-surface-1 p-2 min-w-0">
+                  <span className="text-neutral-500">السيارات المتوافقة: </span>
+                  <span className="text-neutral-300 break-words">{part.compatibleModels || '—'}</span>
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setStockCardPart(part)} className="min-h-10 rounded-xl bg-neutral-800 px-2 text-[11px] font-bold text-sky-300">كارت الصنف</button>
+                <button type="button" onClick={() => onQuickSalePart(part)} disabled={isOut} className="min-h-10 rounded-xl bg-amber-500 px-2 text-[11px] font-black text-slate-950 disabled:opacity-40">بيع</button>
+                <button type="button" onClick={() => setRestockPart(part)} className="min-h-10 rounded-xl bg-neutral-800 px-2 text-[11px] font-bold text-white">توريد كمية</button>
+                <button type="button" onClick={() => {
+                  setEditPricePart(part);
+                  setEditCostPrice(part.costPrice);
+                  setEditSalePrice(part.salePrice);
+                  setEditBarcode(part.barcode || '');
+                  setEditName(part.name || '');
+                  setEditPartNumber(part.partNumber || '');
+                  setEditMinAlertStock(Number(part.minAlertStock || 0));
+                  setEditIsScreenOrDisplay(Boolean(part.isScreenOrDisplay));
+                  setEditBrand(part.brand || '');
+                  setEditCategory(part.category || '');
+                  setEditCompatibleModels(part.compatibleModels || '');
+                  setEditOrigin(part.origin || '');
+                  setEditShelfLocation(part.shelfLocation || '');
+                  setEditUnit(part.unit || '');
+                  setEditSupplierBarcode(part.supplierBarcode || '');
+                  setEditOwnerPassword('');
+                  setEditError('');
+                }} className="min-h-10 rounded-xl bg-sky-500/15 px-2 text-[11px] font-bold text-sky-300">تعديل الصنف</button>
+                {onDeletePart && <button type="button" onClick={() => { setDeletePart(part); setDeletePass(''); setDeleteError(''); }} className="col-span-2 min-h-10 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2 text-[11px] font-bold text-rose-300">حذف الصنف</button>}
+              </div>
+            </article>
+          );
+        })}
+      </section>
+
+      {/* Desktop inventory table */}
+      <div className="hidden md:block rounded-3xl bg-surface-2 border border-neutral-800 overflow-hidden shadow-xl">
         <div className="overflow-x-auto">
           <table className="w-full text-right text-xs text-neutral-300">
             <thead className="bg-surface-1 text-neutral-400 text-[11px] uppercase border-b border-neutral-800">
