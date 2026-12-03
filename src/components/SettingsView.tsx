@@ -52,7 +52,6 @@ interface SettingsViewProps {
   settings: ShopSettings;
   employees: Employee[];
   activeLicense?: TenantLicense | null;
-  employeeSessionToken?: string;
   onUpdateSettings: (newSettings: ShopSettings) => void;
   onAddEmployee: (employee: Employee) => void;
   onUpdateEmployee: (employee: Employee) => void;
@@ -72,7 +71,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   employees,
   activeLicense,
-  employeeSessionToken,
   onUpdateSettings,
   onAddEmployee,
   onUpdateEmployee,
@@ -455,7 +453,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             tenantId={activeLicense?.tenantId}
             licenseKey={activeLicense?.licenseKey}
             companyName={activeLicense?.companyName}
-            employeeSessionToken={employeeSessionToken}
           />
 
           <div className="bg-surface-2 border border-neutral-800 p-6 rounded-3xl shadow-lg space-y-4">
