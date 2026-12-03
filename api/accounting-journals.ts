@@ -5,7 +5,7 @@ import { createJournalEntry } from '../src/utils/accountingCore.js';
 
 const isManager = (employee: any) => ['مدير عام','ADMIN','OWNER','SUPER_ADMIN'].includes(String(employee?.role || '').trim().toUpperCase())
   || String(employee?.username || '').trim().toLowerCase() === 'admin';
-const canDraft = (employee: any) => {\n  const p = employee?.permissions;\n  return isManager(employee) || employee?.role === 'محاسب مالي'\n    || (Array.isArray(p) ? p.includes('canPostAccountingJournal') || p.includes('canManageTreasury') : p?.canPostAccountingJournal === true || p?.canManageTreasury === true);\n};
+const canDraft = (employee: any) => {\n  const p = employee?.permissions;\n  return isManager(employee) || employee?.role === 'محاسب مالي'\n    || (Array.isArray(p) ? p.includes('canPostAccountingJournal') : p?.canPostAccountingJournal === true);\n};
 const canPost = (employee: any) => { const p = employee?.permissions; return isManager(employee) || (Array.isArray(p) ? p.includes('canPostAccountingJournal') : p?.canPostAccountingJournal === true); };
 
 export default async function handler(req: any, res: any) {
@@ -43,7 +43,7 @@ export default async function handler(req: any, res: any) {
     if (action === 'create') {
       const { date, memo, debitAccountId, creditAccountId, amount, branchId = 'MAIN', currency = 'EGP' } = body;
       const value = Number(amount);
-      const dateOk = typeof date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && !Number.isNaN(Date.parse(date + 'T00:00:00Z'));
+      const parsedDate = typeof date === 'string' ? new Date(date + 'T00:00:00.000Z') : new Date(NaN);\n      const dateOk = typeof date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === date;
       const period = periods.find(p => p.tenantId === tenant && p.branchId === branchId && String(p.currency).toUpperCase() === String(currency).toUpperCase() && p.status === 'open' && date >= p.startDate && date <= p.endDate);
       const debit = accounts.find(a => a.id === debitAccountId && a.tenantId === tenant && a.branchId === branchId && a.active);
       const credit = accounts.find(a => a.id === creditAccountId && a.tenantId === tenant && a.branchId === branchId && a.active);
