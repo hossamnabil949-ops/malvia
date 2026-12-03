@@ -92,7 +92,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   const handleChangeOwnerPin = async (event: React.FormEvent) => {
     event.preventDefault(); setPinUpdateBusy(true); setPinUpdateError('');
     try {
-      const response = await fetch('/api/owner/auth', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'change-pin', oldPin: currentOwnerPin, newPin: nextOwnerPin, code: ownerTotpCode }) });
+      const response = await fetch('/api/registry?auth=owner', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'change-pin', oldPin: currentOwnerPin, newPin: nextOwnerPin, code: ownerTotpCode }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error || 'تعذر تغيير PIN.');
       setPinUpdateSuccess(true); setCurrentOwnerPin(''); setNextOwnerPin(''); setOwnerTotpCode('');
