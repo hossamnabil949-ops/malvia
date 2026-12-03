@@ -158,7 +158,7 @@ async function api(path: string, init: RequestInit & { headers?: Record<string, 
     const token = session?.serverSessionToken || pending?.token;
     if (token && !headers.Authorization && !headers.authorization) headers.Authorization = `Bearer ${token}`;
   } catch { /* no server session: protected writes will be rejected */ }
-  const r = await fetch(path, { ...init, headers });
+  const r = await fetch(path, { ...init, credentials: 'include', headers });
   let body: any = null;
   try { body = await r.clone().json(); } catch { /* ignore non-JSON gateway responses */ }
   return {
@@ -519,39 +519,27 @@ export async function activateFromCloud(licenseKey: string, username?: string, p
   }
 }
 
-// ------------------------------------------------------------------ سجل المحلات (لصاحب المنظومة فقط)
-const ADMIN_TOKEN_KEY = 'malvia_admin_token_v1';
-export const getAdminToken = () => { try { return localStorage.getItem(ADMIN_TOKEN_KEY) || ''; } catch { return ''; } };
-export const setAdminToken = (t: string) => { try { localStorage.setItem(ADMIN_TOKEN_KEY, t.trim()); } catch { /* ignore */ } };
-
+// ------------------------------------------------------------------ سجل المحلات (جلسة المالك الخادمية)
 export let lastRegistryError = '';
-export function clearAdminToken() { try { localStorage.removeItem(ADMIN_TOKEN_KEY); } catch { /* ignore */ } }
+export function clearAdminToken() { /* no client-side owner token is used */ }
 
 export async function fetchRegistry(): Promise<any[] | null> {
-  const token = getAdminToken();
   lastRegistryError = '';
-  if (!token) { lastRegistryError = 'no-token'; return null; }
   try {
-    const r = await api('/api/registry', { method: 'GET', headers: { 'x-admin-token': token } });
+    const r = await api('/api/registry', { method: 'GET', headers: {}, credentials: 'include' });
     if (r.ok) return r.body.licenses;
-    lastRegistryError = r.status === 401 && r.body?.error
-      ? 'bad-token'
-      : r.status === 404 ? 'الـ API غير موجود (HTTP 404): تأكد أن مجلد api مرفوع'
-      : r.status === 401 || r.status === 403 ? 'Vercel يحجب الطلب (HTTP ' + r.status + '): استخدم رابط الإنتاج أو عطّل Deployment Protection'
-      : (r.body?.error || 'HTTP ' + r.status);
+    lastRegistryError = r.status === 401 ? 'owner-session-required' : (r.body?.error || 'HTTP ' + r.status);
     return null;
   } catch (e: any) { lastRegistryError = 'لا يوجد اتصال: ' + String(e?.message || e); return null; }
 }
 
 export async function pushRegistry(licenses: unknown[]): Promise<{ ok: boolean; error?: string }> {
-  const token = getAdminToken();
-  if (!token) return { ok: false, error: 'no-token' };
   try {
-    const cur = await api('/api/registry', { method: 'GET', headers: { 'x-admin-token': token } });
+    const cur = await api('/api/registry', { method: 'GET', headers: {}, credentials: 'include' });
     if (!cur.ok) return { ok: false, error: cur.body?.error || `HTTP ${cur.status}` };
     const r = await api('/api/registry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-token': token },
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ licenses, baseVersion: cur.body.version }),
     });
     return r.ok ? { ok: true } : { ok: false, error: r.body?.error || `HTTP ${r.status}` };
