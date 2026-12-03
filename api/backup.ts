@@ -5,7 +5,7 @@
 //                        POST {action:'create', tenant} نسخة الآن | POST {action:'restore', tenant, id} استرجاع
 import { createHash } from 'node:crypto';
 import { backupAllChanged, createBackup, getAll, getBackup, getOne, getAuthenticatedEmployee, importBackupDocs, listBackups, putIfVersion, restoreBackup } from './_db.js';
-import { ApiError, clientIp, findLicense, isBackupImportEnabled, rateLimit, sendError, validateBackupJournalDocs } from './_security.js';
+import { ApiError, clientIp, findLicense, isBackupImportEnabled, isBackupLicenseActive, rateLimit, sendError, validateBackupJournalDocs } from './_security.js';
 import { requireOwnerSession } from './_ownerAuth.js';
 
 const IMPORT_RESOURCES = new Set([
@@ -71,7 +71,7 @@ async function importForShop(req: any, res: any) {
   if (!key) return res.status(401).json({ code: 'LICENSE_REQUIRED', error: 'مفتاح الترخيص مطلوب.' });
   const license = await findLicense(key);
   if (!license) return res.status(403).json({ code: 'LICENSE_INVALID', error: 'مفتاح الترخيص غير صالح.' });
-  if (license.status === 'معلق مؤقتاً' || (license.expiryDate && String(license.expiryDate) < new Date().toISOString().slice(0, 10))) {
+  if (!isBackupLicenseActive(license)) {
     return res.status(403).json({ code: 'LICENSE_INACTIVE', error: 'ترخيص المحل غير نشط.' });
   }
   const tenant = String(license.tenantId || '');
@@ -132,6 +132,7 @@ export default async function handler(req: any, res: any) {
       rateLimit(`export:${clientIp(req)}`, 20, 10 * 60_000);
       const lic = await findLicense(key);
       if (!lic) throw new ApiError('LICENSE_INVALID');
+      if (!isBackupLicenseActive(lic)) throw new ApiError('LICENSE_INACTIVE');
       const tenant = String(lic.tenantId || '');
       const grantRow = await getOne('_registry', 'backup_import_permissions');
       const grants = Array.isArray(grantRow?.data) ? grantRow!.data as any[] : [];
