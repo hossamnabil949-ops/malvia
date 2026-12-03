@@ -67,6 +67,7 @@ export default async function handler(req: any, res: any) {
     }
     return res.status(405).json({ error: 'method not allowed' });
   } catch (e: any) {
+    if (e?.message === 'OWNER_UNAUTHORIZED') return res.status(401).json({ code: 'OWNER_UNAUTHORIZED', error: 'يلزم تسجيل الدخول إلى لوحة المالك.' });
     const msg = String(e?.message || '');
     if (SAFE_MESSAGES.has(msg)) return res.status(400).json({ error: msg });
     return sendError(res, e);
