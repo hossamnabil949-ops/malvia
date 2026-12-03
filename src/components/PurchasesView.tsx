@@ -1875,7 +1875,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
         const fmt = (n: number) => n.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
         return (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain"
           onClick={() => setSelectedInvoiceForModal(null)}
         >
           <div
