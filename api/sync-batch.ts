@@ -497,8 +497,8 @@ export default async function handler(req: any, res: any) {
         );
       };
       const previousIds = new Set(previous.map((entry: any) => String(entry?.id || '')));
-      const directManualPosts = incoming.filter((entry: any) => entry?.source?.type === 'manual.journal' && !previousIds.has(String(entry?.id || '')));
-      if (directManualPosts.length) return res.status(403).json({ code: 'ACCOUNTING_MANAGER_APPROVAL_REQUIRED', resource: 'accountingJournalEntries', error: 'القيد اليدوي يجب أن يمر بمسودة واعتماد مدير من الخادم قبل الترحيل.' });
+      const directManualPosts = incoming.filter((entry: any) => ['manual.journal','journal.reversal'].includes(String(entry?.source?.type || '')) && !previousIds.has(String(entry?.id || '')));
+      if (directManualPosts.length) return res.status(403).json({ code: 'ACCOUNTING_MANAGER_APPROVAL_REQUIRED', resource: 'accountingJournalEntries', error: 'القيود اليدوية والعكسية يجب أن تمر بمسودة واعتماد مدير من الخادم قبل الترحيل.' });
       const previousById = new Map(previous.map((entry: any) => [String(entry?.id || ''), stableJson(entry)]));
       const incomingIds = new Set<string>();
       for (const entry of incoming) {
