@@ -132,7 +132,13 @@ export default async function handler(req: any, res: any) {
       rateLimit(`export:${clientIp(req)}`, 20, 10 * 60_000);
       const lic = await findLicense(key);
       if (!lic) throw new ApiError('LICENSE_INVALID');
-      const docs = await getAll(String(lic.tenantId));
+      const tenant = String(lic.tenantId || '');
+      const grantRow = await getOne('_registry', 'backup_import_permissions');
+      const grants = Array.isArray(grantRow?.data) ? grantRow!.data as any[] : [];
+      if (!tenant || !isBackupImportEnabled(tenant, grants)) {
+        return res.status(403).json({ code: 'BACKUP_EXPORT_NOT_GRANTED', error: 'مالك MALVIA لم يمنح هذا المحل صلاحية تحميل النسخ الاحتياطية.' });
+      }
+      const docs = await getAll(tenant);
       return res.status(200).json({
         app: 'MALVIA', format: 1, exportedAt: new Date().toISOString(),
         company: lic.companyName, tenantId: lic.tenantId, docs,
