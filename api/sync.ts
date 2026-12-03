@@ -3,7 +3,7 @@
 // التحقق من المدخلات وحد المعدل وأكواد الأخطاء في _security.ts.
 import { getAll, getOne, putIfVersion, getAuthenticatedEmployee } from './_db.js';
 import { createHash } from 'node:crypto';
-import { ApiError, clientIp, findLicense, hasAccountingJournalPostPermission, rateLimit, sendError, validateSyncBody } from './_security.js';
+import { ApiError, clientIp, findLicense, hasAccountingJournalPostPermission, isBackupLicenseActive, rateLimit, sendError, validateSyncBody } from './_security.js';
 
 export default async function handler(req: any, res: any) {
   let phase = 'start';
@@ -17,6 +17,7 @@ export default async function handler(req: any, res: any) {
     const lic = await findLicense(key);
     if (!lic) { rateLimit(`bad-key:${ip}`, 10, 10 * 60_000); throw new ApiError('LICENSE_INVALID'); }
     if (lic.status === 'معلق مؤقتاً') throw new ApiError('LICENSE_SUSPENDED');
+    if (!isBackupLicenseActive(lic)) throw new ApiError('LICENSE_INACTIVE');
     const tenant = String(lic.tenantId);
 
     if (req.method === 'GET') {
@@ -48,7 +49,6 @@ export default async function handler(req: any, res: any) {
       const p = employee.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
       const normalizedRole = role.toUpperCase();
       const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
-        || String(employee.username || '').trim().toLowerCase() === 'admin'
         || permissionList.includes('*') || p['*'] === true;
       const hasPermission = (key: string) => owner || permissionList.includes('*') || permissionList.includes(key) || p[key] === true || p['*'] === true;
       const allowed = (keys: string[]) => owner || (role === 'محاسب مالي' && keys.includes('canManagePartners')) || keys.some(hasPermission);
