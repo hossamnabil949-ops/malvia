@@ -36,7 +36,20 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
     if (!response.ok) throw new Error(result.error || result.code || 'تعذر تنفيذ العملية.');
     return result;
   };
-  const refreshDrafts = async () => { try { const result = await workflowRequest({}, 'GET'); setDrafts(Array.isArray(result.drafts) ? result.drafts : []); } catch (error:any) { setNotice(error.message || 'تعذر تحميل المسودات.'); } };
+  const refreshDrafts = async () => {
+    if (workflowBusy) return;
+    setWorkflowBusy(true);
+    setNotice('');
+    try {
+      const result = await workflowRequest({}, 'GET');
+      setDrafts(Array.isArray(result.drafts) ? result.drafts : []);
+      setNotice('تم تحديث قائمة مسودات القيود من الخادم.');
+    } catch (error:any) {
+      setNotice(error.message || 'تعذر تحميل المسودات. تحقق من اتصال المحل وجلسة الموظف ثم أعد المحاولة.');
+    } finally {
+      setWorkflowBusy(false);
+    }
+  };
   useEffect(() => { void refreshDrafts(); }, [tenantId, licenseKey]);
 
   const currentPeriod = periods.find(p => p.status === 'open' && p.startDate <= today() && p.endDate >= today())
@@ -125,7 +138,7 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
       <p className="text-xs text-amber-300">لن يُرحّل القيد عند الحفظ. يلزم إرساله للمراجعة واعتماد مدير مختلف عن منشئه، ثم الترحيل الخادمي.</p>
     </div>}
     <div className="rounded-xl border border-slate-700 bg-slate-900 p-4">
-      <div className="mb-3 flex items-center justify-between"><h3 className="font-bold text-white">مسودات القيود واعتماد المدير</h3><button disabled={workflowBusy} onClick={refreshDrafts} className="rounded-md border border-slate-600 px-3 py-1 text-xs text-slate-200">تحديث</button></div>
+      <div className="mb-3 flex items-center justify-between"><h3 className="font-bold text-white">مسودات القيود واعتماد المدير</h3><button disabled={workflowBusy} onClick={refreshDrafts} className="rounded-md border border-slate-600 px-3 py-1 text-xs text-slate-200">{workflowBusy ? "جاري التحديث…" : "تحديث"}</button></div>
       <div className="space-y-2">{drafts.map(draft => <article key={draft.id} className="rounded-lg border border-slate-700 bg-slate-800 p-3">
         <div className="flex flex-wrap justify-between gap-2"><strong className="text-white">{draft.memo}</strong><span className="text-xs text-amber-300">{draft.status === 'draft' ? 'مسودة' : draft.status === 'pending_approval' ? 'بانتظار اعتماد المدير' : draft.status === 'approved' ? 'معتمد — بانتظار الترحيل' : 'مرحّل'}</span></div>
         <div className="mt-1 text-xs text-slate-400">{draft.date} • {money(draft.lines?.reduce((sum:number,line:any)=>sum+line.debit,0)||0)} ج.م • {draft.createdBy}</div>
