@@ -1,7 +1,7 @@
 // اختبار مباشر لدوال الأمان النقية في طبقة API. لا يتم استدعاء قاعدة البيانات أثناء هذه الاختبارات.
 import assert from 'node:assert/strict';
 import { makeJournalId, makeSourceKey } from '../src/utils/accountingCore.ts';
-import { validateSyncBody, rateLimit, safeEqual, isBackupImportEnabled, validateBackupJournalDocs, hasAccountingJournalPostPermission, ApiError, sendError } from '../api/_security.ts';
+import { validateSyncBody, rateLimit, safeEqual, isBackupImportEnabled, isBackupLicenseActive, validateBackupJournalDocs, hasAccountingJournalPostPermission, ApiError, sendError } from '../api/_security.ts';
 const code = (fn: () => unknown) => { try { fn(); } catch (e) { return (e as ApiError).code; } return 'OK'; };
 assert.equal(code(() => validateSyncBody({ resource: 'parts', data: [{ id: 'a' }], baseVersion: 0 })), 'OK');
 assert.equal(code(() => validateSyncBody({ resource: 'auditLog', data: [{ id: 'a' }], baseVersion: 0 })), 'OK');
@@ -19,6 +19,10 @@ assert.ok(safeEqual('abc', 'abc') && !safeEqual('abc', 'abd'));
 assert.equal(isBackupImportEnabled('tenant-a', [{ tenantId: 'tenant-a', enabled: true }]), true);
 assert.equal(isBackupImportEnabled('tenant-a', [{ tenantId: 'tenant-b', enabled: true }]), false, 'backup grants cannot cross tenants');
 assert.equal(isBackupImportEnabled('tenant-a', [{ tenantId: 'tenant-a', enabled: false }]), false);
+assert.equal(isBackupLicenseActive({ status: 'نشط', expiryDate: '2026-12-03' }, '2026-12-03'), true);
+assert.equal(isBackupLicenseActive({ status: 'نشط', expiryDate: '2026-12-02' }, '2026-12-03'), false);
+assert.equal(isBackupLicenseActive({ status: 'معلق مؤقتاً' }, '2026-12-03'), false);
+assert.equal(isBackupLicenseActive({ status: 'ملغي' }, '2026-12-03'), false);
 const journalContext = { tenantId: 'tenant-a', branchId: 'MAIN', currency: 'EGP' };
 const journalSource = { type: 'test', id: 'source-1' };
 const journalPostingId = 'post-1';
