@@ -122,7 +122,7 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    if (req.method === 'POST' && req.body?.action === 'import') return await importForShop(req, res);
+    if (req.method === 'POST' && (String(q.action || '') === 'import' || req.body?.action === 'import')) return await importForShop(req, res);
 
     // ---- 3) صاحب المنظومة فقط ----
     await requireOwnerSession(req);
