@@ -567,10 +567,10 @@ export async function restoreBackup(id: number, tenant: string): Promise<{ preRe
   if (b.tenant !== tenant) throw new Error('هذه النسخة تخص محلاً آخر');
   const preRestoreId = await createBackup(tenant, 'pre-restore');
   const q = await sql();
-  // The accounting repair audit is append-only: a historical backup must never
-  // roll it back or cause its protected row to be deleted. Preserve the live audit
-  // trail while restoring the other tenant resources.
-  const names = Object.keys(b.docs).filter(resource => resource !== 'accountingRepairAudit');
+  // Posted journals and the repair workflow/audit are protected financial history.
+  // A historical backup must never roll them back or delete their live records.
+  const protectedResources = new Set(['accountingJournalEntries', 'accountingRepairRequests', 'accountingRepairAudit']);
+  const names = Object.keys(b.docs).filter(resource => !protectedResources.has(resource));
   const stmts: any[] = names.map(r =>
     q`insert into malvia_docs (tenant, resource, data, version)
       values (${tenant}, ${r}, ${JSON.stringify(b.docs[r].data)}::jsonb, 1)
@@ -578,7 +578,7 @@ export async function restoreBackup(id: number, tenant: string): Promise<{ preRe
       set data = excluded.data, version = malvia_docs.version + 1, updated_at = now()`
   );
   stmts.push(q`delete from malvia_docs where tenant = ${tenant}
-    and resource <> 'accountingRepairAudit' and not (resource = any(${names}))`);
+    and resource <> all(${Array.from(protectedResources)}) and not (resource = any(${names}))`);
   await q.transaction(stmts);
   return { preRestoreId, resources: names.length };
 }
