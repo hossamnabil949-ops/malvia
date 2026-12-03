@@ -591,11 +591,11 @@ export async function adminSetBackupImportPermission(tenantId: string, enabled: 
   const r = await adminCall('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'set_import_permission', tenant: tenantId, enabled }) });
   return r.ok ? { ok: true } : { ok: false, error: r.error };
 }
-export async function importShopBackup(tenantId: string, licenseKey: string, employeeToken: string, backup: unknown): Promise<{ ok: boolean; preImportId?: number | null; resources?: number; error?: string }> {
+export async function importShopBackup(tenantId: string, licenseKey: string, backup: unknown): Promise<{ ok: boolean; preImportId?: number | null; resources?: number; error?: string }> {
   try {
     const r = await api('/api/backup?action=import', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-license-key': licenseKey.trim().toUpperCase(), authorization: 'Bearer ' + employeeToken },
+      headers: { 'Content-Type': 'application/json', 'x-license-key': licenseKey.trim().toUpperCase() },
       body: JSON.stringify({ backup }),
     });
     return r.ok ? { ok: true, preImportId: r.body.preImportId, resources: r.body.resources } : { ok: false, error: r.body?.error || ('HTTP ' + r.status) };
