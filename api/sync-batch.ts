@@ -56,7 +56,7 @@ export default async function handler(req: any, res: any) {
     ApiErrorClass = security.ApiError;
     sendErrorFn = security.sendError;
     const { commitSyncBatch, getAuthenticatedEmployee, getOne, listSyncRejections } = db;
-    const { clientIp, findLicense, rateLimit } = security;
+    const { clientIp, findLicense, isBackupLicenseActive, rateLimit } = security;
     const { createHash } = crypto;
     const {
       validateChequeAuditSync, validateChequeAuxiliarySync,
@@ -74,6 +74,7 @@ export default async function handler(req: any, res: any) {
     const lic = await findLicense(key);
     if (!lic) { rateLimit(`bad-key:${ip}`, 10, 10 * 60_000); throw new ApiErrorClass('LICENSE_INVALID'); }
     if (lic.status === 'معلق مؤقتاً') throw new ApiErrorClass('LICENSE_SUSPENDED');
+    if (!isBackupLicenseActive(lic)) throw new ApiErrorClass('LICENSE_INACTIVE');
     const bearer = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
     if (!bearer) return res.status(401).json({ code: 'EMPLOYEE_SESSION_REQUIRED', error: 'يلزم تسجيل دخول موظف موثق قبل المزامنة.' });
     const tokenHash = createHash('sha256').update(bearer).digest('hex');
@@ -199,7 +200,6 @@ export default async function handler(req: any, res: any) {
     const permissions = employee.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
     const normalizedRole = role.toUpperCase();
     const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
-      || String(employee.username || '').trim().toLowerCase() === 'admin'
       || permissionList.includes('*') || permissions['*'] === true;
     const hasPermission = (permission: string) => owner || permissionList.includes('*') || permissionList.includes(permission) || permissions[permission] === true || permissions['*'] === true;
     for (const op of operations) {
@@ -218,7 +218,6 @@ export default async function handler(req: any, res: any) {
           permissionListHasWildcard: permissionList.includes('*'),
           settingsPermission: permissions.canManageSettings === true || permissionList.includes('canManageSettings'),
           wildcardPermission: permissions['*'] === true || permissionList.includes('*'),
-          usernameIsAdmin: String(employee.username || '').trim().toLowerCase() === 'admin',
           operationCount: operationResources.length,
         });
         return res.status(403).json({ code: 'EMPLOYEE_PERMISSION_DENIED', resource: op.resource, error: 'لا تملك صلاحية مزامنة أحد عناصر الدفعة.', diagnostic: { traceId, phase, resource: op.resource, operationCount: operationResources.length, errorName: 'PermissionError', errorCode: 'EMPLOYEE_PERMISSION_DENIED' } });
