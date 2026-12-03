@@ -41,6 +41,22 @@ export function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ha, hb);
 }
 
+/** Separate authority to synchronize immutable accounting journal postings. */
+export function hasAccountingJournalPostPermission(employee: any): boolean {
+  const role = String(employee?.role || '').trim();
+  const normalizedRole = role.toUpperCase();
+  const list = Array.isArray(employee?.permissions) ? employee.permissions.map((v: any) => String(v)) : [];
+  const p = employee?.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
+  const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
+    || String(employee?.username || '').trim().toLowerCase() === 'admin'
+    || list.includes('*') || p['*'] === true;
+  if (owner) return true;
+  if (typeof p.canPostAccountingJournal === 'boolean') return p.canPostAccountingJournal;
+  // Backward compatibility: existing accountants retain their former treasury-based access
+  // until an explicit true/false journal permission is saved on their employee record.
+  return role === 'محاسب مالي' && p.canManageTreasury === true;
+}
+
 // ---------- حد معدل بسيط (لكل مفتاح). على Vercel كل instance له ذاكرته؛ للإنتاج استخدم جدول/Redis ----------
 const hits = new Map<string, { n: number; reset: number }>();
 export function rateLimit(key: string, max: number, windowMs: number, now = Date.now()): void {
