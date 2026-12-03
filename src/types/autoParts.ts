@@ -749,6 +749,8 @@ export interface EmployeePermissions {
   canRegisterCheques?: boolean;
   /** Allows changing cheque lifecycle (deposit, clear, bounce, cancel). */
   canManageChequeLifecycle?: boolean;
+  /** Allows posting/synchronizing accounting journal entries; separate from treasury administration. */
+  canPostAccountingJournal?: boolean;
   simpleCashierMode?: boolean; // وضع الكاشير المبسط: شاشة بيع فقط بدون قوائم وأدوات متقدمة
 }
 
