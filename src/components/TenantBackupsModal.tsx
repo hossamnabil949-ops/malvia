@@ -20,6 +20,7 @@ const KIND_LABEL: Record<string, string> = {
   auto: 'تلقائية يومية',
   manual: 'يدوية',
   'pre-restore': 'أمان قبل استرجاع',
+  'pre-import': 'أمان قبل استيراد',
 };
 
 const formatSize = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
