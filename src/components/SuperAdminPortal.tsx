@@ -235,6 +235,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
 اسم المحل: ${lic.companyName}
 مفتاح التفعيل الخاص بك: ${key}
 الباقة: ${lic.plan}
+قيمة الاشتراك: ${(lic.subscriptionPrice ?? 0).toLocaleString('en-US')} جنيه
 تاريخ الانتهاء: ${lic.expiryDate}
 رابط تشغيل التطبيق والسيستم:
 ${window.location.origin}`;
@@ -373,6 +374,7 @@ ${window.location.origin}`;
                     <th className="p-3.5">مفتاح التفعيل (License Key)</th>
                     <th className="p-3.5">المالك والاتصال</th>
                     <th className="p-3.5">نوع الباقة</th>
+                    <th className="p-3.5">قيمة الاشتراك</th>
                     <th className="p-3.5">فترة الترخيص</th>
                     <th className="p-3.5">المتبقي</th>
                     <th className="p-3.5">الحالة</th>
@@ -438,6 +440,8 @@ ${window.location.origin}`;
                             {lic.plan}
                           </span>
                         </td>
+
+                        <td className="p-3.5 text-[11px] text-amber-300 font-mono font-bold">{(lic.subscriptionPrice ?? 0).toLocaleString('en-US')} ج.م</td>
 
                         <td className="p-3.5 text-[11px] text-neutral-300 font-mono">
                           <div>من: {lic.startDate}</div>
