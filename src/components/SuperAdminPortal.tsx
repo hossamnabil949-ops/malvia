@@ -80,6 +80,25 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   });
 
   const [backupLicense, setBackupLicense] = useState<TenantLicense | null>(null);
+  const [showChangePinModal, setShowChangePinModal] = useState(false);
+  const [currentOwnerPin, setCurrentOwnerPin] = useState('');
+  const [nextOwnerPin, setNextOwnerPin] = useState('');
+  const [ownerTotpCode, setOwnerTotpCode] = useState('');
+  const [pinUpdateError, setPinUpdateError] = useState('');
+  const [pinUpdateBusy, setPinUpdateBusy] = useState(false);
+  const [pinUpdateSuccess, setPinUpdateSuccess] = useState(false);
+
+  const handleChangeOwnerPin = async (event: React.FormEvent) => {
+    event.preventDefault(); setPinUpdateBusy(true); setPinUpdateError('');
+    try {
+      const response = await fetch('/api/owner/auth', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'change-pin', oldPin: currentOwnerPin, newPin: nextOwnerPin, code: ownerTotpCode }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || 'تعذر تغيير PIN.');
+      setPinUpdateSuccess(true); setCurrentOwnerPin(''); setNextOwnerPin(''); setOwnerTotpCode('');
+      window.setTimeout(() => { setPinUpdateSuccess(false); setShowChangePinModal(false); }, 1400);
+    } catch (error: any) { setPinUpdateError(String(error?.message || 'تعذر تغيير PIN.')); }
+    finally { setPinUpdateBusy(false); }
+  };
 
   const filteredLicenses = useMemo(() => {
     return licenses.filter((lic) => {
@@ -310,7 +329,14 @@ ${window.location.origin}`;
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setShowGenerateModal(true)}
+                  onClick={() => setShowChangePinModal(true)}
+                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-amber-300 font-bold text-xs border border-amber-500/30 transition shadow-sm"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>تغيير PIN المالك</span>
+                </button>
+                <button
+                  onClick={() => setShowGenerateModal(true)
                   className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 text-neutral-950 font-black text-xs shadow-md shadow-amber-500/20 active:scale-95 transition-all"
                 >
                   <Plus className="w-4 h-4" />
@@ -699,6 +725,26 @@ ${window.location.origin}`;
                   توليد كود التفعيل واعتماد الترخيص
                 </button>
               </form>
+            </div>
+          </div>
+        )}
+
+        {showChangePinModal && (
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4" onClick={() => setShowChangePinModal(false)}>
+            <div className="w-full max-w-md bg-surface-2 rounded-3xl border border-amber-500/40 p-6 text-white shadow-2xl space-y-4" onClick={e => e.stopPropagation()}>
+              <div className="flex items-center justify-between">
+                <div><h3 className="text-sm font-black">تغيير PIN المالك</h3><p className="text-[11px] text-neutral-400">يتطلب PIN الحالي ورمز Authenticator للتحقق</p></div>
+                <button onClick={() => setShowChangePinModal(false)} className="text-neutral-400 hover:text-white"><X className="w-4 h-4" /></button>
+              </div>
+              {pinUpdateSuccess ? <p className="text-sm text-emerald-400 text-center py-6">تم تغيير PIN بنجاح.</p> : (
+                <form onSubmit={handleChangeOwnerPin} className="space-y-3">
+                  <input type="password" required value={currentOwnerPin} onChange={e => setCurrentOwnerPin(e.target.value)} placeholder="PIN الحالي" autoComplete="current-password" className="w-full h-11 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" />
+                  <input type="password" required minLength={12} value={nextOwnerPin} onChange={e => setNextOwnerPin(e.target.value)} placeholder="PIN الجديد (12 خانة على الأقل)" autoComplete="new-password" className="w-full h-11 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" />
+                  <input inputMode="numeric" required maxLength={6} value={ownerTotpCode} onChange={e => setOwnerTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="رمز Authenticator" className="w-full h-11 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white text-center tracking-widest" />
+                  {pinUpdateError && <p className="text-xs text-rose-400">{pinUpdateError}</p>}
+                  <button disabled={pinUpdateBusy || !currentOwnerPin || nextOwnerPin.length < 12 || ownerTotpCode.length !== 6} className="w-full py-3 rounded-xl bg-amber-500 text-neutral-950 font-black text-xs disabled:opacity-50">{pinUpdateBusy ? 'جارٍ التحقق...' : 'تأكيد تغيير PIN'}</button>
+                </form>
+              )}
             </div>
           </div>
         )}
