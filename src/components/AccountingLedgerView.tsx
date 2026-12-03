@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   buildTrialBalanceRows, createDefaultChartOfAccounts, createJournalEntry, createReversalEntry,
   type LedgerAccount, type AccountingPeriod, type JournalEntry, type AccountType,
@@ -6,7 +6,7 @@ import {
 import { AccountingStatementsPanel } from './AccountingStatementsPanel';
 
 interface Props {
-  tenantId: string; branchId?: string; currentUserName: string; canManage: boolean;
+  tenantId: string; branchId?: string; currentUserName: string; canManage: boolean; licenseKey: string;
   accounts: LedgerAccount[]; periods: AccountingPeriod[]; entries: JournalEntry[];
   onSave: (updates: { accounts?: LedgerAccount[]; periods?: AccountingPeriod[]; entries?: JournalEntry[] }) => boolean;
 }
@@ -14,7 +14,7 @@ const money = (n: number) => n.toLocaleString('ar-EG', { minimumFractionDigits: 
 const today = () => new Date().toISOString().slice(0, 10);
 const typeLabel: Record<AccountType, string> = { asset: 'أصول', liability: 'التزامات', equity: 'حقوق ملكية', revenue: 'إيرادات', expense: 'مصروفات' };
 
-export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MAIN', currentUserName, canManage, accounts, periods, entries, onSave }) => {
+export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MAIN', currentUserName, canManage, licenseKey, accounts, periods, entries, onSave }) => {
   const currency = 'EGP';
   const [from, setFrom] = useState(today().slice(0, 4) + '-01-01');
   const [to, setTo] = useState(today().slice(0, 4) + '-12-31');
@@ -25,6 +25,19 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
   const [amount, setAmount] = useState('');
   const [showEntry, setShowEntry] = useState(false);
   const [notice, setNotice] = useState('');
+  const [drafts, setDrafts] = useState<any[]>([]);
+  const [workflowBusy, setWorkflowBusy] = useState(false);
+  const workflowRequest = async (payload: any, method: 'GET' | 'POST' = 'POST') => {
+    let token = '';
+    try { const raw = localStorage.getItem('malvia_user_session_v1'); token = String((raw ? JSON.parse(raw) : null)?.serverSessionToken || ''); } catch { token = ''; }
+    if (!licenseKey || !token) throw new Error('يلزم اتصال موثق بالمحل قبل تنفيذ دورة اعتماد القيود.');
+    const response = await fetch('/api/accounting-journals', { method, headers: { 'Content-Type':'application/json', 'x-license-key':licenseKey, Authorization:'Bearer ' + token }, ...(method === 'POST' ? { body:JSON.stringify(payload) } : {}) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || result.code || 'تعذر تنفيذ العملية.');
+    return result;
+  };
+  const refreshDrafts = async () => { try { const result = await workflowRequest({}, 'GET'); setDrafts(Array.isArray(result.drafts) ? result.drafts : []); } catch (error:any) { setNotice(error.message || 'تعذر تحميل المسودات.'); } };
+  useEffect(() => { void refreshDrafts(); }, [tenantId, licenseKey]);
 
   const currentPeriod = periods.find(p => p.status === 'open' && p.startDate <= today() && p.endDate >= today())
     || periods.find(p => p.status === 'open');
@@ -43,7 +56,7 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
     const ok = onSave({ ...(accounts.length ? {} : { accounts: chart }), ...(periods.length ? {} : { periods: [period] }) });
     setNotice(ok ? 'تم إنشاء دليل الحسابات والفترة المالية دون إنشاء أي أرصدة أو قيود.' : 'تعذر حفظ دليل الحسابات. لم يتم اعتماد أي تغيير.');
   };
-  const saveEntry = () => {
+  const saveEntry = async () => {
     setNotice('');
     if (!canManage) return;
     if (!currentPeriod) { setNotice('لا توجد فترة مالية مفتوحة تغطي تاريخ القيد.'); return; }
@@ -52,18 +65,26 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
     if (!Number.isFinite(value) || value <= 0 || !debitAccount || !creditAccount || debitAccount === creditAccount) {
       setNotice('أدخل مبلغاً صحيحاً وحسابين مختلفين.'); return;
     }
-    const manualId = 'manual:' + crypto.randomUUID();
-    const result = createJournalEntry({
-      tenantId, branchId, currency, postingId: manualId,
-      source: { type: 'manual.journal', id: manualId },
-      date: entryDate, periodId: currentPeriod.id, memo: memo.trim(),
-      lines: [{ accountId: debitAccount, debit: value, credit: 0 }, { accountId: creditAccount, debit: 0, credit: value }],
-      createdAt: new Date().toISOString(), createdBy: currentUserName,
-    }, activeAccounts, periods.length ? periods : [currentPeriod], entries);
-    if (result.error || !result.entry) { setNotice('تعذر إنشاء القيد: ' + (result.error || 'UNKNOWN')); return; }
-    const ok = onSave({ entries: [...entries, result.entry] });
-    if (!ok) { setNotice('فشل الحفظ. لم يتم اعتماد القيد.'); return; }
-    setMemo(''); setAmount(''); setShowEntry(false); setNotice('تم حفظ القيد المرحّل بنجاح.');
+    setWorkflowBusy(true);
+    try {
+      const result = await workflowRequest({ action:'create', date:entryDate, memo:memo.trim(), amount:value, debitAccountId:debitAccount, creditAccountId:creditAccount, branchId, currency, requestId:crypto.randomUUID() });
+      setDrafts(prev => [result.draft, ...prev]);
+      setMemo(''); setAmount(''); setShowEntry(false);
+      setNotice('تم حفظ القيد كمسودة على الخادم. أرسلها للمراجعة قبل الاعتماد والترحيل.');
+    } catch (error:any) { setNotice(error.message || 'تعذر حفظ المسودة.'); }
+    finally { setWorkflowBusy(false); }
+  };
+  const runDraftAction = async (action: 'submit' | 'approve' | 'post', draftId: string) => {
+    setWorkflowBusy(true); setNotice('');
+    try {
+      const result = await workflowRequest({ action, draftId, idempotencyKey:crypto.randomUUID() });
+      setDrafts(prev => prev.map(d => d.id === draftId ? result.draft : d));
+      if (action === 'post' && result.draft?.journalEntryId) {
+        setNotice('تم ترحيل القيد من الخادم. حدّث المزامنة لعرضه في دفتر القيود.');
+        window.dispatchEvent(new CustomEvent('malvia-sync-request'));
+      } else setNotice(action === 'submit' ? 'تم إرسال المسودة للمراجعة.' : 'تم اعتماد المسودة من المدير.');
+    } catch (error:any) { setNotice(error.message || 'تعذر تنفيذ الإجراء.'); }
+    finally { setWorkflowBusy(false); }
   };
   const reverseEntry = (entry: JournalEntry) => {
     if (!canManage || !currentPeriod) return;
@@ -100,9 +121,19 @@ export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MA
         <label className="text-xs text-slate-300">الحساب الدائن<select value={creditAccount} onChange={e=>setCreditAccount(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-800 p-2 text-white"><option value="">اختر الحساب</option>{activeAccounts.map(a=><option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}</select></label>
       </div>
       <label className="block text-xs text-slate-300">البيان<input value={memo} onChange={e=>setMemo(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-800 p-2 text-white" placeholder="سبب القيد والمستند المؤيد"/></label>
-      <div className="flex gap-2"><button onClick={saveEntry} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white">حفظ وترحيل القيد</button><button onClick={()=>setShowEntry(false)} className="rounded-lg bg-slate-700 px-4 py-2 text-sm text-white">إلغاء</button></div>
-      <p className="text-xs text-amber-300">يُرحّل القيد فور الحفظ. استخدمه فقط للعمليات التي لها مستند مؤيد، ولا تسجل به أرصدة افتتاحية غير مطابقة.</p>
+      <div className="flex gap-2"><button onClick={saveEntry} disabled={workflowBusy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white">حفظ كمسودة</button><button onClick={()=>setShowEntry(false)} className="rounded-lg bg-slate-700 px-4 py-2 text-sm text-white">إلغاء</button></div>
+      <p className="text-xs text-amber-300">لن يُرحّل القيد عند الحفظ. يلزم إرساله للمراجعة واعتماد مدير مختلف عن منشئه، ثم الترحيل الخادمي.</p>
     </div>}
+    <div className="rounded-xl border border-slate-700 bg-slate-900 p-4">
+      <div className="mb-3 flex items-center justify-between"><h3 className="font-bold text-white">مسودات القيود واعتماد المدير</h3><button disabled={workflowBusy} onClick={refreshDrafts} className="rounded-md border border-slate-600 px-3 py-1 text-xs text-slate-200">تحديث</button></div>
+      <div className="space-y-2">{drafts.map(draft => <article key={draft.id} className="rounded-lg border border-slate-700 bg-slate-800 p-3">
+        <div className="flex flex-wrap justify-between gap-2"><strong className="text-white">{draft.memo}</strong><span className="text-xs text-amber-300">{draft.status === 'draft' ? 'مسودة' : draft.status === 'pending_approval' ? 'بانتظار اعتماد المدير' : draft.status === 'approved' ? 'معتمد — بانتظار الترحيل' : 'مرحّل'}</span></div>
+        <div className="mt-1 text-xs text-slate-400">{draft.date} • {money(draft.lines?.reduce((sum:number,line:any)=>sum+line.debit,0)||0)} ج.م • {draft.createdBy}</div>
+        {draft.status === 'draft' && <button disabled={workflowBusy} onClick={()=>runDraftAction('submit',draft.id)} className="mt-2 rounded-md bg-blue-700 px-3 py-1 text-xs text-white">إرسال للمراجعة</button>}
+        {draft.status === 'pending_approval' && <button disabled={workflowBusy} onClick={()=>runDraftAction('approve',draft.id)} className="mt-2 rounded-md bg-amber-700 px-3 py-1 text-xs text-white">اعتماد المدير</button>}
+        {draft.status === 'approved' && <button disabled={workflowBusy} onClick={()=>runDraftAction('post',draft.id)} className="mt-2 rounded-md bg-emerald-700 px-3 py-1 text-xs text-white">ترحيل القيد المعتمد</button>}
+      </article>)}{!drafts.length && <p className="text-sm text-slate-400">لا توجد مسودات قيود حالياً.</p>}</div>
+    </div>
     <div className="rounded-xl border border-slate-700 bg-slate-900 p-4">
       <div className="mb-3 flex flex-wrap items-end gap-3"><div className="font-bold text-white">ميزان المراجعة</div><label className="text-xs text-slate-300">من<input type="date" value={from} onChange={e=>setFrom(e.target.value)} className="mt-1 block rounded-lg border border-slate-600 bg-slate-800 p-2 text-white"/></label><label className="text-xs text-slate-300">إلى<input type="date" value={to} onChange={e=>setTo(e.target.value)} className="mt-1 block rounded-lg border border-slate-600 bg-slate-800 p-2 text-white"/></label></div>
       <div className="overflow-x-auto"><table className="min-w-[1040px] w-full text-sm"><thead><tr className="border-b border-slate-700 text-slate-400"><th className="p-2 text-right" rowSpan={2}>كود</th><th className="p-2 text-right" rowSpan={2}>الحساب</th><th className="p-2" colSpan={2}>رصيد ما قبل الفترة</th><th className="p-2" colSpan={2}>حركة الفترة</th><th className="p-2" colSpan={2}>الرصيد الختامي</th></tr><tr className="border-b border-slate-700 text-slate-400"><th className="p-2">مدين</th><th className="p-2">دائن</th><th className="p-2">مدين</th><th className="p-2">دائن</th><th className="p-2">مدين</th><th className="p-2">دائن</th></tr></thead><tbody>{trialRows.map(r=><tr key={r.account.id} className="border-b border-slate-800 text-slate-200"><td className="p-2">{r.account.code}</td><td className="p-2">{r.account.name}</td><td className="p-2 text-center">{money(r.openingDebit)}</td><td className="p-2 text-center">{money(r.openingCredit)}</td><td className="p-2 text-center">{money(r.movementDebit)}</td><td className="p-2 text-center">{money(r.movementCredit)}</td><td className="p-2 text-center">{money(r.closingDebit)}</td><td className="p-2 text-center">{money(r.closingCredit)}</td></tr>)}{!trialRows.length&&<tr><td colSpan={8} className="p-6 text-center text-slate-400">لا توجد قيود مرحلة في الفترة المحددة. لا يعني ذلك أن الأرصدة التاريخية صفر.</td></tr>}</tbody><tfoot><tr className="border-t-2 border-slate-600 font-bold text-white"><td colSpan={2} className="p-2">الإجمالي</td><td className="p-2 text-center">{money(trialRows.reduce((s,r)=>s+r.openingDebit,0))}</td><td className="p-2 text-center">{money(trialRows.reduce((s,r)=>s+r.openingCredit,0))}</td><td className="p-2 text-center">{money(sumDebit)}</td><td className="p-2 text-center">{money(sumCredit)}</td><td className="p-2 text-center">{money(trialRows.reduce((s,r)=>s+r.closingDebit,0))}</td><td className="p-2 text-center">{money(trialRows.reduce((s,r)=>s+r.closingCredit,0))}</td></tr></tfoot></table></div>
