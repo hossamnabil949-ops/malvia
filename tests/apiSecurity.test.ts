@@ -61,4 +61,5 @@ finally { console.error = originalConsoleError; }
 assert.equal(serverLogCaptured, true);
 assert.equal(out.c, 500); assert.equal(out.b.code, 'INTERNAL'); assert.ok(!JSON.stringify(out.b).includes('secret'));
 sendError(res, new ApiError('RATE_LIMITED')); assert.equal(out.c, 429);
+sendError(res, new ApiError('LICENSE_INACTIVE')); assert.equal(out.c, 403); assert.equal(out.b.code, 'LICENSE_INACTIVE');
 console.log('api: كل الاختبارات نجحت');
