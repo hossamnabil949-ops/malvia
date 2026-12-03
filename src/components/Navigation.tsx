@@ -543,7 +543,7 @@ export const Navigation: React.FC<NavigationProps> = ({
         </header>
 
         {/* Page content */}
-        <main className="malvia-content flex-1 w-full max-w-[1600px] mx-auto p-3 sm:p-6">{children}</main>
+        <main className="malvia-content flex-1 min-h-0 w-full max-w-[1600px] mx-auto p-3 sm:p-6 touch-pan-y">{children}</main>
       </div>
 
       {/* ===== Mobile bottom navigation ===== */}
