@@ -211,10 +211,15 @@ export default function App() {
   const effectiveRole = liveEmployee?.role ?? currentUser?.role;
   const canManageCapital = effectiveRole === 'مدير عام' || effectiveRole === 'محاسب مالي';
   const effectivePermissions = liveEmployee?.permissions ?? currentUser?.permissions;
+  // صلاحيات الترخيص على مستوى المحل تسبق صلاحيات الموظف؛ القيمة القديمة غير المحددة تظل مفعّلة للتوافق.
+  const canUseInventoryFeature = activeTenant?.allowedFeatures?.canUseInventory !== false;
+  const inventoryTabs = ['inventory', 'lowstock', 'warehouses', 'tracking'];
   const simpleMode = Boolean(currentUser) && isSimpleCashier(effectiveRole, effectivePermissions);
-  const canAccessTab = (tab: string): boolean =>
-    !currentUser || (hasTabAccess(effectiveRole, effectivePermissions, tab) && (!simpleMode || SIMPLE_MODE_TABS.includes(tab)));
-  const canManageInventoryNow = !currentUser || hasTabAccess(effectiveRole, effectivePermissions, 'inventory');
+  const canAccessTab = (tab: string): boolean => {
+    if (inventoryTabs.includes(tab) && !canUseInventoryFeature) return false;
+    return !currentUser || (hasTabAccess(effectiveRole, effectivePermissions, tab) && (!simpleMode || SIMPLE_MODE_TABS.includes(tab)));
+  };
+  const canManageInventoryNow = canUseInventoryFeature && (!currentUser || hasTabAccess(effectiveRole, effectivePermissions, 'inventory'));
   const viewTab: ActiveTab | null = canAccessTab(currentTab) ? currentTab : null;
   useEffect(() => {
     // أي تحويل برمجي (بحث صوتي، أزرار سريعة...) لشاشة ممنوعة يرجع لأول شاشة مسموحة
@@ -237,6 +242,16 @@ export default function App() {
   const [showVoiceAssistant, setShowVoiceAssistant] = useState<boolean>(false);
   const [showInventoryAudit, setShowInventoryAudit] = useState<boolean>(false);
   const [showBarcodeStocktake, setShowBarcodeStocktake] = useState<boolean>(false);
+
+  // إغلاق أي نافذة مخزون مفتوحة فور تعطيل الميزة من لوحة المالك.
+  useEffect(() => {
+    if (!canUseInventoryFeature) {
+      setShowInventoryErrors(false);
+      setShowBarcodeStocktake(false);
+      setShowInventoryAudit(false);
+      setSelectedAuditPart(null);
+    }
+  }, [canUseInventoryFeature]);
   const [selectedAuditPart, setSelectedAuditPart] = useState<AutoPart | null>(null);
   const [selectedInvoiceForDetail, setSelectedInvoiceForDetail] = useState<Invoice | null>(null);
 
@@ -3419,8 +3434,8 @@ export default function App() {
         onOpenNotifications={() => setShowNotifications(true)}
         onOpenVoiceAssistant={() => setShowVoiceAssistant(true)}
         onOpenDeploymentGuide={() => setShowDeploymentGuide(true)}
-        onOpenInventoryAudit={() => setShowBarcodeStocktake(true)}
-        onOpenInventoryErrors={() => setShowInventoryErrors(true)}
+        onOpenInventoryAudit={() => { if (canUseInventoryFeature) setShowBarcodeStocktake(true); }}
+        onOpenInventoryErrors={() => { if (canUseInventoryFeature) setShowInventoryErrors(true); }}
         onOpenCarModels={() => setShowCarModels(true)}
         onOpenPhotoSharing={() => setShowPhotoSharing(true)}
         onOpenExcelModal={() => setShowExcelModal(true)}
@@ -3604,8 +3619,8 @@ export default function App() {
             }}
             onOpenPhotoSharing={() => setShowPhotoSharing(true)}
             onOpenExcelModal={() => setShowExcelModal(true)}
-            onOpenInventoryErrors={() => setShowInventoryErrors(true)}
-            onOpenBarcodeStocktake={() => setShowBarcodeStocktake(true)}
+            onOpenInventoryErrors={() => { if (canUseInventoryFeature) setShowInventoryErrors(true); }}
+            onOpenBarcodeStocktake={() => { if (canUseInventoryFeature) setShowBarcodeStocktake(true); }}
           />
         )}
 
@@ -4536,7 +4551,7 @@ export default function App() {
       {/* ===================== MODALS ===================== */}
 
       {/* 1. Inventory Errors & Discrepancies Modal */}
-      {showInventoryErrors && (
+      {canUseInventoryFeature && showInventoryErrors && (
         <InventoryErrorsModal
           isOpen={showInventoryErrors}
           onClose={() => setShowInventoryErrors(false)}
@@ -4558,7 +4573,7 @@ export default function App() {
       )}
 
       {/* 1b. جرد بالباركود */}
-      {showBarcodeStocktake && (
+      {canUseInventoryFeature && showBarcodeStocktake && (
         <BarcodeStocktakeModal
           isOpen={showBarcodeStocktake}
           onClose={() => setShowBarcodeStocktake(false)}
@@ -4763,7 +4778,7 @@ export default function App() {
       )}
 
       {/* 10. Inventory Audit Modal */}
-      {showInventoryAudit && (
+      {canUseInventoryFeature && showInventoryAudit && (
         <InventoryAuditModal
           part={selectedAuditPart}
           isOpen={showInventoryAudit}
