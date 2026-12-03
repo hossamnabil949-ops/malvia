@@ -87,7 +87,7 @@ export default async function handler(req: any, res: any) {
         createdBy: actor.name, createdByRole: actor.role,
       };
       const nextRequests = [request, ...requests];
-      const nextAudit = [{ id: id + ':REQUESTED', requestId: id, action: 'requested', actorId: actor.id, actorName: actor.name, actorRole: actor.role, at: now, fingerprint: loaded.fingerprint }, ...audit];
+      const nextAudit = [...audit, { id: id + ':REQUESTED', requestId: id, action: 'requested', actorId: actor.id, actorName: actor.name, actorRole: actor.role, at: now, fingerprint: loaded.fingerprint }];
       const operations = [
         { resource: 'accountingRepairRequests', data: nextRequests, baseVersion: Number(requestRow?.version || 0) },
         { resource: 'accountingRepairAudit', data: nextAudit, baseVersion: Number(auditRow?.version || 0) },
@@ -111,7 +111,7 @@ export default async function handler(req: any, res: any) {
       const now = new Date().toISOString();
       const updated = { ...current, status: 'approved', approvedAt: now, approvedById: actor.id, approvedBy: actor.name, approvedByRole: actor.role };
       const nextRequests = [...requests]; nextRequests[index] = updated;
-      const nextAudit = [{ id: requestId + ':APPROVED', requestId, action: 'approved', actorId: actor.id, actorName: actor.name, actorRole: actor.role, at: now, fingerprint: loaded.fingerprint }, ...audit];
+      const nextAudit = [...audit, { id: requestId + ':APPROVED', requestId, action: 'approved', actorId: actor.id, actorName: actor.name, actorRole: actor.role, at: now, fingerprint: loaded.fingerprint }];
       const operations = [
         { resource: 'accountingRepairRequests', data: nextRequests, baseVersion: Number(requestRow?.version || 0) },
         { resource: 'accountingRepairAudit', data: nextAudit, baseVersion: Number(auditRow?.version || 0) },
@@ -135,13 +135,13 @@ export default async function handler(req: any, res: any) {
       const nextEntries = [...loaded.accountingJournalEntries, entry];
       const updated = { ...current, status: 'posted', postedAt: now, postedById: actor.id, postedBy: actor.name, journalEntryId: entry.id };
       const nextRequests = [...requests]; nextRequests[index] = updated;
-      const nextAudit = [{ id: requestId + ':POSTED', requestId, action: 'posted', actorId: actor.id, actorName: actor.name, actorRole: actor.role, at: now, fingerprint: loaded.fingerprint, journalEntryId: entry.id }, ...audit];
-      const operations: Array<{ resource: string; data: unknown; baseVersion: number }> = [
+      const nextAudit = [...audit, { id: requestId + ':POSTED', requestId, action: 'posted', actorId: actor.id, actorName: actor.name, actorRole: actor.role, at: now, fingerprint: loaded.fingerprint, journalEntryId: entry.id }];
+      const operations: Array<{ resource: string; data: unknown; baseVersion: number; checkOnly?: boolean }> = [
         { resource: 'accountingJournalEntries', data: nextEntries, baseVersion: Number(loaded.docs.accountingJournalEntries.version || 0) },
         { resource: 'accountingRepairRequests', data: nextRequests, baseVersion: Number(requestRow?.version || 0) },
         { resource: 'accountingRepairAudit', data: nextAudit, baseVersion: Number(auditRow?.version || 0) },
         ...resources.filter(resource => resource !== 'accountingJournalEntries').map(resource => ({
-          resource, data: loaded.docs[resource].data, baseVersion: Number(loaded.docs[resource].version || 0),
+          resource, data: loaded.docs[resource].data, baseVersion: Number(loaded.docs[resource].version || 0), checkOnly: true,
         })),
       ];
       const result = await commitSyncBatch(tenant, 'accounting-repair:post:' + requestId, hash(operations), operations);
