@@ -46,7 +46,7 @@ export default async function handler(req: any, res: any) {
     rateLimit('accounting-repairs:' + clientIp(req), 60, 60_000);
     const license = await findLicense(licenseKey);
     if (!isBackupLicenseActive(license)) return res.status(403).json({ code: 'LICENSE_INVALID' });
-    const bearer = String(req.headers.authorization || '').match(/^Bearer\\s+(.+)$/i)?.[1] || '';
+    const bearer = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
     if (!bearer) return res.status(401).json({ code: 'EMPLOYEE_SESSION_REQUIRED' });
     const tenant = String(license.tenantId);
     const employee = await getAuthenticatedEmployee(tenant, createHash('sha256').update(bearer).digest('hex'));
