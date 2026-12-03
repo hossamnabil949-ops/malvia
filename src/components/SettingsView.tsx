@@ -446,7 +446,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {activeTab === 'integrity' ? (
-        <DataIntegrityPanel {...integrityData} isGeneralManager={isGeneralManager} />
+        <DataIntegrityPanel {...integrityData} isGeneralManager={isGeneralManager} licenseKey={activeLicense?.licenseKey || ''} />
       ) : activeTab === 'profile' ? (
         <div className="space-y-6">
           <BackupCard
