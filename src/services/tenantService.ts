@@ -530,8 +530,8 @@ export async function authenticateShopUser(
   // "admin" is the stable owner login alias. Older browser caches may not contain
   // the current cloud owner row; in that case defer identity/password validation
   // to the server rather than rejecting the owner against stale local employees.
-  const requiresCloudOwnerAuth = cleanUser === 'admin' && !matchedEmp;
-  if (requiresCloudOwnerAuth) {
+  const requiresCloudOwnerAuth = cleanUser === 'admin';
+  if (requiresCloudOwnerAuth && !matchedEmp) {
     if (typeof navigator === 'undefined' || !navigator.onLine) {
       return { success: false, message: 'يلزم الاتصال بالإنترنت للتحقق من حساب المالك admin بأمان.', employees };
     }
