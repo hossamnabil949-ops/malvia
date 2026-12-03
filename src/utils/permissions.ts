@@ -50,16 +50,16 @@ const P = (over: Partial<EmployeePermissions>): EmployeePermissions => ({
   canSellPos: false, canManageInventory: false, canManagePurchases: false,
   canManageTreasury: false, canViewReports: false, canManageSettings: false, canManagePartners: false,
   canViewCashBalances: false, canRegisterCheques: false, canManageChequeLifecycle: false,
-  canManageExpenses: false, canReceivePurchases: false,
+  canManageExpenses: false, canReceivePurchases: false, canPostAccountingJournal: false,
   ...over,
 });
 
 /** صلاحيات مقترحة لكل وظيفة (يمكن تعديلها يدوياً بعد التطبيق). */
 export const ROLE_PRESETS: Record<Employee['role'], EmployeePermissions> = {
-  'مدير عام': P({ canSellPos: true, canManageInventory: true, canManagePurchases: true, canManageTreasury: true, canViewReports: true, canManageSettings: true, canManagePartners: true }),
+  'مدير عام': P({ canSellPos: true, canManageInventory: true, canManagePurchases: true, canManageTreasury: true, canViewReports: true, canManageSettings: true, canManagePartners: true, canPostAccountingJournal: true }),
   'كاشير مبيعات': P({ canSellPos: true, canViewCashBalances: true, canRegisterCheques: true, simpleCashierMode: true }),
   'أمين مستودع': P({ canManageInventory: true }),
-  'محاسب مالي': P({ canManageTreasury: true, canViewReports: true }),
+  'محاسب مالي': P({ canManageTreasury: true, canViewReports: true, canPostAccountingJournal: true }),
   'مسؤول مشتريات': P({ canManagePurchases: true, canReceivePurchases: true }),
   'مشرف ورشة': P({ canSellPos: true }),
 };
