@@ -366,8 +366,8 @@ ${window.location.origin}`;
               </div>
             </div>
 
-            <div className="rounded-2xl border border-neutral-800 overflow-hidden bg-surface-2">
-              <table className="w-full text-right text-xs text-neutral-300">
+            <div className="rounded-2xl border border-neutral-800 overflow-x-auto bg-surface-2">
+              <table className="min-w-[1180px] w-full text-right text-xs text-neutral-300">
                 <thead className="bg-surface-1 text-neutral-400 text-[11px] border-b border-neutral-800">
                   <tr>
                     <th className="p-3.5">اسم المحل / الشركة</th>
@@ -504,10 +504,11 @@ ${window.location.origin}`;
                             >إغلاق</button>
                             <button
                               onClick={() => setBackupLicense(lic)}
-                              className="p-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 text-[11px]"
+                              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/40 text-sky-200 text-[10px] font-bold whitespace-nowrap"
                               title="النسخ الاحتياطية واسترجاع بيانات المحل"
                             >
                               <DatabaseBackup className="w-3.5 h-3.5" />
+                              <span>نسخ احتياطي</span>
                             </button>
 
                             {!isCurrent && (
