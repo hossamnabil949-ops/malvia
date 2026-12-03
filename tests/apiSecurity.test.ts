@@ -20,6 +20,7 @@ assert.equal(isBackupImportEnabled('tenant-a', [{ tenantId: 'tenant-b', enabled:
 assert.equal(isBackupImportEnabled('tenant-a', [{ tenantId: 'tenant-a', enabled: false }]), false);
 assert.equal(hasAccountingJournalPostPermission({ role: 'مدير عام', permissions: {} }), true);
 assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: { canPostAccountingJournal: true } }), true);
+assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: ['canPostAccountingJournal'] }), true);
 assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: { canPostAccountingJournal: false, canManageTreasury: true } }), false);
 assert.equal(hasAccountingJournalPostPermission({ role: 'كاشير مبيعات', permissions: { canManageTreasury: true } }), false);
 assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: { canManageTreasury: true } }), true, 'legacy accountant access remains until explicit setting is saved');
