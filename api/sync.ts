@@ -4,10 +4,12 @@
 import { getAll, getOne, putIfVersion, getAuthenticatedEmployee } from './_db.js';
 import { createHash } from 'node:crypto';
 import accountingJournalsHandler from '../src/server/accountingJournals.js';
+import accountingRepairWorkflowHandler from '../src/server/accountingRepairWorkflow.js';
 import { ApiError, clientIp, findLicense, hasAccountingJournalPostPermission, isBackupLicenseActive, rateLimit, sendError, validateSyncBody } from './_security.js';
 
 export default async function handler(req: any, res: any) {
   if (String(req.query?.workflow || '') === 'accounting-journals') return accountingJournalsHandler(req, res);
+  if (String(req.query?.workflow || '') === 'accounting-repairs') return accountingRepairWorkflowHandler(req, res);
   let phase = 'start';
   let resource = '';
   try {
@@ -33,6 +35,8 @@ export default async function handler(req: any, res: any) {
       const docs = await getAll(tenant);
       // Drafts are private workflow records; they are fetched only through the approval endpoint.
       delete docs.accountingJournalDrafts;
+      delete docs.accountingRepairRequests;
+      delete docs.accountingRepairAudit;
       return res.status(200).json({ tenant: lic, docs });
     }
     if (req.method === 'POST') {
