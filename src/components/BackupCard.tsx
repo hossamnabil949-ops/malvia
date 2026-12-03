@@ -1,23 +1,28 @@
 import React, { useState } from 'react';
 import { DatabaseBackup, Download, Loader2, ShieldCheck } from 'lucide-react';
-import { downloadJsonFile, exportShopBackup } from '../services/syncService';
+import { downloadJsonFile, exportShopBackup, importShopBackup } from '../services/syncService';
 
 interface BackupCardProps {
   tenantId?: string;
   licenseKey?: string;
   companyName?: string;
+  employeeSessionToken?: string;
 }
 
-export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, companyName }) => {
+export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, companyName, employeeSessionToken }) => {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [inspection, setInspection] = useState<{ fileName: string; exportedAt: string; company?: string; tenantId?: string; source?: string; backupId?: number; backupKind?: string; resources: Array<{ name: string; count: number }>; total: number; warnings: string[] } | null>(null);
   const [inspectError, setInspectError] = useState<string | null>(null);
+  const [parsedBackup, setParsedBackup] = useState<any | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const handleInspectFile = async (file?: File) => {
     setInspection(null);
     setInspectError(null);
+    setParsedBackup(null);
+    setSelectedFile(file || null);
     if (!file) return;
     if (file.size > 100 * 1024 * 1024) {
       setInspectError('حجم الملف أكبر من الحد المسموح للفحص (100 ميجابايت).');
@@ -53,6 +58,7 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
       if (isOwnerBackup && !parsed.company) warnings.push('نسخة المالك لا تتضمن اسم الشركة؛ تم التعرف على المحل من معرفه الداخلي فقط. طابقه مع المحل المحدد في شاشة المالك.');
       if (parsed.source === 'device') warnings.push('هذه نسخة محلية من الجهاز وقد لا تشمل أحدث بيانات السحابة.');
 
+      setParsedBackup(parsed);
       setInspection({
         fileName: file.name,
         exportedAt,
@@ -92,6 +98,31 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
           ? 'تم تحميل نسخة كاملة من بيانات المحل الحالية.'
           : 'لا يوجد اتصال بالإنترنت، فتم تحميل النسخة المحفوظة على هذا الجهاز.',
     });
+  };
+
+  const handleImport = async () => {
+    if (!tenantId || !licenseKey || !employeeSessionToken || !parsedBackup || !selectedFile) {
+      setMsg({ ok: false, text: 'يلزم ترخيص نشط وجلسة مدير المحل قبل الاستيراد.' });
+      return;
+    }
+    if (selectedFile.size > 3 * 1024 * 1024) {
+      setMsg({ ok: false, text: 'حجم الملف أكبر من الحد الآمن الحالي للاستيراد (3 ميجابايت).' });
+      return;
+    }
+    const sourceTenant = String(parsedBackup.tenantId || parsedBackup.tenant || '');
+    if (!sourceTenant || sourceTenant !== tenantId) {
+      setMsg({ ok: false, text: 'النسخة لا تخص المحل المفتوح حاليًا؛ تم منع الاستيراد.' });
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    const result = await importShopBackup(tenantId, licenseKey, employeeSessionToken, parsedBackup);
+    setBusy(false);
+    if (result.ok) {
+      setMsg({ ok: true, text: `تم استيراد ${result.resources || 0} قسم بيانات. أُنشئت نسخة أمان قبل الاستيراد (رقم ${result.preImportId ?? 'غير متاح'}). أغلق التطبيق وافتحه مجددًا على الأجهزة المتصلة.` });
+    } else {
+      setMsg({ ok: false, text: result.error || 'تعذر استيراد النسخة.' });
+    }
   };
 
   return (
@@ -137,7 +168,7 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
           <div className="rounded-xl border border-neutral-700 bg-neutral-900/60 p-3 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <strong className="text-sm text-white">نتيجة فحص الملف</strong>
-              <span className="text-[10px] text-emerald-300">قراءة محلية فقط</span>
+              <span className="text-[10px] text-emerald-300">فحص محلي قبل الاستيراد</span>
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs text-neutral-300">
               <div>الملف: <b className="break-all">{inspection.fileName}</b></div>
@@ -156,7 +187,13 @@ export const BackupCard: React.FC<BackupCardProps> = ({ tenantId, licenseKey, co
               </table>
             </div>
             {inspection.warnings.map((warning, i) => <div key={i} className="text-xs text-amber-200 bg-amber-950/30 border border-amber-500/20 rounded-lg p-2">{warning}</div>)}
-            <p className="text-xs text-neutral-400">لم يتم الاستيراد. هذه معاينة أولية لهيكل JSON وعدد العناصر فقط، وليست تدقيقًا محاسبيًا أو تحققًا من سلامة العلاقات.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={handleImport} disabled={busy || !parsedBackup || !employeeSessionToken || !tenantId || !licenseKey || selectedFile?.size > 3 * 1024 * 1024 || Boolean(inspection.warnings.some(w => w.includes('معرف محل مختلف')))} className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-xs font-black">
+                {busy ? 'جارٍ الاستيراد...' : 'استيراد النسخة إلى هذا المحل'}
+              </button>
+              <span className="text-[11px] text-neutral-400">يتطلب موافقة مالك MALVIA المسبقة، ويُنفّذه مدير المحل فقط. الحد الحالي 3 ميجابايت.</span>
+            </div>
+            <p className="text-xs text-neutral-400">راجع اسم المحل والأقسام قبل الاستيراد. الاستيراد يستبدل بيانات المحل الحالية بعد أخذ نسخة أمان.</p>
           </div>
         )}
       </div>
