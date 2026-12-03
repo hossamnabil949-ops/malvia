@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, ShieldCheck, RefreshCw } from 'lucide-react';
 import { scanDataIntegrity, type IntegrityInput, type IntegrityIssue } from '../utils/dataIntegrity';
 import { buildAccountingRepairPreview } from '../utils/accountingRepairPreview';
@@ -13,6 +13,7 @@ const severityClass: Record<IntegrityIssue['severity'], string> = {
   info: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
 };
 export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, ...data }) => {
+  const [expandedRepairId, setExpandedRepairId] = useState<string | null>(null);
   const issues = useMemo(() => scanDataIntegrity(data), [data]);
   const critical = issues.filter(x => x.severity === 'critical').length;
   const warnings = issues.filter(x => x.severity === 'warning').length;
@@ -51,9 +52,17 @@ export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, ...data 
         <div className="flex justify-between gap-2"><b className="text-white">{item.documentNumber}</b><span className={item.status === 'ready' ? 'text-emerald-300' : item.status === 'blocked' ? 'text-amber-300' : 'text-neutral-400'}>{item.status === 'ready' ? 'جاهز' : item.status === 'blocked' ? 'محجوب للمراجعة' : 'موجود بالفعل'}</span></div>
         <div className="text-neutral-400">{item.sourceType} · {item.amount.toLocaleString('en-US')} ج.م</div>
         {item.reason && <div className="text-amber-200">سبب الحجب: {item.reason}</div>}
-        {item.proposedEntry && <div className="text-neutral-400">عدد بنود القيد: {item.proposedEntry.lines.length} · القيد متوازن: {Math.abs(item.proposedEntry.lines.reduce((s,l)=>s+l.debit,0)-item.proposedEntry.lines.reduce((s,l)=>s+l.credit,0)) < 0.01 ? 'نعم' : 'لا'}</div>}
+        {item.proposedEntry && <>
+          <div className="text-neutral-400">عدد بنود القيد: {item.proposedEntry.lines.length} · القيد متوازن: {Math.abs(item.proposedEntry.lines.reduce((s,l)=>s+l.debit,0)-item.proposedEntry.lines.reduce((s,l)=>s+l.credit,0)) < 0.01 ? 'نعم' : 'لا'}</div>
+          <button type="button" onClick={() => setExpandedRepairId(expandedRepairId === item.sourceType + ':' + item.sourceId ? null : item.sourceType + ':' + item.sourceId)} className="mt-2 rounded-lg border border-sky-500/50 px-3 py-2 text-xs font-bold text-sky-200">{expandedRepairId === item.sourceType + ':' + item.sourceId ? 'إخفاء تفاصيل المراجعة' : 'مراجعة تفاصيل القيد المقترح'}</button>
+          {expandedRepairId === item.sourceType + ':' + item.sourceId && <div className="mt-2 space-y-1 rounded-lg border border-neutral-700 bg-neutral-950/70 p-3">
+            <div className="mb-2 font-bold text-white">تفاصيل للقراءة فقط — {item.proposedEntry.memo}</div>
+            {item.proposedEntry.lines.map((line,index) => <div key={line.accountId + ':' + index} className="flex flex-wrap justify-between gap-2 border-b border-neutral-800 py-2 text-neutral-300"><span>{line.accountId}</span><span>مدين: {line.debit.toLocaleString('en-US')} · دائن: {line.credit.toLocaleString('en-US')}</span></div>)}
+            <div className="pt-1 text-[11px] text-amber-200">هذه معاينة غير معتمدة. لا يوجد إجراء حفظ أو ترحيل من هذه الشاشة حتى اكتمال مسار التصحيح الخادمي المستقل.</div>
+          </div>}
+        </>}
       </article>)}
-      <p className="text-[11px] leading-5 text-amber-200">لا يوجد زر ترحيل في هذه المرحلة. اعتماد المدير ومسار الحفظ الخادمي المحمي يجب تنفيذهما واختبارهما قبل كتابة أي قيد.</p>
+      <p className="text-[11px] leading-5 text-amber-200">يمكن مراجعة تفاصيل القيد المقترح هنا للقراءة فقط. لم يتم تفعيل طلب الاعتماد أو الترحيل من هذه الشاشة بعد؛ لن نسمح بإنشاء مسودة من بيانات الواجهة قبل أن يعيد الخادم بناء القيد من المستند الأصلي ويتحقق من عدم وجود قيد سابق.</p>
     </section>}
     <div className="space-y-3">
       {issues.map(item => <article key={item.id} className={`rounded-2xl border p-4 space-y-2 ${severityClass[item.severity]}`}>
@@ -73,7 +82,7 @@ export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, ...data 
       </article>)}
     </div>
     <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-xs leading-6 text-amber-100">
-      <b>ضمان الحماية:</b> هذا الإصدار للفحص والإظهار فقط. لا يحذف أو يعدّل أو يعيد ترحيل أي فاتورة أو حركة أو قيد. مرحلة اعتماد التصحيحات الآمنة وسجل موافقات المدير ستُفعّل بعد إضافة مسار مراجعة خادمي محمي واختباره.
+      <b>ضمان الحماية:</b> فحص سلامة البيانات ومعاينة القيود للقراءة فقط. تفاصيل القيد المقترح لا تعني اعتماده. لا تُعدّل هذه الشاشة المستندات أو القيود التاريخية، ولا تسمح بالترحيل. طلب التصحيح واعتماد مدير مختلف والترحيل لن يُفعّلوا قبل اكتمال التحقق الخادمي من المستند الأصلي ومنع التكرار وتسجيل الموافقات.
     </div>
   </section>;
 };
