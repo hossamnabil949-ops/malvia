@@ -3950,7 +3950,7 @@ export default function App() {
             accountingAccounts={accountingAccounts}
             accountingPeriods={accountingPeriods}
             accountingJournalEntries={accountingJournalEntries}
-            canManageAccounting={effectiveRole === 'مدير عام' || effectiveRole === 'محاسب مالي' || Boolean(effectivePermissions?.canManageTreasury)}
+            canManageAccounting={effectiveRole === 'مدير عام' || Boolean(effectivePermissions?.canPostAccountingJournal ?? (effectiveRole === 'محاسب مالي' && effectivePermissions?.canManageTreasury))}
             onSaveAccounting={(updates) => {
               if (!activeTenant?.tenantId) return false;
               const saved = persistChanges({
