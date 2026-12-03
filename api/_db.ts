@@ -31,6 +31,35 @@ export async function init() {
         updated_at timestamptz not null default now(),
         primary key (tenant, resource)
       )`;
+      await q`create or replace function malvia_guard_accounting_repair_audit()
+      returns trigger language plpgsql as $
+      declare v_old_len integer; v_new_len integer; v_index integer;
+      begin
+        if TG_OP = 'DELETE' then
+          if OLD.resource = 'accountingRepairAudit' then
+            raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE';
+          end if;
+          return OLD;
+        end if;
+        if OLD.resource = 'accountingRepairAudit' then
+          if NEW.resource <> OLD.resource or jsonb_typeof(OLD.data) <> 'array' or jsonb_typeof(NEW.data) <> 'array' then
+            raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE';
+          end if;
+          v_old_len := jsonb_array_length(OLD.data);
+          v_new_len := jsonb_array_length(NEW.data);
+          if v_new_len < v_old_len then raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE'; end if;
+          for v_index in 0..v_old_len-1 loop
+            if OLD.data->v_index is distinct from NEW.data->v_index then
+              raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE';
+            end if;
+          end loop;
+        end if;
+        return NEW;
+      end $`;
+      await q`drop trigger if exists malvia_accounting_repair_audit_append_only on malvia_docs`;
+      await q`create trigger malvia_accounting_repair_audit_append_only
+        before update or delete on malvia_docs
+        for each row execute function malvia_guard_accounting_repair_audit()`;
       await q`create table if not exists malvia_backups (
         id bigserial primary key,
         tenant text not null,
@@ -285,6 +314,11 @@ export async function init() {
         -- All checks passed: all document writes happen in this one database transaction.
         for v_op in select value from jsonb_array_elements(p_ops) loop
           v_resource := v_op->>'resource'; v_data := v_op->'data'; v_base := coalesce((v_op->>'baseVersion')::bigint,0);
+          if coalesce((v_op->>'checkOnly')::boolean,false) then
+            select version into v_version from malvia_docs where tenant=p_tenant and resource=v_resource;
+            v_versions := v_versions || jsonb_build_object(v_resource,coalesce(v_version,0));
+            continue;
+          end if;
           if v_base=0 then
             insert into malvia_docs(tenant,resource,data,version) values(p_tenant,v_resource,v_data,1);
             v_version := 1;
