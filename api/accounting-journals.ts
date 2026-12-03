@@ -5,7 +5,11 @@ import { createJournalEntry } from '../src/utils/accountingCore.js';
 
 const isManager = (employee: any) => ['مدير عام','ADMIN','OWNER','SUPER_ADMIN'].includes(String(employee?.role || '').trim().toUpperCase())
   || String(employee?.username || '').trim().toLowerCase() === 'admin';
-const canDraft = (employee: any) => {\n  const p = employee?.permissions;\n  return isManager(employee) || employee?.role === 'محاسب مالي'\n    || (Array.isArray(p) ? p.includes('canPostAccountingJournal') : p?.canPostAccountingJournal === true);\n};
+const canDraft = (employee: any) => {
+  const p = employee?.permissions;
+  return isManager(employee) || employee?.role === 'محاسب مالي'
+    || (Array.isArray(p) ? p.includes('canPostAccountingJournal') : p?.canPostAccountingJournal === true);
+};
 const canPost = (employee: any) => { const p = employee?.permissions; return isManager(employee) || (Array.isArray(p) ? p.includes('canPostAccountingJournal') : p?.canPostAccountingJournal === true); };
 
 export default async function handler(req: any, res: any) {
@@ -38,12 +42,14 @@ export default async function handler(req: any, res: any) {
     const periods: any[] = Array.isArray(periodsRow?.data) ? periodsRow!.data as any[] : [];
     const entries: any[] = Array.isArray(entriesRow?.data) ? entriesRow!.data as any[] : [];
     const operations: any[] = [];
-    let responseDraft: any;\n    let responseJournalEntry: any = null;
+    let responseDraft: any;
+    let responseJournalEntry: any = null;
 
     if (action === 'create') {
       const { date, memo, debitAccountId, creditAccountId, amount, branchId = 'MAIN', currency = 'EGP' } = body;
       const value = Number(amount);
-      const parsedDate = typeof date === 'string' ? new Date(date + 'T00:00:00.000Z') : new Date(NaN);\n      const dateOk = typeof date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === date;
+      const parsedDate = typeof date === 'string' ? new Date(date + 'T00:00:00.000Z') : new Date(NaN);
+      const dateOk = typeof date === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === date;
       const period = periods.find(p => p.tenantId === tenant && p.branchId === branchId && String(p.currency).toUpperCase() === String(currency).toUpperCase() && p.status === 'open' && date >= p.startDate && date <= p.endDate);
       const debit = accounts.find(a => a.id === debitAccountId && a.tenantId === tenant && a.branchId === branchId && a.active);
       const credit = accounts.find(a => a.id === creditAccountId && a.tenantId === tenant && a.branchId === branchId && a.active);
@@ -81,7 +87,8 @@ export default async function handler(req: any, res: any) {
           createdAt:new Date().toISOString(), createdBy:actorName,
         }, accounts, periods, entries);
         if (result.error || !result.entry) return res.status(400).json({ code:'ACCOUNTING_POST_VALIDATION_FAILED', detail:result.error });
-        responseJournalEntry = result.entry;\n        responseDraft = { ...current, status:'posted', postedAt:new Date().toISOString(), postedById:actorId, postedBy:actorName, journalEntryId:result.entry.id };
+        responseJournalEntry = result.entry;
+        responseDraft = { ...current, status:'posted', postedAt:new Date().toISOString(), postedById:actorId, postedBy:actorName, journalEntryId:result.entry.id };
         nextDrafts[index] = responseDraft;
         operations.push({ resource:'accountingJournalEntries', data:[...entries, result.entry], baseVersion:Number(entriesRow?.version || 0) });
       } else return res.status(400).json({ code:'ACCOUNTING_ACTION_INVALID' });
