@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { SupermarketProduct } from './types/supermarket';
 import { validateSupermarketProduct } from './utils/supermarketUnits';
+import { addSupermarketCartItem, summarizeSupermarketCart, updateSupermarketCartQuantity, type SupermarketCartItem } from './utils/supermarketCart';
 
 const STORAGE_KEY = 'malvia.supermarket.preview.catalog.v1';
 const money = (n: number) => new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 2 }).format(n);
@@ -29,6 +30,7 @@ export default function SupermarketApp() {
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [cart, setCart] = useState<SupermarketCartItem[]>([]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
@@ -38,6 +40,15 @@ export default function SupermarketApp() {
     [p.name, p.sku, p.categoryId, ...p.barcodes].join(' ').toLowerCase().includes(query.trim().toLowerCase())
   ), [products, query]);
 
+  const cartSummary = useMemo(() => summarizeSupermarketCart(cart, products), [cart, products]);
+  const addToCart = (productId: string, unitCode: string) => {
+    try { setCart(prev => addSupermarketCartItem(prev, products, productId, unitCode)); setNotice('تمت إضافة الصنف إلى سلة الكاشير التجريبية.'); }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'تعذرت إضافة الصنف للسلة.'); }
+  };
+  const changeCartQuantity = (productId: string, unitCode: string, quantity: number) => {
+    try { setCart(prev => updateSupermarketCartQuantity(prev, productId, unitCode, quantity)); }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'كمية غير صحيحة.'); }
+  };
   const resetForm = () => { setForm(emptyForm); setEditingId(null); setShowForm(false); };
   const startEdit = (p: SupermarketProduct) => {
     const pack = p.packages[0];
@@ -172,13 +183,26 @@ export default function SupermarketApp() {
           <div className="flex flex-wrap gap-2"><button type="submit" className="rounded-xl bg-emerald-400 px-6 py-3 font-extrabold text-slate-950">حفظ الصنف</button><button type="button" onClick={resetForm} className="rounded-xl border border-slate-600 px-6 py-3">إلغاء</button></div>
         </form>}
 
+        <section className="space-y-3 rounded-2xl border border-sky-400/30 bg-slate-900 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 className="text-lg font-extrabold text-sky-300">الكاشير التجريبي</h2><p className="text-xs text-slate-400">سلة محلية للحساب فقط؛ لا تخصم المخزون ولا تنشئ فاتورة أو قيدًا ماليًا.</p></div>
+            <span className="rounded-full bg-slate-950 px-3 py-1 text-sm">{cartSummary.lines.length} بند</span>
+          </div>
+          {cartSummary.lines.length === 0 ? <p className="rounded-xl bg-slate-950 p-4 text-center text-sm text-slate-400">أضف الأصناف من القائمة بالأسفل لتجربة البيع.</p> :
+            <div className="space-y-2">{cartSummary.lines.map(line => <div key={line.productId + ':' + line.unitCode} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-950 p-3">
+              <div><p className="font-bold">{line.productName}</p><p className="text-xs text-slate-400">{unitLabel(line.unitCode)} · {money(line.unitPrice)} للوحدة</p></div>
+              <div className="flex items-center gap-2"><button onClick={() => changeCartQuantity(line.productId, line.unitCode, line.quantity - 1)} className="h-8 w-8 rounded-lg border border-slate-700">−</button><span className="min-w-8 text-center font-bold">{line.quantity}</span><button onClick={() => changeCartQuantity(line.productId, line.unitCode, line.quantity + 1)} className="h-8 w-8 rounded-lg border border-slate-700">+</button><strong className="min-w-24 text-left">{money(line.lineTotal)}</strong><button onClick={() => changeCartQuantity(line.productId, line.unitCode, 0)} className="rounded-lg border border-rose-500/40 px-2 py-1 text-xs text-rose-300">حذف</button></div>
+            </div>)}</div>}
+          <div className="flex flex-wrap items-center justify-between border-t border-slate-700 pt-3"><span className="font-bold">الإجمالي التجريبي</span><strong className="text-xl text-emerald-300">{money(cartSummary.total)}</strong><button onClick={() => setCart([])} disabled={!cart.length} className="rounded-lg border border-slate-600 px-3 py-2 text-sm disabled:opacity-40">تفريغ السلة</button></div>
+        </section>
+
         <div className="space-y-3">
           <div className="flex items-center justify-between"><h2 className="text-lg font-extrabold">قائمة الأصناف</h2><span className="text-sm text-slate-400">{filtered.length} صنف</span></div>
           {filtered.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-700 p-10 text-center text-slate-400">{products.length ? 'لا توجد نتائج مطابقة للبحث.' : 'لم تتم إضافة أصناف بعد. ابدأ بإضافة أول صنف.'}</div> :
             filtered.map(p => <article key={p.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                 <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-extrabold">{p.name}</h3><span className={p.active ? 'rounded-full bg-emerald-400/10 px-2 py-1 text-xs text-emerald-300' : 'rounded-full bg-slate-700 px-2 py-1 text-xs text-slate-300'}>{p.active ? 'نشط' : 'موقوف'}</span>{p.weighed && <span className="rounded-full bg-sky-400/10 px-2 py-1 text-xs text-sky-300">موزون</span>}</div><p className="mt-1 text-xs text-slate-400">{p.sku} · {p.categoryId} · {p.barcodes.join(' / ') || 'بدون باركود'}</p></div>
-                <div className="flex gap-2"><button onClick={() => startEdit(p)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm">تعديل</button><button onClick={() => toggleActive(p.id)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm">{p.active ? 'إيقاف' : 'تفعيل'}</button></div>
+                <div className="flex flex-wrap gap-2"><button onClick={() => addToCart(p.id, p.baseUnit)} disabled={!p.active || p.salePriceByUnit[p.baseUnit] === undefined} className="rounded-lg bg-sky-400 px-3 py-2 text-sm font-bold text-slate-950 disabled:opacity-40">بيع ${unitLabel(p.baseUnit)}</button>{p.packages.filter(pack => pack.saleEnabled).map(pack => <button key={pack.code} onClick={() => addToCart(p.id, pack.code)} disabled={!p.active || p.salePriceByUnit[pack.code] === undefined} className="rounded-lg border border-sky-400/40 px-3 py-2 text-sm text-sky-200 disabled:opacity-40">بيع {pack.name}</button>)}<button onClick={() => startEdit(p)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm">تعديل</button><button onClick={() => toggleActive(p.id)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm">{p.active ? 'إيقاف' : 'تفعيل'}</button></div>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"><div className="rounded-xl bg-slate-950 p-3"><p className="text-xs text-slate-400">الرصيد</p><p className="mt-1 font-bold">{p.stockBaseQuantity.toLocaleString('ar-EG')} {unitLabel(p.baseUnit)}</p></div><div className="rounded-xl bg-slate-950 p-3"><p className="text-xs text-slate-400">التكلفة الأساسية</p><p className="mt-1 font-bold">{money(p.costPerBaseUnit)}</p></div><div className="rounded-xl bg-slate-950 p-3"><p className="text-xs text-slate-400">سعر الوحدة</p><p className="mt-1 font-bold">{money(p.salePriceByUnit[p.baseUnit] || 0)}</p></div><div className="rounded-xl bg-slate-950 p-3"><p className="text-xs text-slate-400">حد الطلب</p><p className="mt-1 font-bold">{p.minStockBaseQuantity.toLocaleString('ar-EG')} {unitLabel(p.baseUnit)}</p></div></div>
               {p.packages.map(pack => <p key={pack.code} className="mt-3 text-sm text-slate-300">{pack.name}: تحتوي {pack.baseQuantity.toLocaleString('ar-EG')} {unitLabel(p.baseUnit)} · {pack.purchaseEnabled ? 'شراء مسموح' : 'شراء ممنوع'} · {pack.saleEnabled ? 'بيع مسموح' : 'بيع ممنوع'} · {p.salePriceByUnit[pack.code] !== undefined ? money(p.salePriceByUnit[pack.code]) : 'لم يحدد سعر العبوة'}</p>)}
