@@ -10,7 +10,7 @@ const emptyForm = {
   stock: '0', minStock: '0', cost: '0', basePrice: '0', barcode: '',
   packageName: '', packageCode: 'case', packageFactor: '', packageBarcode: '',
   packagePrice: '', purchaseEnabled: true, saleEnabled: true,
-  outerName: 'كرتونة', outerCode: 'case', outerCount: '', outerBarcode: '', outerPrice: '', outerPurchaseEnabled: true, outerSaleEnabled: true, weighed: false,
+  outerName: '', outerCode: 'case', outerCount: '', outerBarcode: '', outerPrice: '', outerPurchaseEnabled: true, outerSaleEnabled: true, weighed: false,
 };
 
 function loadProducts(): SupermarketProduct[] {
@@ -50,7 +50,7 @@ export default function SupermarketApp() {
       packageFactor: pack ? String(pack.baseQuantity) : '', packageBarcode: pack?.barcode || '',
       packagePrice: pack ? String(p.salePriceByUnit[pack.code] ?? '') : '',
       purchaseEnabled: pack?.purchaseEnabled ?? true, saleEnabled: pack?.saleEnabled ?? true,
-      outerName: outer?.name || 'كرتونة', outerCode: outer?.code || 'case',
+      outerName: outer?.name || '', outerCode: outer?.code || 'case',
       outerCount: pack && outer && pack.baseQuantity > 0 ? String(outer.baseQuantity / pack.baseQuantity) : '',
       outerBarcode: outer?.barcode || '', outerPrice: outer ? String(p.salePriceByUnit[outer.code] ?? '') : '',
       outerPurchaseEnabled: outer?.purchaseEnabled ?? true, outerSaleEnabled: outer?.saleEnabled ?? true, weighed: p.weighed,
