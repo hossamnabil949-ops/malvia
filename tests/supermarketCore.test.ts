@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { availableQuantityInUnit, baseQuantityFor, deductSupermarketStock, receiveSupermarketStock } from '../src/utils/supermarketUnits';
+import { availableQuantityInUnit, baseQuantityFor, deductSupermarketStock, receiveSupermarketStock, validateSupermarketProduct } from '../src/utils/supermarketUnits';
 import { calculateSupermarketOffers } from '../src/utils/supermarketOffers';
 import type { SupermarketProduct, SupermarketOffer } from '../src/types/supermarket';
 
@@ -18,6 +18,11 @@ assert.equal(baseQuantityFor(product, 'pack', 3).baseQuantity, 18);
 assert.equal(availableQuantityInUnit(product, 'case'), 10);
 assert.equal(deductSupermarketStock(product, 'case', 2).stockBaseQuantity, 576);
 assert.equal(receiveSupermarketStock(product, 'case', 2).stockBaseQuantity, 864);
+assert.throws(() => receiveSupermarketStock({ ...product, packages: product.packages.map(p => p.code === 'case' ? { ...p, purchaseEnabled: false } : p) }, 'case', 1), /غير مسموح بشرائها/);
+assert.throws(() => validateSupermarketProduct({ ...product, packages: [...product.packages, { code: 'piece', name: 'قطعة مكررة', baseQuantity: 1, purchaseEnabled: true, saleEnabled: true }] }), /كود العبوة مكرر/);
+assert.throws(() => validateSupermarketProduct({ ...product, barcodes: ['622000000001', '622000000001'] }), /الباركود فارغ أو مكرر/);
+assert.throws(() => validateSupermarketProduct({ ...product, packages: product.packages.map(p => p.code === 'case' ? { ...p, baseQuantity: 1.5 } : p) }), /عدد صحيح/);
+assert.throws(() => availableQuantityInUnit({ ...product, packages: product.packages.map(p => p.code === 'case' ? { ...p, saleEnabled: false } : p) }, 'case'), /غير مسموح ببيعها/);
 assert.throws(() => deductSupermarketStock(product, 'case', 11), /الرصيد لا يكفي/);
 
 const weighed: SupermarketProduct = {
