@@ -1,34 +1,166 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { SupermarketProduct } from './types/supermarket';
+import { validateSupermarketProduct } from './utils/supermarketUnits';
 
-/**
- * Isolated entry screen for MALVIA Supermarket.
- * Deliberately does not import the Auto Parts application, tenant/license
- * services, sync services, or any Auto Parts local-storage/session code.
- */
+const STORAGE_KEY = 'malvia.supermarket.preview.catalog.v1';
+const money = (n: number) => new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 2 }).format(n);
+const unitLabel = (unit: string) => ({ piece: 'قطعة', gram: 'جرام', milliliter: 'ملليلتر', kilogram: 'كيلو', liter: 'لتر', pack: 'عبوة', case: 'كرتونة' }[unit] || unit);
+const emptyForm = {
+  name: '', sku: '', categoryId: 'عام', baseUnit: 'piece' as 'piece' | 'gram' | 'milliliter',
+  stock: '0', minStock: '0', cost: '0', basePrice: '0', barcode: '',
+  packageName: '', packageCode: 'case', packageFactor: '', packageBarcode: '',
+  packagePrice: '', purchaseEnabled: true, saleEnabled: true, weighed: false,
+};
+
+function loadProducts(): SupermarketProduct[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
 export default function SupermarketApp() {
+  const [products, setProducts] = useState<SupermarketProduct[]>(loadProducts);
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [notice, setNotice] = useState('');
+  const [showForm, setShowForm] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+  }, [products]);
+
+  const filtered = useMemo(() => products.filter(p =>
+    [p.name, p.sku, p.categoryId, ...p.barcodes].join(' ').toLowerCase().includes(query.trim().toLowerCase())
+  ), [products, query]);
+
+  const resetForm = () => { setForm(emptyForm); setEditingId(null); setShowForm(false); };
+  const startEdit = (p: SupermarketProduct) => {
+    const pack = p.packages[0];
+    setForm({
+      name: p.name, sku: p.sku, categoryId: p.categoryId, baseUnit: p.baseUnit,
+      stock: String(p.stockBaseQuantity), minStock: String(p.minStockBaseQuantity),
+      cost: String(p.costPerBaseUnit), basePrice: String(p.salePriceByUnit[p.baseUnit] ?? 0),
+      barcode: p.barcodes[0] || '', packageName: pack?.name || '', packageCode: pack?.code || 'case',
+      packageFactor: pack ? String(pack.baseQuantity) : '', packageBarcode: pack?.barcode || '',
+      packagePrice: pack ? String(p.salePriceByUnit[pack.code] ?? '') : '',
+      purchaseEnabled: pack?.purchaseEnabled ?? true, saleEnabled: pack?.saleEnabled ?? true, weighed: p.weighed,
+    });
+    setEditingId(p.id); setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const saveProduct = (event: React.FormEvent) => {
+    event.preventDefault();
+    try {
+      const stock = Number(form.stock), minStock = Number(form.minStock), cost = Number(form.cost);
+      const basePrice = Number(form.basePrice), factor = form.packageFactor.trim() ? Number(form.packageFactor) : 0;
+      const packagePrice = form.packagePrice.trim() ? Number(form.packagePrice) : undefined;
+      if (![stock, minStock, cost, basePrice].every(Number.isFinite) || stock < 0 || minStock < 0 || cost < 0 || basePrice < 0) throw new Error('راجع الكمية والتكلفة والأسعار؛ يجب أن تكون أرقامًا صحيحة غير سالبة.');
+      if (form.packageName.trim() && (!form.packageCode.trim() || !Number.isFinite(factor) || factor <= 0)) throw new Error('أدخل اسم العبوة وكودها ومعامل تحويل موجب.');
+      if (form.baseUnit === 'piece' && form.packageName.trim() && !Number.isInteger(factor)) throw new Error('عدد القطع داخل العبوة يجب أن يكون عددًا صحيحًا.');
+      const packages = form.packageName.trim() ? [{
+        code: form.packageCode.trim(), name: form.packageName.trim(), baseQuantity: factor,
+        barcode: form.packageBarcode.trim() || undefined, purchaseEnabled: form.purchaseEnabled, saleEnabled: form.saleEnabled,
+      }] : [];
+      const next: SupermarketProduct = {
+        id: editingId || 'SM-' + crypto.randomUUID(), sku: form.sku.trim(), name: form.name.trim(),
+        categoryId: form.categoryId.trim() || 'عام', baseUnit: form.baseUnit,
+        stockBaseQuantity: stock, minStockBaseQuantity: minStock, costPerBaseUnit: cost,
+        salePriceByUnit: { [form.baseUnit]: basePrice, ...(packages.length && packagePrice !== undefined ? { [packages[0].code]: packagePrice } : {}) },
+        packages, barcodes: form.barcode.trim() ? [form.barcode.trim()] : [],
+        weighed: form.weighed, active: products.find(p => p.id === editingId)?.active ?? true,
+      };
+      validateSupermarketProduct(next);
+      const duplicateSku = products.some(p => p.id !== editingId && p.sku.toLowerCase() === next.sku.toLowerCase());
+      const allCodes = [...next.barcodes, ...next.packages.map(p => p.barcode).filter(Boolean) as string[]];
+      const duplicateBarcode = products.some(p => p.id !== editingId && [...p.barcodes, ...p.packages.map(x => x.barcode).filter(Boolean) as string[]].some(code => allCodes.includes(code)));
+      if (!next.sku) throw new Error('كود الصنف مطلوب.');
+      if (duplicateSku) throw new Error('كود الصنف مستخدم بالفعل.');
+      if (duplicateBarcode) throw new Error('الباركود مستخدم في صنف آخر.');
+      setProducts(prev => editingId ? prev.map(p => p.id === editingId ? next : p) : [next, ...prev]);
+      setNotice(editingId ? 'تم تحديث الصنف.' : 'تمت إضافة الصنف بنجاح.');
+      resetForm();
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'تعذر حفظ الصنف.'); }
+  };
+
+  const toggleActive = (id: string) => setProducts(prev => prev.map(p => p.id === id ? { ...p, active: !p.active } : p));
+  const patch = (key: keyof typeof emptyForm, value: string | boolean) => setForm(prev => ({ ...prev, [key]: value }));
+
   return (
-    <main dir="rtl" lang="ar" className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-5">
-      <section className="w-full max-w-2xl rounded-3xl border border-emerald-400/20 bg-slate-900 p-8 shadow-2xl">
-        <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400 text-xl font-black text-slate-950">M</div>
-          <div>
-            <p className="text-xs font-bold tracking-[0.2em] text-emerald-300">MALVIA</p>
-            <h1 className="text-xl font-extrabold">SUPERMARKET</h1>
+    <main dir="rtl" lang="ar" className="min-h-screen bg-slate-950 text-white">
+      <header className="border-b border-slate-800 bg-slate-900/90 px-4 py-4 sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400 text-xl font-black text-slate-950">M</div>
+            <div><p className="text-xs font-bold tracking-widest text-emerald-300">MALVIA</p><h1 className="text-xl font-extrabold">إدارة أصناف السوبر ماركت</h1></div>
           </div>
+          <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-bold text-amber-200">معاينة مستقلة · بيانات تجريبية محلية</span>
         </div>
-        <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/5 p-6">
-          <p className="mb-2 text-sm font-bold text-emerald-300">بيئة مستقلة عن نظام قطع الغيار</p>
-          <h2 className="mb-3 text-2xl font-extrabold">تم فصل نقطة تشغيل السوبر ماركت</h2>
-          <p className="leading-8 text-slate-300">
-            هذه معاينة تأسيس MALVIA Supermarket. لن يتم تحميل شاشة تفعيل أو مفتاح محل قطع الغيار،
-            ولن يتم استخدام جلسات أو بيانات أو مزامنة نظام قطع الغيار في هذه البيئة.
-          </p>
+      </header>
+      <section className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-8">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><p className="text-xs text-slate-400">إجمالي الأصناف</p><p className="mt-2 text-2xl font-black">{products.length}</p></div>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><p className="text-xs text-slate-400">أصناف نشطة</p><p className="mt-2 text-2xl font-black text-emerald-300">{products.filter(p => p.active).length}</p></div>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><p className="text-xs text-slate-400">أصناف موزونة</p><p className="mt-2 text-2xl font-black">{products.filter(p => p.weighed).length}</p></div>
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4"><p className="text-xs text-slate-400">أقل من حد الطلب</p><p className="mt-2 text-2xl font-black text-amber-300">{products.filter(p => p.stockBaseQuantity <= p.minStockBaseQuantity).length}</p></div>
         </div>
-        <div className="mt-6 rounded-xl bg-slate-800/80 p-4 text-sm leading-7 text-slate-300">
-          <p className="font-bold text-white">حالة الدخول</p>
-          <p>تسجيل الدخول غير مفعّل بعد. لن نطلب منك إدخال أي مفتاح أو بيانات محل في هذه المرحلة.</p>
+
+        {notice && <div role="status" className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">{notice}<button onClick={() => setNotice('')} className="float-left font-bold">إغلاق</button></div>}
+
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="ابحث بالاسم أو الكود أو الباركود..." className="min-h-12 flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 outline-none focus:border-emerald-400" />
+          <button onClick={() => { setForm(emptyForm); setEditingId(null); setShowForm(v => !v); }} className="min-h-12 rounded-xl bg-emerald-400 px-5 font-extrabold text-slate-950">{showForm ? 'إغلاق النموذج' : '+ إضافة صنف جديد'}</button>
         </div>
-        <p className="mt-8 text-center text-xs text-slate-500">MALVIA Supermarket · Isolated Preview</p>
+
+        {showForm && <form onSubmit={saveProduct} className="space-y-4 rounded-2xl border border-emerald-400/30 bg-slate-900 p-4 sm:p-6">
+          <div className="flex items-center justify-between"><h2 className="text-lg font-extrabold">{editingId ? 'تعديل بيانات الصنف' : 'إضافة صنف للسوبر ماركت'}</h2><span className="text-xs text-slate-400">كل المخزون يُحفظ بالوحدة الأساسية</span></div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="space-y-1 text-sm"><span>اسم الصنف *</span><input required value={form.name} onChange={e => patch('name', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3" /></label>
+            <label className="space-y-1 text-sm"><span>كود الصنف / SKU *</span><input required value={form.sku} onChange={e => patch('sku', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3" /></label>
+            <label className="space-y-1 text-sm"><span>القسم</span><input value={form.categoryId} onChange={e => patch('categoryId', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3" /></label>
+            <label className="space-y-1 text-sm"><span>وحدة المخزون الأساسية</span><select value={form.baseUnit} onChange={e => patch('baseUnit', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3"><option value="piece">قطعة</option><option value="gram">جرام</option><option value="milliliter">ملليلتر</option></select></label>
+            <label className="space-y-1 text-sm"><span>الرصيد الافتتاحي ({unitLabel(form.baseUnit)})</span><input type="number" min="0" step={form.baseUnit === 'piece' ? '1' : '0.001'} value={form.stock} onChange={e => patch('stock', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3" /></label>
+            <label className="space-y-1 text-sm"><span>حد إعادة الطلب ({unitLabel(form.baseUnit)})</span><input type="number" min="0" step="0.001" value={form.minStock} onChange={e => patch('minStock', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3" /></label>
+            <label className="space-y-1 text-sm"><span>تكلفة الوحدة الأساسية (ج.م)</span><input type="number" min="0" step="0.0001" value={form.cost} onChange={e => patch('cost', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3" /></label>
+            <label className="space-y-1 text-sm"><span>سعر بيع الوحدة الأساسية (ج.م)</span><input type="number" min="0" step="0.01" value={form.basePrice} onChange={e => patch('basePrice', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3" /></label>
+            <label className="space-y-1 text-sm"><span>باركود الوحدة الأساسية</span><input value={form.barcode} onChange={e => patch('barcode', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3" /></label>
+          </div>
+          <div className="rounded-xl border border-slate-700 bg-slate-950/70 p-4">
+            <h3 className="mb-3 font-bold text-emerald-300">مستوى تعبئة إضافي (اختياري)</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="space-y-1 text-sm"><span>اسم العبوة</span><input value={form.packageName} onChange={e => patch('packageName', e.target.value)} placeholder="كرتونة / باكت" className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+              <label className="space-y-1 text-sm"><span>كود الوحدة</span><input value={form.packageCode} onChange={e => patch('packageCode', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+              <label className="space-y-1 text-sm"><span>عدد الوحدات الأساسية داخلها</span><input type="number" min="0.001" step={form.baseUnit === 'piece' ? '1' : '0.001'} value={form.packageFactor} onChange={e => patch('packageFactor', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+              <label className="space-y-1 text-sm"><span>سعر بيع العبوة (ج.م)</span><input type="number" min="0" step="0.01" value={form.packagePrice} onChange={e => patch('packagePrice', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+              <label className="space-y-1 text-sm sm:col-span-2"><span>باركود العبوة</span><input value={form.packageBarcode} onChange={e => patch('packageBarcode', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-5 text-sm">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={form.purchaseEnabled} onChange={e => patch('purchaseEnabled', e.target.checked)} /> السماح بالشراء بهذه العبوة</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={form.saleEnabled} onChange={e => patch('saleEnabled', e.target.checked)} /> السماح بالبيع بهذه العبوة</label>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-5 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={form.weighed} onChange={e => patch('weighed', e.target.checked)} /> صنف موزون / يباع بالوزن</label></div>
+          <div className="flex flex-wrap gap-2"><button type="submit" className="rounded-xl bg-emerald-400 px-6 py-3 font-extrabold text-slate-950">حفظ الصنف</button><button type="button" onClick={resetForm} className="rounded-xl border border-slate-600 px-6 py-3">إلغاء</button></div>
+        </form>}
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between"><h2 className="text-lg font-extrabold">قائمة الأصناف</h2><span className="text-sm text-slate-400">{filtered.length} صنف</span></div>
+          {filtered.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-700 p-10 text-center text-slate-400">{products.length ? 'لا توجد نتائج مطابقة للبحث.' : 'لم تتم إضافة أصناف بعد. ابدأ بإضافة أول صنف.'}</div> :
+            filtered.map(p => <article key={p.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-extrabold">{p.name}</h3><span className={p.active ? 'rounded-full bg-emerald-400/10 px-2 py-1 text-xs text-emerald-300' : 'rounded-full bg-slate-700 px-2 py-1 text-xs text-slate-300'}>{p.active ? 'نشط' : 'موقوف'}</span>{p.weighed && <span className="rounded-full bg-sky-400/10 px-2 py-1 text-xs text-sky-300">موزون</span>}</div><p className="mt-1 text-xs text-slate-400">{p.sku} · {p.categoryId} · {p.barcodes.join(' / ') || 'بدون باركود'}</p></div>
+                <div className="flex gap-2"><button onClick={() => startEdit(p)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm">تعديل</button><button onClick={() => toggleActive(p.id)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm">{p.active ? 'إيقاف' : 'تفعيل'}</button></div>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"><div className="rounded-xl bg-slate-950 p-3"><p className="text-xs text-slate-400">الرصيد</p><p className="mt-1 font-bold">{p.stockBaseQuantity.toLocaleString('ar-EG')} {unitLabel(p.baseUnit)}</p></div><div className="rounded-xl bg-slate-950 p-3"><p className="text-xs text-slate-400">التكلفة الأساسية</p><p className="mt-1 font-bold">{money(p.costPerBaseUnit)}</p></div><div className="rounded-xl bg-slate-950 p-3"><p className="text-xs text-slate-400">سعر الوحدة</p><p className="mt-1 font-bold">{money(p.salePriceByUnit[p.baseUnit] || 0)}</p></div><div className="rounded-xl bg-slate-950 p-3"><p className="text-xs text-slate-400">حد الطلب</p><p className="mt-1 font-bold">{p.minStockBaseQuantity.toLocaleString('ar-EG')} {unitLabel(p.baseUnit)}</p></div></div>
+              {p.packages.map(pack => <p key={pack.code} className="mt-3 text-sm text-slate-300">{pack.name}: تحتوي {pack.baseQuantity.toLocaleString('ar-EG')} {unitLabel(p.baseUnit)} · {pack.purchaseEnabled ? 'شراء مسموح' : 'شراء ممنوع'} · {pack.saleEnabled ? 'بيع مسموح' : 'بيع ممنوع'} · {p.salePriceByUnit[pack.code] !== undefined ? money(p.salePriceByUnit[pack.code]) : 'لم يحدد سعر العبوة'}</p>)}
+            </article>)
+          }
+        </div>
+        <p className="border-t border-slate-800 pt-4 text-xs leading-6 text-slate-500">هذه المرحلة تحفظ بيانات الأصناف على هذا المتصفح فقط لأغراض المعاينة. لم يتم ربطها بقاعدة بيانات أو بمحل قطع الغيار. لا تستخدم بيانات تشغيل فعلية قبل اكتمال الدخول والمزامنة المستقلين.</p>
       </section>
     </main>
   );
