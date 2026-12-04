@@ -183,8 +183,8 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4" dir="rtl">
-      <div className="w-full sm:max-w-5xl max-h-[94vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-surface-2 border border-neutral-700 shadow-2xl">
-        <div className="p-4 border-b border-neutral-800 flex items-center justify-between">
+      <div className="w-full sm:max-w-5xl max-h-[94dvh] sm:max-h-[94vh] overflow-y-auto sm:overflow-hidden sm:flex sm:flex-col rounded-t-3xl sm:rounded-3xl bg-surface-2 border border-neutral-700 shadow-2xl overscroll-contain">
+        <div className="p-4 border-b border-neutral-800 flex items-center justify-between shrink-0 sticky top-0 z-20 bg-surface-2">
           <div className="flex items-center gap-2 text-amber-300 font-bold text-sm"><ClipboardList className="w-5 h-5" /> الجرد الشامل والمتعدد الطرق</div>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-neutral-800 text-neutral-300"><X className="w-5 h-5" /></button>
         </div>
@@ -197,7 +197,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
           </div>
         ) : (
           <>
-            <div className="p-3 border-b border-neutral-800 space-y-3">
+            <div className="p-3 border-b border-neutral-800 space-y-3 shrink-0">
               <div className="flex flex-wrap gap-2 items-center">
                 <label className="text-[11px] text-neutral-400">المخزن</label>
                 <select value={warehouseId} onChange={e => { if (order.length && !window.confirm('تغيير المخزن سيبدأ لقطة رصيد جديدة للأصناف المضافة. هل تريد المتابعة؟')) return; setWarehouseId(e.target.value); setSnapshotStocks({}); setCounts({}); setOrder([]); }} className="h-9 min-w-[150px] rounded-lg bg-surface-1 border border-neutral-700 text-white px-2 text-xs">
@@ -231,7 +231,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
               </div>}
               <p className="text-[11px] text-neutral-400 min-h-4">{status}</p>
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3 space-y-2">
+            <div className="flex-none max-h-[32dvh] overflow-y-auto overscroll-contain touch-pan-y p-3 space-y-2 sm:flex-1 sm:min-h-0 sm:max-h-none sm:shrink sm:overflow-y-auto">
               {!rows.length && <p className="text-center text-xs text-neutral-500 py-10">ابحث عن صنف وأضفه، أو امسح الباركود، أو اختر مجموعة جرد.</p>}
               {rows.map(({ part, snapshot, counted, diff }) => <div key={part.id} className="p-3 rounded-xl bg-surface-1 border border-neutral-800 flex items-center gap-3">
                 <div className="flex-grow min-w-0"><p className="text-xs font-bold text-white truncate">{part.name}</p><p className="text-[11px] text-neutral-400 font-mono">{part.partNumber} • {part.category} • {part.brand}</p>{!blind && <p className="text-[11px] text-neutral-500">رصيد المخزن وقت العد: {snapshot}</p>}</div>
@@ -241,7 +241,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
               </div>)}
               {unknown.length > 0 && <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-200 space-y-1"><p className="font-bold flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" /> أكواد غير مسجّلة:</p><p className="font-mono break-all">{unknown.join(' • ')}</p></div>}
             </div>
-            <div className="p-3 border-t border-neutral-800 flex flex-col gap-3">
+            <div className="p-3 border-t border-neutral-800 flex flex-col gap-3 shrink-0">
               <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 space-y-3 w-full min-w-0">
                 <div className="flex items-center justify-between gap-2"><div className="text-sm font-bold text-white">إسناد جلسة الجرد إلى الموظفين</div><span className="text-[11px] text-sky-300">{assignedEmployeeIds.length} محدد</span></div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-36 overflow-y-auto">
