@@ -9,7 +9,8 @@ const emptyForm = {
   name: '', sku: '', categoryId: 'عام', baseUnit: 'piece' as 'piece' | 'gram' | 'milliliter',
   stock: '0', minStock: '0', cost: '0', basePrice: '0', barcode: '',
   packageName: '', packageCode: 'case', packageFactor: '', packageBarcode: '',
-  packagePrice: '', purchaseEnabled: true, saleEnabled: true, weighed: false,
+  packagePrice: '', purchaseEnabled: true, saleEnabled: true,
+  outerName: 'كرتونة', outerCode: 'case', outerCount: '', outerBarcode: '', outerPrice: '', outerPurchaseEnabled: true, outerSaleEnabled: true, weighed: false,
 };
 
 function loadProducts(): SupermarketProduct[] {
@@ -40,6 +41,7 @@ export default function SupermarketApp() {
   const resetForm = () => { setForm(emptyForm); setEditingId(null); setShowForm(false); };
   const startEdit = (p: SupermarketProduct) => {
     const pack = p.packages[0];
+    const outer = p.packages[1];
     setForm({
       name: p.name, sku: p.sku, categoryId: p.categoryId, baseUnit: p.baseUnit,
       stock: String(p.stockBaseQuantity), minStock: String(p.minStockBaseQuantity),
@@ -47,7 +49,11 @@ export default function SupermarketApp() {
       barcode: p.barcodes[0] || '', packageName: pack?.name || '', packageCode: pack?.code || 'case',
       packageFactor: pack ? String(pack.baseQuantity) : '', packageBarcode: pack?.barcode || '',
       packagePrice: pack ? String(p.salePriceByUnit[pack.code] ?? '') : '',
-      purchaseEnabled: pack?.purchaseEnabled ?? true, saleEnabled: pack?.saleEnabled ?? true, weighed: p.weighed,
+      purchaseEnabled: pack?.purchaseEnabled ?? true, saleEnabled: pack?.saleEnabled ?? true,
+      outerName: outer?.name || 'كرتونة', outerCode: outer?.code || 'case',
+      outerCount: pack && outer && pack.baseQuantity > 0 ? String(outer.baseQuantity / pack.baseQuantity) : '',
+      outerBarcode: outer?.barcode || '', outerPrice: outer ? String(p.salePriceByUnit[outer.code] ?? '') : '',
+      outerPurchaseEnabled: outer?.purchaseEnabled ?? true, outerSaleEnabled: outer?.saleEnabled ?? true, weighed: p.weighed,
     });
     setEditingId(p.id); setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -59,18 +65,25 @@ export default function SupermarketApp() {
       const stock = Number(form.stock), minStock = Number(form.minStock), cost = Number(form.cost);
       const basePrice = Number(form.basePrice), factor = form.packageFactor.trim() ? Number(form.packageFactor) : 0;
       const packagePrice = form.packagePrice.trim() ? Number(form.packagePrice) : undefined;
+      const outerCount = form.outerCount.trim() ? Number(form.outerCount) : 0;
+      const outerPrice = form.outerPrice.trim() ? Number(form.outerPrice) : undefined;
       if (![stock, minStock, cost, basePrice].every(Number.isFinite) || stock < 0 || minStock < 0 || cost < 0 || basePrice < 0) throw new Error('راجع الكمية والتكلفة والأسعار؛ يجب أن تكون أرقامًا صحيحة غير سالبة.');
       if (form.packageName.trim() && (!form.packageCode.trim() || !Number.isFinite(factor) || factor <= 0)) throw new Error('أدخل اسم العبوة وكودها ومعامل تحويل موجب.');
       if (form.baseUnit === 'piece' && form.packageName.trim() && !Number.isInteger(factor)) throw new Error('عدد القطع داخل العبوة يجب أن يكون عددًا صحيحًا.');
+      if (form.outerName.trim() && (!form.packageName.trim() || !form.outerCode.trim() || !Number.isInteger(outerCount) || outerCount <= 0)) throw new Error('لإضافة الكرتونة، أدخل العبوة الداخلية وعدد العبوات داخل الكرتونة كعدد صحيح.');
       const packages = form.packageName.trim() ? [{
         code: form.packageCode.trim(), name: form.packageName.trim(), baseQuantity: factor,
         barcode: form.packageBarcode.trim() || undefined, purchaseEnabled: form.purchaseEnabled, saleEnabled: form.saleEnabled,
       }] : [];
+      if (form.outerName.trim() && outerCount > 0) packages.push({
+        code: form.outerCode.trim(), name: form.outerName.trim(), baseQuantity: factor * outerCount,
+        barcode: form.outerBarcode.trim() || undefined, purchaseEnabled: form.outerPurchaseEnabled, saleEnabled: form.outerSaleEnabled,
+      });
       const next: SupermarketProduct = {
         id: editingId || 'SM-' + crypto.randomUUID(), sku: form.sku.trim(), name: form.name.trim(),
         categoryId: form.categoryId.trim() || 'عام', baseUnit: form.baseUnit,
         stockBaseQuantity: stock, minStockBaseQuantity: minStock, costPerBaseUnit: cost,
-        salePriceByUnit: { [form.baseUnit]: basePrice, ...(packages.length && packagePrice !== undefined ? { [packages[0].code]: packagePrice } : {}) },
+        salePriceByUnit: { [form.baseUnit]: basePrice, ...(packages.length && packagePrice !== undefined ? { [packages[0].code]: packagePrice } : {}), ...(packages.length > 1 && outerPrice !== undefined ? { [packages[1].code]: outerPrice } : {}) },
         packages, barcodes: form.barcode.trim() ? [form.barcode.trim()] : [],
         weighed: form.weighed, active: products.find(p => p.id === editingId)?.active ?? true,
       };
@@ -136,7 +149,19 @@ export default function SupermarketApp() {
               <label className="space-y-1 text-sm"><span>كود الوحدة</span><input value={form.packageCode} onChange={e => patch('packageCode', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
               <label className="space-y-1 text-sm"><span>عدد الوحدات الأساسية داخلها</span><input type="number" min="0.001" step={form.baseUnit === 'piece' ? '1' : '0.001'} value={form.packageFactor} onChange={e => patch('packageFactor', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
               <label className="space-y-1 text-sm"><span>سعر بيع العبوة (ج.م)</span><input type="number" min="0" step="0.01" value={form.packagePrice} onChange={e => patch('packagePrice', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
-              <label className="space-y-1 text-sm sm:col-span-2"><span>باركود العبوة</span><input value={form.packageBarcode} onChange={e => patch('packageBarcode', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+              <label className="space-y-1 text-sm sm:col-span-2"><span>باركود العبوة الداخلية</span><input value={form.packageBarcode} onChange={e => patch('packageBarcode', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+            </div>
+            <div className="mt-4 border-t border-slate-700 pt-4">
+              <h4 className="mb-3 font-bold">مستوى الكرتونة (اختياري)</h4>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="space-y-1 text-sm"><span>اسم المستوى الخارجي</span><input value={form.outerName} onChange={e => patch('outerName', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+                <label className="space-y-1 text-sm"><span>كود الكرتونة</span><input value={form.outerCode} onChange={e => patch('outerCode', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+                <label className="space-y-1 text-sm"><span>عدد العبوات الداخلية بالكرتونة</span><input type="number" min="1" step="1" value={form.outerCount} onChange={e => patch('outerCount', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+                <label className="space-y-1 text-sm"><span>سعر بيع الكرتونة (ج.م)</span><input type="number" min="0" step="0.01" value={form.outerPrice} onChange={e => patch('outerPrice', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+                <label className="space-y-1 text-sm sm:col-span-2"><span>باركود الكرتونة</span><input value={form.outerBarcode} onChange={e => patch('outerBarcode', e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-900 p-3" /></label>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-5 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={form.outerPurchaseEnabled} onChange={e => patch('outerPurchaseEnabled', e.target.checked)} /> الشراء بالكرتونة</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.outerSaleEnabled} onChange={e => patch('outerSaleEnabled', e.target.checked)} /> البيع بالكرتونة</label></div>
+              {form.packageFactor && form.outerCount && <p className="mt-2 text-xs text-emerald-300">الكرتونة تحتوي {Number(form.packageFactor) * Number(form.outerCount)} {unitLabel(form.baseUnit)} إجمالًا.</p>}
             </div>
             <div className="mt-3 flex flex-wrap gap-5 text-sm">
               <label className="flex items-center gap-2"><input type="checkbox" checked={form.purchaseEnabled} onChange={e => patch('purchaseEnabled', e.target.checked)} /> السماح بالشراء بهذه العبوة</label>
