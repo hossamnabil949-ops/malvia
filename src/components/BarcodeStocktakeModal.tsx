@@ -231,7 +231,7 @@ export const BarcodeStocktakeModal: React.FC<Props> = ({ isOpen, onClose, parts,
               </div>}
               <p className="text-[11px] text-neutral-400 min-h-4">{status}</p>
             </div>
-            <div className="flex-grow overflow-y-auto p-3 space-y-2">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3 space-y-2">
               {!rows.length && <p className="text-center text-xs text-neutral-500 py-10">ابحث عن صنف وأضفه، أو امسح الباركود، أو اختر مجموعة جرد.</p>}
               {rows.map(({ part, snapshot, counted, diff }) => <div key={part.id} className="p-3 rounded-xl bg-surface-1 border border-neutral-800 flex items-center gap-3">
                 <div className="flex-grow min-w-0"><p className="text-xs font-bold text-white truncate">{part.name}</p><p className="text-[11px] text-neutral-400 font-mono">{part.partNumber} • {part.category} • {part.brand}</p>{!blind && <p className="text-[11px] text-neutral-500">رصيد المخزن وقت العد: {snapshot}</p>}</div>
