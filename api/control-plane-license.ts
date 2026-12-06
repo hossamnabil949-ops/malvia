@@ -11,7 +11,7 @@ function text(value: unknown, max = 180) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 function licenseRef(license: any) {
-  return text(license?.id || license?.licenseId || license?.license_id, 160);
+  return text(license?.id || license?.licenseId || license?.license_id, 160) || (license?.licenseKey ? "lic_" + createHash("sha256").update(String(license.licenseKey).trim().toUpperCase()).digest("hex").slice(0, 32) : "");
 }
 function tenantRef(license: any) {
   return text(license?.tenant || license?.tenantId || license?.tenant_id, 160);
@@ -19,7 +19,7 @@ function tenantRef(license: any) {
 function isSuspended(license: any) {
   const status = text(license?.status || license?.state, 40).toLowerCase();
   return license?.active === false || license?.suspended === true ||
-    ["suspended", "disabled", "blocked", "موقوف", "معلق", "غير نشط"].includes(status);
+    ["suspended", "disabled", "blocked", "موقوف", "معلق", "معلق مؤقتاً", "معلق مؤقتا", "غير نشط"].includes(status);
 }
 function isExpired(license: any) {
   const raw = license?.expiresAt || license?.expiryDate || license?.expiry ||
