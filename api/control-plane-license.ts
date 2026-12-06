@@ -47,6 +47,19 @@ export default async function handler(req: any, res: any) {
     const expected = process.env.MALVIA_CONTROL_PLANE_TOKEN || "";
     const supplied = String(req.headers["x-malvia-control-plane-token"] || "");
     if (!expected || !safeEqual(supplied, expected)) throw new ApiError("ADMIN_UNAUTHORIZED");
+    if (req.method === "GET") {
+      const current = await getOne("_registry", "licenses");
+      const licenses = Array.isArray(current?.data) ? current!.data as any[] : [];
+      return res.status(200).json({
+        ok: true,
+        version: Number(current?.version || 0),
+        licenses: licenses.map((license) => {
+          const ref = licenseRef(license);
+          const tenant = tenantRef(license);
+          return ref && tenant ? safeSummary(license, ref, tenant) : null;
+        }).filter(Boolean),
+      });
+    }
     if (req.method !== "POST") throw new ApiError("METHOD_NOT_ALLOWED");
 
     const action = text(req.body?.action, 20);
