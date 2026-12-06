@@ -52,7 +52,8 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   onSelectTenant,
 }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  useEffect(() => { try { localStorage.removeItem('malvia_master_owner_pin_v1'); localStorage.removeItem('malvia_admin_token_v1'); } catch { /* browser storage may be unavailable */ } }, []);
+  // Preserve legacy browser credentials until the owner completes the verified server-side migration.
+  // Do not clear localStorage during portal startup; failed bootstrap must not lock out the existing owner.
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | TenantStatus>('all');
