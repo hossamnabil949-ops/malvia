@@ -4,7 +4,7 @@ import { getOne, putIfVersion } from './_db.js';
 const COOKIE = 'malvia_owner_session';
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const ITERATIONS = 310000;
-type OwnerRecord = { pinHash: string; totpSecretEnc: string; totpEnabled: boolean; createdAt: string };
+type OwnerRecord = { pinHash: string; totpSecretEnc: string; totpEnabled: boolean; createdAt: string; recoveryUsedAt?: string };
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 const safeEqual = (a: string, b: string) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
 function hashPin(pin: string) {
@@ -145,12 +145,11 @@ export async function handleOwnerAuth(req: any, res: any) {
     const current = (await read<OwnerRecord | null>('_owner_auth', null)).data;
     if (!current) return res.status(409).json({ code: 'OWNER_NOT_CONFIGURED', error: 'لا يوجد حساب مالك لاستعادته.' });
     const consumedAt = new Date().toISOString();
-    const recoveryState = await write<any>('_owner_recovery_state', { usedAt: null }, old => old?.usedAt ? old : { usedAt: consumedAt });
-    if (recoveryState.usedAt !== consumedAt) return res.status(409).json({ code: 'OWNER_RECOVERY_USED', error: 'رمز الاستعادة استُخدم من قبل.' });
     const secret = encode32(randomBytes(20));
-    await write<OwnerRecord | null>('_owner_auth', null, old => old ? {
-      ...old, pinHash: hashPin(newPin), totpSecretEnc: encryptSecret(secret), totpEnabled: false,
+    const recovered = await write<OwnerRecord | null>('_owner_auth', null, old => old && !old.recoveryUsedAt ? {
+      ...old, pinHash: hashPin(newPin), totpSecretEnc: encryptSecret(secret), totpEnabled: false, recoveryUsedAt: consumedAt,
     } : old);
+    if (recovered?.recoveryUsedAt !== consumedAt) return res.status(409).json({ code: 'OWNER_RECOVERY_USED', error: 'رمز الاستعادة استُخدم من قبل.' });
     await write<any[]>('_owner_sessions', [], rows => rows.map(session => ({ ...session, expiresAt: 0 })));
     await audit('OWNER_RECOVERY_COMPLETED');
     const uri = 'otpauth://totp/MALVIA:Owner?secret=' + secret + '&issuer=MALVIA&algorithm=SHA1&digits=6&period=30';
