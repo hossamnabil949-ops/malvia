@@ -111,7 +111,8 @@ export async function handleOwnerAuth(req: any, res: any) {
   const addr = ip(req);
   if (req.method === 'GET') {
     const owner = (await read<OwnerRecord | null>('_owner_auth', null)).data;
-    return res.status(200).json({ authenticated: await ownerSessionValid(req), bootstrapAvailable: !owner, recoveryAvailable: process.env.VERCEL_ENV === 'preview' && String(process.env.MALVIA_OWNER_RECOVERY_TOKEN || '').length >= 32 });
+    const recoveryToken = String(process.env.MALVIA_OWNER_RECOVERY_TOKEN || '');
+    return res.status(200).json({ authenticated: await ownerSessionValid(req), bootstrapAvailable: !owner, recoveryAvailable: process.env.VERCEL_ENV === 'preview' && !!owner && !owner.recoveryUsedAt && recoveryToken.length >= 32 });
   }
   if (req.method !== 'POST') return res.status(405).json({ code: 'METHOD_NOT_ALLOWED' });
   sameOrigin(req); await limit('owner-auth:' + addr, 25, 10 * 60_000);
@@ -144,7 +145,8 @@ export async function handleOwnerAuth(req: any, res: any) {
     if (newPin.length < 12 || newPin.length > 128) return res.status(400).json({ code: 'OWNER_PIN_WEAK', error: 'يجب أن يتكون PIN الجديد من 12 خانة على الأقل.' });
     const current = (await read<OwnerRecord | null>('_owner_auth', null)).data;
     if (!current) return res.status(409).json({ code: 'OWNER_NOT_CONFIGURED', error: 'لا يوجد حساب مالك لاستعادته.' });
-    const consumedAt = new Date().toISOString();
+    // Use an unpredictable per-attempt marker; timestamps can collide for concurrent requests.
+    const consumedAt = randomBytes(16).toString('hex');
     const secret = encode32(randomBytes(20));
     const recovered = await write<OwnerRecord | null>('_owner_auth', null, old => old && !old.recoveryUsedAt ? {
       ...old, pinHash: hashPin(newPin), totpSecretEnc: encryptSecret(secret), totpEnabled: false, recoveryUsedAt: consumedAt,
@@ -158,7 +160,12 @@ export async function handleOwnerAuth(req: any, res: any) {
   if (action === 'confirm-setup') {
     const code = String(req.body?.code || ''), owner = (await read<OwnerRecord | null>('_owner_auth', null)).data;
     if (!owner || owner.totpEnabled || !verifyTotp(decryptSecret(owner.totpSecretEnc), code)) return res.status(401).json({ code: 'OWNER_TOTP_INVALID', error: 'رمز Authenticator غير صحيح.' });
-    await write<OwnerRecord | null>('_owner_auth', null, old => old ? { ...old, totpEnabled: true } : old);
+    const enabled = await write<OwnerRecord | null>('_owner_auth', null, old =>
+      old && !old.totpEnabled && old.totpSecretEnc === owner.totpSecretEnc ? { ...old, totpEnabled: true } : old
+    );
+    if (!enabled?.totpEnabled || enabled.totpSecretEnc !== owner.totpSecretEnc) {
+      return res.status(409).json({ code: 'OWNER_TOTP_SETUP_STALE', error: 'تغير إعداد Authenticator أثناء التفعيل. أعد بدء الربط.' });
+    }
     const expiresAt = await issueSession(res); await audit('OWNER_TOTP_ENABLED');
     return res.status(200).json({ authenticated: true, expiresAt });
   }
