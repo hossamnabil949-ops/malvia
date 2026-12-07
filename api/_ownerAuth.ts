@@ -112,7 +112,7 @@ export async function handleOwnerAuth(req: any, res: any) {
   if (req.method === 'GET') {
     const owner = (await read<OwnerRecord | null>('_owner_auth', null)).data;
     const recoveryToken = String(process.env.MALVIA_OWNER_RECOVERY_TOKEN || '');
-    return res.status(200).json({ authenticated: await ownerSessionValid(req), bootstrapAvailable: !owner, recoveryAvailable: process.env.VERCEL_ENV === 'preview' && !!owner && !owner.recoveryUsedAt && recoveryToken.length >= 32 });
+    return res.status(200).json({ authenticated: await ownerSessionValid(req), bootstrapAvailable: !owner, recoveryAvailable: process.env.VERCEL_ENV === 'production' && !!owner && !owner.recoveryUsedAt && recoveryToken.length >= 32 && /^[a-f0-9]{64}$/i.test(String(process.env.MALVIA_OWNER_TOTP_ENCRYPTION_KEY || '')) });
   }
   if (req.method !== 'POST') return res.status(405).json({ code: 'METHOD_NOT_ALLOWED' });
   sameOrigin(req); await limit('owner-auth:' + addr, 25, 10 * 60_000);
@@ -133,14 +133,14 @@ export async function handleOwnerAuth(req: any, res: any) {
   }
 
   if (action === 'recover') {
-    // Recovery is intentionally disabled outside isolated Vercel Preview deployments.
-    if (process.env.VERCEL_ENV !== 'preview') return res.status(404).json({ code: 'OWNER_RECOVERY_UNAVAILABLE', error: 'استعادة الدخول غير متاحة في هذه البيئة.' });
+    // Production recovery is enabled only with dedicated server-side secrets and is single-use.
+    if (process.env.VERCEL_ENV !== 'production') return res.status(404).json({ code: 'OWNER_RECOVERY_UNAVAILABLE', error: 'استعادة الدخول غير متاحة في هذه البيئة.' });
     const configured = String(process.env.MALVIA_OWNER_RECOVERY_TOKEN || '');
     const supplied = String(req.body?.recoveryToken || ''), newPin = String(req.body?.newPin || '');
     await limit('owner-recovery:' + addr, 3, 15 * 60_000);
     if (configured.length < 32 || !safeEqual(configured, supplied)) {
       await audit('OWNER_RECOVERY_REJECTED');
-      return res.status(401).json({ code: 'OWNER_RECOVERY_DENIED', error: 'رمز الاستعادة غير صحيح أو غير مضبوط في Preview.' });
+      return res.status(401).json({ code: 'OWNER_RECOVERY_DENIED', error: 'رمز الاستعادة غير صحيح أو غير مضبوط.' });
     }
     if (newPin.length < 12 || newPin.length > 128) return res.status(400).json({ code: 'OWNER_PIN_WEAK', error: 'يجب أن يتكون PIN الجديد من 12 خانة على الأقل.' });
     const current = (await read<OwnerRecord | null>('_owner_auth', null)).data;
