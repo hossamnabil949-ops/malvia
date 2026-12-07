@@ -1,5 +1,5 @@
 import type { Invoice, SalesReturn } from '../types/autoParts';
-import type { AccountingContext, AccountingPeriod, JournalEntry, LedgerAccount } from './accountingCore';
+import type { AccountingContext, AccountingPeriod, JournalEntry, LedgerAccount } from './accountingCore.js';
 import { createDefaultChartOfAccounts, ensureAccountingPeriodForDocument } from './accountingCore';
 import { prepareAccountingDocumentPosting } from './accountingDocumentPosting';
 import type { OpeningBalanceRecord } from './openingBalanceLogic';
