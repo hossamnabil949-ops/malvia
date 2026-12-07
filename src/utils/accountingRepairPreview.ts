@@ -1,7 +1,7 @@
 import type { Invoice, SalesReturn } from '../types/autoParts';
 import type { AccountingContext, AccountingPeriod, JournalEntry, LedgerAccount } from './accountingCore.js';
-import { createDefaultChartOfAccounts, ensureAccountingPeriodForDocument } from './accountingCore';
-import { prepareAccountingDocumentPosting } from './accountingDocumentPosting';
+import { createDefaultChartOfAccounts, ensureAccountingPeriodForDocument } from './accountingCore.js';
+import { prepareAccountingDocumentPosting } from './accountingDocumentPosting.js';
 import type { OpeningBalanceRecord } from './openingBalanceLogic';
 
 export interface AccountingRepairPreviewInput {
