@@ -5,7 +5,7 @@ import type {
   CustomerPayment, Expense, Invoice, InvoicePayment, PartnerCurrentAccountTransaction,
   PurchaseInvoice, PurchaseReturn, SalesReturn, SupplierPayment,
 } from '../types/autoParts';
-import { paymentAccountOf } from './paymentMethods';
+import { paymentAccountOf } from './paymentMethods.js';
 import type { Cheque } from './chequeLogic';
 import type { VoidPlan } from './saleLogic';
 
