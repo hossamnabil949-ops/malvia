@@ -4,7 +4,7 @@ import { getOne, putIfVersion } from './_db.js';
 const COOKIE = 'malvia_owner_session';
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const ITERATIONS = 310000;
-type OwnerRecord = { pinHash: string; totpSecretEnc: string; totpEnabled: boolean; createdAt: string };
+type OwnerRecord = { pinHash: string; totpSecretEnc: string; totpEnabled: boolean; createdAt: string; recoveryUsedAt?: string };
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 const safeEqual = (a: string, b: string) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
 function hashPin(pin: string) {
@@ -111,7 +111,8 @@ export async function handleOwnerAuth(req: any, res: any) {
   const addr = ip(req);
   if (req.method === 'GET') {
     const owner = (await read<OwnerRecord | null>('_owner_auth', null)).data;
-    return res.status(200).json({ authenticated: await ownerSessionValid(req), bootstrapAvailable: !owner });
+    const recoveryToken = String(process.env.MALVIA_OWNER_RECOVERY_TOKEN || '');
+    return res.status(200).json({ authenticated: await ownerSessionValid(req), bootstrapAvailable: !owner, recoveryAvailable: process.env.VERCEL_ENV === 'preview' && !!owner && !owner.recoveryUsedAt && recoveryToken.length >= 32 });
   }
   if (req.method !== 'POST') return res.status(405).json({ code: 'METHOD_NOT_ALLOWED' });
   sameOrigin(req); await limit('owner-auth:' + addr, 25, 10 * 60_000);
@@ -130,10 +131,41 @@ export async function handleOwnerAuth(req: any, res: any) {
     const uri = 'otpauth://totp/MALVIA:Owner?secret=' + secret + '&issuer=MALVIA&algorithm=SHA1&digits=6&period=30';
     return res.status(200).json({ setupRequired: true, totpSecret: secret, otpauthUri: uri });
   }
+
+  if (action === 'recover') {
+    // Recovery is intentionally disabled outside isolated Vercel Preview deployments.
+    if (process.env.VERCEL_ENV !== 'preview') return res.status(404).json({ code: 'OWNER_RECOVERY_UNAVAILABLE', error: 'استعادة الدخول غير متاحة في هذه البيئة.' });
+    const configured = String(process.env.MALVIA_OWNER_RECOVERY_TOKEN || '');
+    const supplied = String(req.body?.recoveryToken || ''), newPin = String(req.body?.newPin || '');
+    await limit('owner-recovery:' + addr, 3, 15 * 60_000);
+    if (configured.length < 32 || !safeEqual(configured, supplied)) {
+      await audit('OWNER_RECOVERY_REJECTED');
+      return res.status(401).json({ code: 'OWNER_RECOVERY_DENIED', error: 'رمز الاستعادة غير صحيح أو غير مضبوط في Preview.' });
+    }
+    if (newPin.length < 12 || newPin.length > 128) return res.status(400).json({ code: 'OWNER_PIN_WEAK', error: 'يجب أن يتكون PIN الجديد من 12 خانة على الأقل.' });
+    const current = (await read<OwnerRecord | null>('_owner_auth', null)).data;
+    if (!current) return res.status(409).json({ code: 'OWNER_NOT_CONFIGURED', error: 'لا يوجد حساب مالك لاستعادته.' });
+    // Use an unpredictable per-attempt marker; timestamps can collide for concurrent requests.
+    const consumedAt = randomBytes(16).toString('hex');
+    const secret = encode32(randomBytes(20));
+    const recovered = await write<OwnerRecord | null>('_owner_auth', null, old => old && !old.recoveryUsedAt ? {
+      ...old, pinHash: hashPin(newPin), totpSecretEnc: encryptSecret(secret), totpEnabled: false, recoveryUsedAt: consumedAt,
+    } : old);
+    if (recovered?.recoveryUsedAt !== consumedAt) return res.status(409).json({ code: 'OWNER_RECOVERY_USED', error: 'رمز الاستعادة استُخدم من قبل.' });
+    await write<any[]>('_owner_sessions', [], rows => rows.map(session => ({ ...session, expiresAt: 0 })));
+    await audit('OWNER_RECOVERY_COMPLETED');
+    const uri = 'otpauth://totp/MALVIA:Owner?secret=' + secret + '&issuer=MALVIA&algorithm=SHA1&digits=6&period=30';
+    return res.status(200).json({ setupRequired: true, totpSecret: secret, otpauthUri: uri });
+  }
   if (action === 'confirm-setup') {
     const code = String(req.body?.code || ''), owner = (await read<OwnerRecord | null>('_owner_auth', null)).data;
     if (!owner || owner.totpEnabled || !verifyTotp(decryptSecret(owner.totpSecretEnc), code)) return res.status(401).json({ code: 'OWNER_TOTP_INVALID', error: 'رمز Authenticator غير صحيح.' });
-    await write<OwnerRecord | null>('_owner_auth', null, old => old ? { ...old, totpEnabled: true } : old);
+    const enabled = await write<OwnerRecord | null>('_owner_auth', null, old =>
+      old && !old.totpEnabled && old.totpSecretEnc === owner.totpSecretEnc ? { ...old, totpEnabled: true } : old
+    );
+    if (!enabled?.totpEnabled || enabled.totpSecretEnc !== owner.totpSecretEnc) {
+      return res.status(409).json({ code: 'OWNER_TOTP_SETUP_STALE', error: 'تغير إعداد Authenticator أثناء التفعيل. أعد بدء الربط.' });
+    }
     const expiresAt = await issueSession(res); await audit('OWNER_TOTP_ENABLED');
     return res.status(200).json({ authenticated: true, expiresAt });
   }
