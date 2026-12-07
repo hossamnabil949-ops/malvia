@@ -111,7 +111,7 @@ export async function handleOwnerAuth(req: any, res: any) {
   const addr = ip(req);
   if (req.method === 'GET') {
     const owner = (await read<OwnerRecord | null>('_owner_auth', null)).data;
-    return res.status(200).json({ authenticated: await ownerSessionValid(req), bootstrapAvailable: !owner });
+    return res.status(200).json({ authenticated: await ownerSessionValid(req), bootstrapAvailable: !owner, recoveryAvailable: process.env.VERCEL_ENV === 'preview' && String(process.env.MALVIA_OWNER_RECOVERY_TOKEN || '').length >= 32 });
   }
   if (req.method !== 'POST') return res.status(405).json({ code: 'METHOD_NOT_ALLOWED' });
   sameOrigin(req); await limit('owner-auth:' + addr, 25, 10 * 60_000);
@@ -127,6 +127,32 @@ export async function handleOwnerAuth(req: any, res: any) {
     const record: OwnerRecord = { pinHash: hashPin(pin), totpSecretEnc: encryptSecret(secret), totpEnabled: false, createdAt: new Date().toISOString() };
     await write<OwnerRecord | null>('_owner_auth', null, old => old || record);
     await audit('OWNER_BOOTSTRAP_STARTED');
+    const uri = 'otpauth://totp/MALVIA:Owner?secret=' + secret + '&issuer=MALVIA&algorithm=SHA1&digits=6&period=30';
+    return res.status(200).json({ setupRequired: true, totpSecret: secret, otpauthUri: uri });
+  }
+
+  if (action === 'recover') {
+    // Recovery is intentionally disabled outside isolated Vercel Preview deployments.
+    if (process.env.VERCEL_ENV !== 'preview') return res.status(404).json({ code: 'OWNER_RECOVERY_UNAVAILABLE', error: 'استعادة الدخول غير متاحة في هذه البيئة.' });
+    const configured = String(process.env.MALVIA_OWNER_RECOVERY_TOKEN || '');
+    const supplied = String(req.body?.recoveryToken || ''), newPin = String(req.body?.newPin || '');
+    await limit('owner-recovery:' + addr, 3, 15 * 60_000);
+    if (configured.length < 32 || !safeEqual(configured, supplied)) {
+      await audit('OWNER_RECOVERY_REJECTED');
+      return res.status(401).json({ code: 'OWNER_RECOVERY_DENIED', error: 'رمز الاستعادة غير صحيح أو غير مضبوط في Preview.' });
+    }
+    if (newPin.length < 12 || newPin.length > 128) return res.status(400).json({ code: 'OWNER_PIN_WEAK', error: 'يجب أن يتكون PIN الجديد من 12 خانة على الأقل.' });
+    const current = (await read<OwnerRecord | null>('_owner_auth', null)).data;
+    if (!current) return res.status(409).json({ code: 'OWNER_NOT_CONFIGURED', error: 'لا يوجد حساب مالك لاستعادته.' });
+    const consumedAt = new Date().toISOString();
+    const recoveryState = await write<any>('_owner_recovery_state', { usedAt: null }, old => old?.usedAt ? old : { usedAt: consumedAt });
+    if (recoveryState.usedAt !== consumedAt) return res.status(409).json({ code: 'OWNER_RECOVERY_USED', error: 'رمز الاستعادة استُخدم من قبل.' });
+    const secret = encode32(randomBytes(20));
+    await write<OwnerRecord | null>('_owner_auth', null, old => old ? {
+      ...old, pinHash: hashPin(newPin), totpSecretEnc: encryptSecret(secret), totpEnabled: false,
+    } : old);
+    await write<any[]>('_owner_sessions', [], rows => rows.map(session => ({ ...session, expiresAt: 0 })));
+    await audit('OWNER_RECOVERY_COMPLETED');
     const uri = 'otpauth://totp/MALVIA:Owner?secret=' + secret + '&issuer=MALVIA&algorithm=SHA1&digits=6&period=30';
     return res.status(200).json({ setupRequired: true, totpSecret: secret, otpauthUri: uri });
   }
