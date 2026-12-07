@@ -1,9 +1,9 @@
-import type { AccountingContext, AccountingPeriod, JournalEntry, LedgerAccount, JournalResult } from './accountingCore';
-import { createJournalEntry, makeSourceKey } from './accountingCore';
+import type { AccountingContext, AccountingPeriod, JournalEntry, LedgerAccount, JournalResult } from './accountingCore.js';
+import { createJournalEntry, makeSourceKey } from './accountingCore.js';
 import type { Invoice, PurchaseInvoice, SalesReturn, PurchaseReturn, Expense, CustomerPayment, SupplierPayment, PartnerCurrentAccountTransaction } from '../types/autoParts';
 import type { CardSettlementBatch } from './bankLedger';
 import type { Cheque } from './chequeLogic';
-import { paymentAccountOf } from './paymentMethods';
+import { paymentAccountOf } from './paymentMethods.js';
 import {
   buildSalesInvoiceJournal, buildPurchaseInvoiceJournal, buildSalesReturnJournal,
   buildPurchaseReturnJournal, buildExpenseJournal, buildInvoiceVoidJournal,
@@ -11,7 +11,7 @@ import {
   buildBankTransferJournal, buildCardSettlementJournal, buildChequeRegistrationJournal, buildChequeLifecycleJournal,
   buildPurchaseInvoiceVoidJournal, buildCashBankMovementJournal, buildLiquidAccountTransferJournal,
   type SourceAccountMap,
-} from './accountingSourceAdapters';
+} from './accountingSourceAdapters.js';
 import type { VoidPlan } from './saleLogic';
 
 export type AccountingDocumentKind =
