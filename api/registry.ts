@@ -38,6 +38,33 @@ function bridgeSummary(license: any) {
 
 export default async function handler(req: any, res: any) {
   try {
+    if (String(req.query?.auth || '') === 'control-plane-validate') {
+      res.setHeader('Cache-Control', 'no-store, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (req.method !== 'POST') return res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED' });
+      const expected = process.env.MALVIA_CONTROL_PLANE_READ_TOKEN || '';
+      const supplied = String(req.headers?.['x-malvia-control-plane-token'] || '');
+      if (!bridgeTokenMatches(expected, supplied)) return res.status(401).json({ ok: false, code: 'BRIDGE_UNAUTHORIZED' });
+      if (String(req.body?.action || '') !== 'validate') return res.status(405).json({ ok: false, code: 'VALIDATION_ONLY' });
+      const licenseKey = bridgeText(req.body?.licenseKey, 512).toUpperCase();
+      if (!licenseKey) return res.status(400).json({ ok: false, code: 'LICENSE_REQUIRED' });
+      const cur = await getOne('_registry', 'licenses');
+      const licenses = Array.isArray(cur?.data) ? cur.data : [];
+      const matched = licenses.find((item: any) => {
+        const storedKey = bridgeText(item?.licenseKey || item?.key, 512).toUpperCase();
+        return storedKey && bridgeTokenMatches(storedKey, licenseKey);
+      });
+      const summary = matched ? bridgeSummary(matched) : null;
+      if (!summary) return res.status(404).json({ ok: false, code: 'LICENSE_NOT_FOUND' });
+      return res.status(200).json({
+        ok: true,
+        mode: 'validate-only',
+        summary,
+        fingerprint: createHash('sha256').update(licenseKey).digest('hex'),
+        alreadyBound: false,
+      });
+    }
     if (String(req.query?.auth || '') === 'control-plane-readonly') {
       res.setHeader('Cache-Control', 'no-store, max-age=0');
       res.setHeader('X-Content-Type-Options', 'nosniff');
