@@ -100,6 +100,8 @@ ${row('النتيجة', vText, true)}
 </table>
 ${s.varianceNote ? `<hr><div>السبب: ${esc(s.varianceNote)}</div>` : ''}
 ${s.nonCash ? `<hr><table>${row('إنستاباي', fmtMoney(s.nonCash.instapay))}${row('فيزا', fmtMoney(s.nonCash.visa))}${row('محافظ', fmtMoney(s.nonCash.wallet))}${row('تحويلات وشيكات بنكية', fmtMoney(s.nonCash.bank || 0))}</table>` : ''}
+${s.openingDenominations ? `<hr><h3>جرد رصيد الدرج عند الفتح</h3><table>${DENOMINATIONS.filter(d => (s.openingDenominations?.[String(d.value)] || 0) > 0).map(d => row(`فئة ${d.label}`, `${s.openingDenominations?.[String(d.value)]} × ${fmtMoney(d.value)} = ${fmtMoney((s.openingDenominations?.[String(d.value)] || 0) * d.value)} ج.م`)).join('')}${row('إجمالي جرد الفتح', fmtMoney(s.openingCash), true)}</table>` : ''}
+${s.closingDenominations ? `<hr><h3>جرد رصيد الدرج عند الإغلاق</h3><table>${DENOMINATIONS.filter(d => (s.closingDenominations?.[String(d.value)] || 0) > 0).map(d => row(`فئة ${d.label}`, `${s.closingDenominations?.[String(d.value)]} × ${fmtMoney(d.value)} = ${fmtMoney((s.closingDenominations?.[String(d.value)] || 0) * d.value)} ج.م`)).join('')}${row('إجمالي جرد الإغلاق', fmtMoney(s.countedCash ?? 0), true)}</table>` : ''}
 ${s.handoverAcceptedAt ? `<hr><h3>اعتماد استلام الوردية التالية</h3><table>${row('المستلم', esc(s.handoverAcceptedBy || '—'))}${row('وقت الاستلام', fmtDateTime(s.handoverAcceptedAt))}${row('المبلغ المستلم', fmtMoney(s.handoverReceivedCash ?? 0))}${row('فرق الاستلام', fmtMoney(s.handoverVariance ?? 0))}</table>${s.handoverNote ? `<div>ملاحظة الاستلام: ${esc(s.handoverNote)}</div>` : ''}` : ''}
 <hr><div style="text-align:center;margin-top:24px">توقيع المسؤول: ____________</div>
 <script>window.onload=function(){window.print()}</script></body></html>`);
