@@ -64,7 +64,7 @@ import { getOpenPartnerCurrentAccountOrigins, partnerCurrentAccountCashDirection
 import { INITIAL_SHOP_SETTINGS } from './data/autoPartsData';
 import { DEFAULT_CAR_BRANDS, GENERAL_BRAND, normalizeBrand } from './data/brands';
 import { isCreditMethod, summarizeTreasury } from './utils/treasuryAccounts';
-import { findOpenShift, findOpenShifts, summarizeShift, stampNewTreasury, nextShiftNumber, countTotal, round2, varianceOf } from './utils/shiftLogic';
+import { findOpenShift, findOpenShifts, lastClosedShift, summarizeShift, stampNewTreasury, nextShiftNumber, countTotal, round2, varianceOf } from './utils/shiftLogic';
 import { nextSalesInvoiceNumber } from './utils/invoiceNumber';
 import { uniqueTransactionNumber } from './utils/uniqueTransactionNumber';
 import { SaleError, computeVoidPlan, computeTotals, deductStock, isCreditPayment, weightedAverageUnitCost } from './utils/saleLogic';
