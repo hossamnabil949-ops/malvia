@@ -141,7 +141,7 @@ export const ShiftsView: React.FC<ShiftsViewProps> = ({
   };
 
   const openingCash = openMode === 'denoms' ? countTotal(toDenoms(openDenoms)) : round2(Number(openDirect) || 0);
-  const suggested = lastClosed?.countedCash;
+  const suggested = lastClosed?.handoverReceivedCash ?? lastClosed?.countedCash;
   const carryDiff = suggested !== undefined && (openMode === 'denoms' ? Object.keys(toDenoms(openDenoms)).length > 0 : openDirect !== '')
     ? varianceOf(openingCash, suggested) : 0;
 
@@ -316,7 +316,7 @@ export const ShiftsView: React.FC<ShiftsViewProps> = ({
           <div className="flex items-center gap-2 text-white font-black text-sm"><Clock className="w-4 h-4 text-amber-400" /> فتح وردية جديدة</div>
           {suggested !== undefined && (
             <div className="text-xs text-neutral-300 bg-surface-1 rounded-xl p-3 border border-neutral-800">
-              الكاش اللي اتقفلت عليه الوردية السابقة ({lastClosed?.shiftNumber}): <b className="text-white">{fmtMoney(suggested)} ج.م</b> — المفروض الدرج يبدأ بنفس المبلغ.
+              الرصيد المعتمد للاستلام من الوردية السابقة ({lastClosed?.shiftNumber}): <b className="text-white">{fmtMoney(suggested)} ج.م</b> — المفروض الدرج يبدأ بنفس المبلغ.
               <button className="mr-2 text-amber-300 underline" onClick={() => { setOpenMode('direct'); setOpenDirect(String(suggested)); }}>استخدمه</button>
             </div>
           )}
