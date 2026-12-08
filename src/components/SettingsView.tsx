@@ -65,6 +65,7 @@ interface SettingsViewProps {
   onChangeOwnerPassword?: (newPassword: string, ownerName?: string) => Promise<{ success: boolean; message: string }>;
   integrityData?: import('../utils/dataIntegrity').IntegrityInput;
   isGeneralManager?: boolean;
+  canAccessDataIntegrity?: boolean;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -84,6 +85,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onChangeOwnerPassword,
   integrityData = {},
   isGeneralManager = false,
+  canAccessDataIntegrity = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'profile' | 'employees' | 'integrity'>('profile');
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -446,7 +448,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {activeTab === 'integrity' ? (
-        <DataIntegrityPanel {...integrityData} isGeneralManager={isGeneralManager} licenseKey={activeLicense?.licenseKey || ''} />
+        <DataIntegrityPanel {...integrityData} isGeneralManager={isGeneralManager} canAccess={canAccessDataIntegrity} licenseKey={activeLicense?.licenseKey || ''} />
       ) : activeTab === 'profile' ? (
         <div className="space-y-6">
           <BackupCard

@@ -9,7 +9,7 @@ interface RepairRequest {
   createdById: string; createdBy: string; approvedById?: string; approvedBy?: string;
   postedBy?: string; journalEntryId?: string; createdAt: string;
 }
-interface Props extends IntegrityInput { isGeneralManager: boolean; licenseKey?: string }
+interface Props extends IntegrityInput { isGeneralManager: boolean; canAccess: boolean; licenseKey?: string }
 const severityLabel: Record<IntegrityIssue['severity'], string> = {
   critical: 'حرج', warning: 'يحتاج مراجعة', info: 'معلومة',
 };
@@ -21,7 +21,7 @@ const severityClass: Record<IntegrityIssue['severity'], string> = {
 const statusLabel: Record<RepairRequest['status'], string> = {
   pending_approval: 'بانتظار اعتماد مدير آخر', approved: 'معتمد — جاهز للترحيل', posted: 'تم الترحيل',
 };
-export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, licenseKey = '', ...data }) => {
+export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, canAccess, licenseKey = '', ...data }) => {
   const [expandedRepairId, setExpandedRepairId] = useState<string | null>(null);
   const [requests, setRequests] = useState<RepairRequest[]>([]);
   const [repairAudit, setRepairAudit] = useState<any[]>([]);
@@ -69,7 +69,7 @@ export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, licenseK
       setActorId(String(result.actorId || readSession().actorId));
     } catch (error: any) { setWorkflowNotice(error.message || 'تعذر تحميل طلبات التصحيح.'); }
   };
-  useEffect(() => { if (isGeneralManager) void refreshRequests(); }, [isGeneralManager, licenseKey]);
+  useEffect(() => { if (canAccess) void refreshRequests(); }, [canAccess, isGeneralManager, licenseKey]);
   const runRepairAction = async (key: string, payload: any) => {
     setBusyId(key); setWorkflowNotice('');
     try {
@@ -82,7 +82,7 @@ export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, licenseK
     finally { setBusyId(null); }
   };
 
-  if (!isGeneralManager) return <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200">مركز سلامة البيانات متاح للمدير العام فقط.</div>;
+  if (!canAccess) return <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-200">مركز سلامة البيانات يتطلب صلاحية المحاسبة أو صلاحية المدير العام.</div>;
   return <section className="space-y-5" dir="rtl">
     <div className="rounded-3xl border border-neutral-700 bg-surface-2 p-5 space-y-3">
       <div className="flex items-center gap-3">
@@ -123,8 +123,8 @@ export const DataIntegrityPanel: React.FC<Props> = ({ isGeneralManager, licenseK
           {request && <div className="rounded-lg border border-neutral-700 bg-neutral-950/60 p-3 space-y-2">
             <div className="font-bold text-sky-200">{statusLabel[request.status]}</div>
             <div className="text-neutral-400">مقدم الطلب: {request.createdBy} {request.approvedBy ? ' · المعتمد: ' + request.approvedBy : ''} {request.postedBy ? ' · المرحّل: ' + request.postedBy : ''}</div>
-            {request.status === 'pending_approval' && request.createdById !== actorId && <button disabled={busyId === key} onClick={() => void runRepairAction(key, { action: 'approve', requestId: request.id })} className="rounded-lg bg-amber-600 px-3 py-2 font-bold text-white disabled:opacity-50">{busyId === key ? 'جارٍ الاعتماد...' : 'اعتماد المدير'}</button>}
-            {request.status === 'approved' && <button disabled={busyId === key} onClick={() => void runRepairAction(key, { action: 'post', requestId: request.id })} className="rounded-lg bg-emerald-700 px-3 py-2 font-bold text-white disabled:opacity-50">{busyId === key ? 'جارٍ الترحيل...' : 'ترحيل القيد المعتمد'}</button>}
+            {isGeneralManager && request.status === 'pending_approval' && request.createdById !== actorId && <button disabled={busyId === key} onClick={() => void runRepairAction(key, { action: 'approve', requestId: request.id })} className="rounded-lg bg-amber-600 px-3 py-2 font-bold text-white disabled:opacity-50">{busyId === key ? 'جارٍ الاعتماد...' : 'اعتماد المدير'}</button>}
+            {isGeneralManager && request.status === 'approved' && <button disabled={busyId === key} onClick={() => void runRepairAction(key, { action: 'post', requestId: request.id })} className="rounded-lg bg-emerald-700 px-3 py-2 font-bold text-white disabled:opacity-50">{busyId === key ? 'جارٍ الترحيل...' : 'ترحيل القيد المعتمد'}</button>}
             {repairAudit.filter(entry => entry.requestId === request.id).map(entry => <div key={entry.id} className="text-[10px] text-neutral-500">{entry.action === 'requested' ? 'طلب التصحيح' : entry.action === 'approved' ? 'اعتماد المدير' : 'ترحيل القيد'} — {entry.actorName} — {new Date(entry.at).toLocaleString('ar-EG')}</div>)}
           </div>}
           {!request && item.status === 'ready' && <button disabled={busyId === key || !licenseKey} onClick={() => void runRepairAction(key, { action: 'create', sourceType: item.sourceType, sourceId: item.sourceId })} className="rounded-lg border border-sky-500/50 px-3 py-2 font-bold text-sky-200 disabled:opacity-50">{busyId === key ? 'جارٍ إرسال الطلب...' : 'طلب اعتماد تصحيح آمن'}</button>}

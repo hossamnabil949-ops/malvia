@@ -4515,6 +4515,7 @@ export default function App() {
             employees={employees}
             activeLicense={activeTenant}
             isGeneralManager={effectiveRole === 'مدير عام'}
+            canAccessDataIntegrity={effectiveRole === 'مدير عام' || Boolean(effectivePermissions?.canPostAccountingJournal)}
             integrityData={{
               invoices, purchaseInvoices, salesReturns, purchaseReturns, treasury,
               bankAccounts, bankLedgerEntries, accountingJournalEntries, stockMovements,
