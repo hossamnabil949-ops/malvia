@@ -100,6 +100,7 @@ ${row('النتيجة', vText, true)}
 </table>
 ${s.varianceNote ? `<hr><div>السبب: ${esc(s.varianceNote)}</div>` : ''}
 ${s.nonCash ? `<hr><table>${row('إنستاباي', fmtMoney(s.nonCash.instapay))}${row('فيزا', fmtMoney(s.nonCash.visa))}${row('محافظ', fmtMoney(s.nonCash.wallet))}${row('تحويلات وشيكات بنكية', fmtMoney(s.nonCash.bank || 0))}</table>` : ''}
+${s.handoverAcceptedAt ? `<hr><h3>اعتماد استلام الوردية التالية</h3><table>${row('المستلم', esc(s.handoverAcceptedBy || '—'))}${row('وقت الاستلام', fmtDateTime(s.handoverAcceptedAt))}${row('المبلغ المستلم', fmtMoney(s.handoverReceivedCash ?? 0))}${row('فرق الاستلام', fmtMoney(s.handoverVariance ?? 0))}</table>${s.handoverNote ? `<div>ملاحظة الاستلام: ${esc(s.handoverNote)}</div>` : ''}` : ''}
 <hr><div style="text-align:center;margin-top:24px">توقيع المسؤول: ____________</div>
 <script>window.onload=function(){window.print()}</script></body></html>`);
   w.document.close();
