@@ -563,6 +563,11 @@ export default function App() {
   }, [treasury, openShift?.id, activeTenantId, persistChanges]);
 
   const handleOpenShift = (p: { openingCash: number; denominations?: Record<string, number>; note?: string; carryOverDiff?: number }): boolean => {
+    const pendingHandover = lastClosedShift(shifts);
+    if (pendingHandover?.handoverRequired && !pendingHandover.handoverAcceptedAt) {
+      window.alert('لا يمكن فتح وردية جديدة قبل اعتماد مستلم الوردية السابقة لجرد الدرج.');
+      return false;
+    }
     if (findOpenShift(shifts)) { window.alert('فيه وردية مفتوحة بالفعل. اقفلها الأول قبل فتح وردية جديدة.'); return false; }
     if (!Number.isFinite(p.openingCash) || p.openingCash < 0) { window.alert('كاش الافتتاح غير صالح'); return false; }
     const shift: Shift = {
@@ -650,6 +655,7 @@ export default function App() {
       nonCash: sum.nonCash,
       invoiceCount: sum.invoiceCount,
       breakdown: sum.breakdown,
+      handoverRequired: true,
     };
     setShifts(prev => {
       const updated = prev.map(s => (s.id === shiftId ? closed : s));
@@ -660,6 +666,53 @@ export default function App() {
     if (variance !== 0) {
       logAudit('shift.variance', `${variance < 0 ? 'عجز' : 'زيادة'} درج ${Math.abs(variance)} ج.م في ${shift.shiftNumber} — ${(p.note || '').trim()}`, shift.id, variance);
     }
+    return true;
+  };
+
+  const handleAcceptShiftHandover = (
+    shiftId: string,
+    p: { receivedCash: number; denominations?: Record<string, number>; note?: string }
+  ): boolean => {
+    const shift = shifts.find(s => s.id === shiftId);
+    if (!shift || shift.status !== 'مغلقة' || !shift.handoverRequired || shift.handoverAcceptedAt) {
+      window.alert('تقرير التسليم غير موجود أو تم اعتماده بالفعل.');
+      return false;
+    }
+    if (findOpenShift(shifts)) {
+      window.alert('يوجد وردية مفتوحة بالفعل؛ لا يمكن اعتماد استلام وردية أخرى.');
+      return false;
+    }
+    if (currentUser?.employeeId && shift.closedById && currentUser.employeeId === shift.closedById) {
+      window.alert('اعتماد الاستلام يجب أن يتم بواسطة موظف مختلف عن الموظف الذي أغلق الوردية.');
+      return false;
+    }
+    if (!Number.isFinite(p.receivedCash) || p.receivedCash < 0) {
+      window.alert('المبلغ المستلم غير صالح.');
+      return false;
+    }
+    const received = round2(p.receivedCash);
+    const variance = varianceOf(received, Number(shift.countedCash) || 0);
+    if (variance !== 0 && !(p.note || '').trim()) {
+      window.alert('يوجد اختلاف بين جرد التسليم والمبلغ المستلم؛ اكتب سبب الاختلاف.');
+      return false;
+    }
+    const accepted: Shift = {
+      ...shift,
+      handoverAcceptedAt: new Date().toISOString(),
+      handoverAcceptedBy: currentUser?.employeeName || 'غير معروف',
+      handoverAcceptedById: currentUser?.employeeId,
+      handoverReceivedCash: received,
+      ...(p.denominations ? { handoverReceivedDenominations: p.denominations } : {}),
+      handoverVariance: variance,
+      ...(p.note?.trim() ? { handoverNote: p.note.trim() } : {}),
+    };
+    const updated = shifts.map(s => s.id === shiftId ? accepted : s);
+    if (!persistChanges({ shifts: updated })) {
+      window.alert('تعذر حفظ اعتماد الاستلام؛ لم يتم اعتماد الوردية.');
+      return false;
+    }
+    setShifts(updated);
+    logAudit('shift.handover.accept', `اعتماد استلام درج وردية ${shift.shiftNumber}: المسلّم ${shift.countedCash || 0} / المستلم ${received}`, shift.id, received);
     return true;
   };
 
@@ -3606,6 +3659,8 @@ export default function App() {
             openShiftsCount={openShiftsCount}
             onOpenShift={handleOpenShift}
             onCloseShift={handleCloseShift}
+            onAcceptHandover={handleAcceptShiftHandover}
+            currentUserId={currentUser?.employeeId || ''}
             onToggleRequireShift={handleToggleRequireShift}
           />
         )}
