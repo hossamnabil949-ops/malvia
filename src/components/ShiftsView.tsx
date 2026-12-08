@@ -16,6 +16,8 @@ interface ShiftsViewProps {
   openShiftsCount: number;
   onOpenShift: (p: { openingCash: number; denominations?: Record<string, number>; note?: string; carryOverDiff?: number }) => boolean;
   onCloseShift: (shiftId: string, p: { countedCash: number; denominations?: Record<string, number>; note?: string; postVariance: boolean }) => boolean;
+  onAcceptHandover: (shiftId: string, p: { receivedCash: number; denominations?: Record<string, number>; note?: string }) => boolean;
+  currentUserId: string;
   onToggleRequireShift: (value: boolean) => void;
 }
 
@@ -104,16 +106,36 @@ ${s.nonCash ? `<hr><table>${row('إنستاباي', fmtMoney(s.nonCash.instapay)
 };
 
 export const ShiftsView: React.FC<ShiftsViewProps> = ({
-  shifts, treasury, isManager, canViewCashBalances = false, currentUserName, requireShiftForSales, openShiftsCount, onOpenShift, onCloseShift, onToggleRequireShift,
+  shifts, treasury, isManager, canViewCashBalances = false, currentUserName, currentUserId, requireShiftForSales, openShiftsCount, onOpenShift, onCloseShift, onAcceptHandover, onToggleRequireShift,
 }) => {
   const openShift = useMemo(() => findOpenShift(shifts), [shifts]);
   const lastClosed = useMemo(() => lastClosedShift(shifts), [shifts]);
+  const pendingHandover = lastClosed?.handoverRequired && !lastClosed.handoverAcceptedAt ? lastClosed : null;
 
   // ----- فتح وردية -----
   const [openMode, setOpenMode] = useState<'denoms' | 'direct'>('direct');
   const [openDenoms, setOpenDenoms] = useState<Record<string, string>>({});
   const [openDirect, setOpenDirect] = useState('');
   const [openNote, setOpenNote] = useState('');
+
+  // ----- استلام وتسليم الوردية السابقة -----
+  const [receiveMode, setReceiveMode] = useState<'denoms' | 'direct'>('denoms');
+  const [receiveDenoms, setReceiveDenoms] = useState<Record<string, string>>({});
+  const [receiveDirect, setReceiveDirect] = useState('');
+  const [receiveNote, setReceiveNote] = useState('');
+  const receivedCash = receiveMode === 'denoms' ? countTotal(toDenoms(receiveDenoms)) : round2(Number(receiveDirect) || 0);
+  const hasReceivedCount = receiveMode === 'denoms' ? Object.keys(toDenoms(receiveDenoms)).length > 0 : receiveDirect !== '';
+  const handoverVariance = pendingHandover ? varianceOf(receivedCash, Number(pendingHandover.countedCash) || 0) : 0;
+  const submitHandover = () => {
+    if (!pendingHandover || !hasReceivedCount) { window.alert('عدّ المبلغ المستلم أولاً.'); return; }
+    if (handoverVariance !== 0 && !receiveNote.trim()) { window.alert('يوجد اختلاف عن جرد التسليم؛ اكتب سبب الاختلاف.'); return; }
+    const ok = onAcceptHandover(pendingHandover.id, {
+      receivedCash,
+      denominations: receiveMode === 'denoms' ? toDenoms(receiveDenoms) : undefined,
+      note: receiveNote,
+    });
+    if (ok) { setReceiveDenoms({}); setReceiveDirect(''); setReceiveNote(''); }
+  };
 
   const openingCash = openMode === 'denoms' ? countTotal(toDenoms(openDenoms)) : round2(Number(openDirect) || 0);
   const suggested = lastClosed?.countedCash;
@@ -244,7 +266,49 @@ export const ShiftsView: React.FC<ShiftsViewProps> = ({
       )}
 
       {/* ======== لا توجد وردية مفتوحة: فتح وردية ======== */}
-      {!openShift && (
+      {!openShift && pendingHandover && (
+        <div className={`${card} space-y-4 border-amber-500/40`}>
+          <div className="flex items-center gap-2 text-amber-300 font-black text-sm"><AlertTriangle className="w-5 h-5"/> استلام عهدة الدرج قبل فتح الوردية</div>
+          <div className="text-xs text-neutral-300">الوردية السابقة: <b className="text-white">{pendingHandover.shiftNumber}</b> — أغلقها <b className="text-white">{pendingHandover.closedBy || '—'}</b> بتاريخ {fmtDateTime(pendingHandover.closedAt)}.</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
+            <div className="bg-surface-1 rounded-xl p-3"><div className="text-[11px] text-neutral-400">الرصيد عند الإغلاق</div><div className="font-black text-white">{fmtMoney(pendingHandover.countedCash ?? 0)} ج.م</div></div>
+            <div className="bg-surface-1 rounded-xl p-3"><div className="text-[11px] text-neutral-400">الموظف المسلّم</div><div className="font-black text-white">{pendingHandover.closedBy || '—'}</div></div>
+            <div className="bg-surface-1 rounded-xl p-3"><div className="text-[11px] text-neutral-400">حالة الجرد</div><div className="font-black text-amber-300">بانتظار اعتمادك</div></div>
+          </div>
+          {pendingHandover.closingDenominations && (
+            <details className="rounded-xl bg-surface-1 p-3 text-xs text-neutral-300">
+              <summary className="cursor-pointer font-bold">عرض نسخة جرد نهاية الوردية السابقة</summary>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {DENOMINATIONS.filter(d => (pendingHandover.closingDenominations?.[String(d.value)] || 0) > 0).map(d => (
+                  <div key={d.value} className="flex justify-between"><span>{d.label} ج.م</span><b>{pendingHandover.closingDenominations?.[String(d.value)]} قطعة</b></div>
+                ))}
+              </div>
+            </details>
+          )}
+          <div className="text-xs font-black text-white">عدّ المبلغ الذي استلمته فعلياً</div>
+          <ModeToggle mode={receiveMode} set={setReceiveMode} />
+          {receiveMode === 'denoms'
+            ? <DenominationCounter values={receiveDenoms} onChange={setReceiveDenoms} />
+            : <input type="number" inputMode="decimal" min={0} value={receiveDirect} onChange={e => setReceiveDirect(e.target.value)} placeholder="المبلغ المستلم بالجنيه" className={inputCls} />}
+          <div className="flex items-center justify-between bg-surface-1 rounded-xl px-4 py-3 border border-neutral-800">
+            <span className="text-xs text-neutral-300">إجمالي المستلم</span>
+            <span className="font-black text-white text-lg tabular-nums">{fmtMoney(receivedCash)} ج.م</span>
+          </div>
+          {hasReceivedCount && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-neutral-300"><span>الفرق عن مبلغ التسليم</span><VarianceBadge value={handoverVariance} /></div>
+              {handoverVariance !== 0 && <input value={receiveNote} onChange={e => setReceiveNote(e.target.value)} placeholder="سبب اختلاف المبلغ المستلم (إجباري)" className={inputCls}/>}
+            </div>
+          )}
+          {pendingHandover.closedById && currentUserId && pendingHandover.closedById === currentUserId && (
+            <div className="text-xs text-rose-300">لا يمكن اعتماد استلام وردية أغلقتها بنفسك. سجّل دخول الموظف المستلم.</div>
+          )}
+          <button className={btnPrimary} disabled={!hasReceivedCount || Boolean(pendingHandover.closedById && currentUserId && pendingHandover.closedById === currentUserId)} onClick={submitHandover}>اعتماد استلام العهدة وفتح إمكانية الوردية التالية</button>
+          <div className="text-[11px] text-neutral-500">لن تُفتح وردية جديدة قبل تسجيل اعتماد موظف الاستلام. اعتماد الاستلام لا يغيّر رصيد الخزنة أو يسجل حركة مالية جديدة.</div>
+        </div>
+      )}
+
+      {!openShift && !pendingHandover && (
         <div className={`${card} space-y-4`}>
           <div className="flex items-center gap-2 text-white font-black text-sm"><Clock className="w-4 h-4 text-amber-400" /> فتح وردية جديدة</div>
           {suggested !== undefined && (
@@ -412,6 +476,10 @@ export const ShiftsView: React.FC<ShiftsViewProps> = ({
                   {s.nonCash && <div>إنستاباي: <b>{fmtMoney(s.nonCash.instapay)}</b> — فيزا: <b>{fmtMoney(s.nonCash.visa)}</b> — محافظ: <b>{fmtMoney(s.nonCash.wallet)}</b> — بنك: <b>{fmtMoney(s.nonCash.bank || 0)}</b></div>}
                   {s.carryOverDiff ? <div className="text-amber-300">فرق الافتتاح عن الوردية السابقة: {s.carryOverDiff > 0 ? 'زيادة' : 'عجز'} {fmtMoney(Math.abs(s.carryOverDiff))}{s.openingNote ? ` — ${s.openingNote}` : ''}</div> : null}
                   {s.varianceNote && <div>السبب: <b>{s.varianceNote}</b>{s.variancePosted ? ' (اتسجل في الخزنة)' : ' (لم يُسجَّل في الخزنة)'}</div>}
+                  {s.handoverRequired && <div className="rounded-lg border border-neutral-700 p-2 space-y-1">
+                    <b className={s.handoverAcceptedAt ? 'text-emerald-300' : 'text-amber-300'}>{s.handoverAcceptedAt ? 'تم اعتماد استلام الوردية' : 'بانتظار اعتماد مستلم الوردية التالية'}</b>
+                    {s.handoverAcceptedAt && <div>المستلم: <b>{s.handoverAcceptedBy}</b> — {fmtDateTime(s.handoverAcceptedAt)} — المستلم فعلياً: <b>{fmtMoney(s.handoverReceivedCash ?? 0)} ج.م</b> — فرق الاستلام: <b>{fmtMoney(s.handoverVariance ?? 0)} ج.م</b>{s.handoverNote ? ` — ${s.handoverNote}` : ''}</div>}
+                  </div>}
                   <button className={btnGhost + ' !h-9 text-xs flex items-center gap-1.5'} onClick={() => printShift(s)}><Printer className="w-4 h-4" /> طباعة</button>
                 </div>
               )}
