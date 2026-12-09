@@ -199,7 +199,7 @@ export default async function handler(req: any, res: any) {
     const permissionList = Array.isArray(employee.permissions) ? employee.permissions.map((value: any) => String(value)) : [];
     const permissions = employee.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
     const normalizedRole = role.toUpperCase();
-    const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
+    const owner = ['مدير عام', 'المدير العام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
         || permissionList.includes('*') || permissions['*'] === true;
     const hasPermission = (permission: string) => owner || permissionList.includes('*') || permissionList.includes(permission) || permissions[permission] === true || permissions['*'] === true;
     if (operations.some((op: any) => ['accountingRepairRequests', 'accountingRepairAudit'].includes(String(op.resource)))) {
@@ -207,20 +207,18 @@ export default async function handler(req: any, res: any) {
     }
     for (const op of operations) {
       let allowed: boolean;
-      if (op.resource === 'accountingJournalEntries' && !hasAccountingJournalPostPermission(employee)) {
-        // Posted journals are server-owned and immutable for non-posting users.
-        // Full offline sync may still include this resource in its snapshot; replace
-        // it with the authoritative server copy and mark it check-only so the batch
-        // can continue without granting journal-posting authority or writing ledger data.
+      if (op.resource === 'accountingJournalEntries') {
+        // Journal entries are server-owned: the generic offline sync endpoint must
+        // never write them. Always reconcile this resource from the authoritative
+        // database snapshot, regardless of the employee's role/permission shape.
+        // Posting remains available only through the dedicated protected workflow.
         const journalRow = await getOne(tenant, 'accountingJournalEntries');
         op.data = Array.isArray(journalRow?.data) ? journalRow.data : [];
         op.baseVersion = Number(journalRow?.version || 0);
         op.checkOnly = true;
         allowed = true;
       } else {
-        allowed = op.resource === 'accountingJournalEntries'
-          ? true
-          : owner || (role === 'محاسب مالي' && policy[op.resource].includes('canManagePartners')) || policy[op.resource].some(hasPermission);
+        allowed = owner || (role === 'محاسب مالي' && policy[op.resource].includes('canManagePartners')) || policy[op.resource].some(hasPermission);
       }
       if (!allowed) {
         // Safe server-side diagnostics: never log employee identity, credentials, or payload.

@@ -97,7 +97,7 @@ export function hasAccountingJournalPostPermission(employee: any): boolean {
   const normalizedRole = role.toUpperCase();
   const list = Array.isArray(employee?.permissions) ? employee.permissions.map((v: any) => String(v)) : [];
   const p = employee?.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
-  const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
+  const owner = ['مدير عام', 'المدير العام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
     || list.includes('*') || p['*'] === true;
   if (owner) return true;
   if (typeof p.canPostAccountingJournal === 'boolean') return p.canPostAccountingJournal;

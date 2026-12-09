@@ -46,6 +46,7 @@ assert.equal(validateBackupJournalDocs('tenant-b', validJournalDocs), 'BACKUP_JO
 assert.equal(validateBackupJournalDocs('tenant-a', { ...validJournalDocs, accountingJournalEntries: { data: [{ ...validJournal, lines: [{ accountId: 'account-a', debit: 100, credit: 0 }, { accountId: 'account-b', debit: 0, credit: 90 }] }] } }), 'BACKUP_JOURNAL_UNBALANCED');
 assert.equal(validateBackupJournalDocs('tenant-a', { ...validJournalDocs, accountingJournalEntries: { data: [validJournal, validJournal] } }), 'BACKUP_JOURNAL_DUPLICATE');
 assert.equal(hasAccountingJournalPostPermission({ role: 'مدير عام', permissions: {} }), true);
+assert.equal(hasAccountingJournalPostPermission({ role: 'المدير العام', permissions: {} }), true, 'Arabic general-manager label must be recognized as owner');
 assert.equal(hasAccountingJournalPostPermission({ role: 'كاشير مبيعات', username: 'admin', permissions: {} }), false, 'username alone must never grant journal posting');
 assert.equal(hasAccountingJournalPostPermission({ role: 'ADMIN', username: 'cashier', permissions: {} }), true, 'explicit administrator role remains authorized');
 assert.equal(hasAccountingJournalPostPermission({ role: 'محاسب مالي', permissions: { canPostAccountingJournal: true } }), true);
