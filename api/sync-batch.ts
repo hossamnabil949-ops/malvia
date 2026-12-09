@@ -199,7 +199,7 @@ export default async function handler(req: any, res: any) {
     const permissionList = Array.isArray(employee.permissions) ? employee.permissions.map((value: any) => String(value)) : [];
     const permissions = employee.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
     const normalizedRole = role.toUpperCase();
-    const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
+    const owner = ['مدير عام', 'المدير العام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
         || permissionList.includes('*') || permissions['*'] === true;
     const hasPermission = (permission: string) => owner || permissionList.includes('*') || permissionList.includes(permission) || permissions[permission] === true || permissions['*'] === true;
     if (operations.some((op: any) => ['accountingRepairRequests', 'accountingRepairAudit'].includes(String(op.resource)))) {

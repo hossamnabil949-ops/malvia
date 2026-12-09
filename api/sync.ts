@@ -64,7 +64,7 @@ export default async function handler(req: any, res: any) {
       const permissionList = Array.isArray(employee.permissions) ? employee.permissions.map((value: any) => String(value)) : [];
       const p = employee.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
       const normalizedRole = role.toUpperCase();
-      const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
+      const owner = ['مدير عام', 'المدير العام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
         || permissionList.includes('*') || p['*'] === true;
       const hasPermission = (key: string) => owner || permissionList.includes('*') || permissionList.includes(key) || p[key] === true || p['*'] === true;
       const allowed = (keys: string[]) => owner || (role === 'محاسب مالي' && keys.includes('canManagePartners')) || keys.some(hasPermission);
@@ -83,9 +83,10 @@ export default async function handler(req: any, res: any) {
         carModels: ['canManageInventory'], reservations: ['canSellPos'], cheques: ['canManageTreasury'],
       };
       const keys = policy[resource] || ['canManageSettings'];
-      if (resource === 'accountingJournalEntries' && !hasAccountingJournalPostPermission(employee)) {
-        // Read-only staff may carry a stale local journal snapshot during offline sync.
-        // Never write it: return the authoritative server snapshot and version instead.
+      if (resource === 'accountingJournalEntries') {
+        // The posted journal is server-owned for every employee, including owners.
+        // Generic offline sync is read-only; posting remains in the protected approval workflow.
+        // Always reconcile stale local snapshots instead of returning a permission error.
         const current = await getOne(tenant, 'accountingJournalEntries');
         return res.status(200).json({
           version: Number(current?.version || 0),
