@@ -200,8 +200,7 @@ export default async function handler(req: any, res: any) {
     const permissions = employee.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
     const normalizedRole = role.toUpperCase();
     const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
-      || String(employee?.username || '').trim().toLowerCase() === 'admin'
-      || permissionList.includes('*') || permissions['*'] === true;
+        || permissionList.includes('*') || permissions['*'] === true;
     const hasPermission = (permission: string) => owner || permissionList.includes('*') || permissionList.includes(permission) || permissions[permission] === true || permissions['*'] === true;
     if (operations.some((op: any) => ['accountingRepairRequests', 'accountingRepairAudit'].includes(String(op.resource)))) {
       return res.status(403).json({ code: 'ACCOUNTING_REPAIR_SERVER_ONLY', error: 'سجلات طلبات التصحيح ومراجعتها تُدار من مسار الخادم المحمي فقط.' });
