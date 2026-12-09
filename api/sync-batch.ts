@@ -206,9 +206,22 @@ export default async function handler(req: any, res: any) {
       return res.status(403).json({ code: 'ACCOUNTING_REPAIR_SERVER_ONLY', error: 'سجلات طلبات التصحيح ومراجعتها تُدار من مسار الخادم المحمي فقط.' });
     }
     for (const op of operations) {
-      const allowed = op.resource === 'accountingJournalEntries'
-        ? hasAccountingJournalPostPermission(employee)
-        : owner || (role === 'محاسب مالي' && policy[op.resource].includes('canManagePartners')) || policy[op.resource].some(hasPermission);
+      let allowed: boolean;
+      if (op.resource === 'accountingJournalEntries' && !hasAccountingJournalPostPermission(employee)) {
+        // Posted journals are server-owned and immutable for non-posting users.
+        // Full offline sync may still include this resource in its snapshot; replace
+        // it with the authoritative server copy and mark it check-only so the batch
+        // can continue without granting journal-posting authority or writing ledger data.
+        const journalRow = await getOne(tenant, 'accountingJournalEntries');
+        op.data = Array.isArray(journalRow?.data) ? journalRow.data : [];
+        op.baseVersion = Number(journalRow?.version || 0);
+        op.checkOnly = true;
+        allowed = true;
+      } else {
+        allowed = op.resource === 'accountingJournalEntries'
+          ? true
+          : owner || (role === 'محاسب مالي' && policy[op.resource].includes('canManagePartners')) || policy[op.resource].some(hasPermission);
+      }
       if (!allowed) {
         // Safe server-side diagnostics: never log employee identity, credentials, or payload.
         console.warn('[MALVIA_PERMISSION_DIAGNOSTIC]', {
