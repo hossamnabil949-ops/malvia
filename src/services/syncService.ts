@@ -182,6 +182,13 @@ async function pushResource(tenantId: string, licenseKey: string, res: string): 
       body: JSON.stringify({ resource: res, data: local, baseVersion: meta.versions[res] || 0 }),
     });
     if (r.ok) {
+      if (r.body?.readOnly === true && Array.isArray(r.body.data)) {
+        writeLocal(tenantId, res, r.body.data);
+        meta.versions[res] = Number(r.body.version || 0);
+        meta.base[res] = baseFor(res, r.body.data);
+        writeMeta(tenantId, meta);
+        return true;
+      }
       meta.versions[res] = r.body.version;
       meta.base[res] = baseFor(res, local);
       writeMeta(tenantId, meta);

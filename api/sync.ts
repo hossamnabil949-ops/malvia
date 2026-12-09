@@ -40,11 +40,21 @@ export default async function handler(req: any, res: any) {
       const tokenHash = createHash('sha256').update(bearer).digest('hex');
       const employee = await getAuthenticatedEmployee(tenant, tokenHash);
       if (!employee) return res.status(401).json({ code: 'EMPLOYEE_SESSION_INVALID', error: 'جلسة الموظف غير صالحة أو انتهت.' });
+      // Legacy single-resource clients may still upload journal snapshots.
+      // Reconcile from the server and never accept client journal writes.
+      if (resource === 'accountingJournalEntries') {
+        const current = await getOne(tenant, 'accountingJournalEntries');
+        return res.status(200).json({
+          version: Number(current?.version || 0),
+          data: Array.isArray(current?.data) ? current.data : [],
+          readOnly: true,
+        });
+      }
       const role = String(employee.role || '').trim();
       const permissionList = Array.isArray(employee.permissions) ? employee.permissions.map((value: any) => String(value)) : [];
       const p = employee.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
       const normalizedRole = role.toUpperCase();
-      const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
+      const owner = ['مدير عام', 'المدير العام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
         || String(employee.username || '').trim().toLowerCase() === 'admin'
         || permissionList.includes('*') || p['*'] === true;
       const hasPermission = (key: string) => owner || permissionList.includes('*') || permissionList.includes(key) || p[key] === true || p['*'] === true;
