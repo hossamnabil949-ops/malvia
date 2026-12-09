@@ -1,7 +1,7 @@
 // FIN-18: atomic multi-resource sync. Every resource is validated and committed in one PostgreSQL transaction.
 
 const policy: Record<string, string[]> = {
-  employees: ['canManageSettings'], settings: ['canManageSettings'], partners: ['canManagePartners'], partnerWithdrawals: ['canManagePartners'], partnerCurrentAccountTransactions: ['canManagePartners','canManageTreasury'], partnerExitSettlements: ['canManagePartners'], partnerSettlementPayments: ['canManagePartners'], openingBalances: [],
+  employees: ['canManageSettings'], settings: ['canManageSettings'], accountingJournalEntries: ['canManageSettings','canManageTreasury'], partners: ['canManagePartners'], partnerWithdrawals: ['canManagePartners'], partnerCurrentAccountTransactions: ['canManagePartners','canManageTreasury'], partnerExitSettlements: ['canManagePartners'], partnerSettlementPayments: ['canManagePartners'], openingBalances: [],
   parts: ['canManageInventory','canManagePurchases','canReceivePurchases','canSellPos'], stockLevels: ['canManageInventory','canManagePurchases','canReceivePurchases','canSellPos'],
   stockBatches: ['canManageInventory','canManagePurchases','canReceivePurchases','canSellPos'], serialUnits: ['canManageInventory','canManagePurchases','canReceivePurchases','canSellPos'],
   inventoryErrors: ['canManageInventory'], stockTransfers: ['canManageInventory'], warehouses: ['canManageInventory'],
@@ -91,12 +91,23 @@ export default async function handler(req: any, res: any) {
     const permissionList = Array.isArray(employee.permissions) ? employee.permissions.map((value: any) => String(value)) : [];
     const permissions = employee.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
     const normalizedRole = role.toUpperCase();
-    const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
+    const owner = ['مدير عام', 'المدير العام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
       || String(employee.username || '').trim().toLowerCase() === 'admin'
       || permissionList.includes('*') || permissions['*'] === true;
     const hasPermission = (permission: string) => owner || permissionList.includes('*') || permissionList.includes(permission) || permissions[permission] === true || permissions['*'] === true;
     for (const op of operations) {
-      const allowed = owner || (role === 'محاسب مالي' && policy[op.resource].includes('canManagePartners')) || policy[op.resource].some(hasPermission);
+      let allowed: boolean;
+      if (op.resource === 'accountingJournalEntries') {
+        // Legacy/offline clients may still submit journal snapshots. Treat this
+        // resource as server-owned and read-only: reconcile from Postgres and
+        // never trust the employee payload or grant posting permission here.
+        const journalRow = await getOne(tenant, 'accountingJournalEntries');
+        op.data = Array.isArray(journalRow?.data) ? journalRow.data : [];
+        op.baseVersion = Number(journalRow?.version || 0);
+        allowed = true;
+      } else {
+        allowed = owner || (role === 'محاسب مالي' && policy[op.resource].includes('canManagePartners')) || policy[op.resource].some(hasPermission);
+      }
       if (!allowed) {
         // Safe server-side diagnostics: never log employee identity, credentials, or payload.
         console.warn('[MALVIA_PERMISSION_DIAGNOSTIC]', {
