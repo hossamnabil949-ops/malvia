@@ -211,8 +211,17 @@ async function pushResource(tenantId: string, licenseKey: string, res: string): 
       body: JSON.stringify({ resource: res, data: local, baseVersion: meta.versions[res] || 0 }),
     });
     if (r.ok) {
-      meta.versions[res] = r.body.version;
-      meta.base[res] = baseFor(res, local);
+      if (r.body?.checkOnly === true && r.body?.current && res === 'accountingJournalEntries') {
+        // The server rejected no business action: this is a read-only reconciliation.
+        // Replace any stale local journal snapshot with the authoritative posted ledger.
+        const authoritative = Array.isArray(r.body.current.data) ? r.body.current.data : [];
+        writeLocal(tenantId, res, authoritative);
+        meta.versions[res] = Number(r.body.current.version ?? r.body.version ?? 0);
+        meta.base[res] = baseFor(res, authoritative);
+      } else {
+        meta.versions[res] = r.body.version;
+        meta.base[res] = baseFor(res, local);
+      }
       writeMeta(tenantId, meta);
       return true;
     }
