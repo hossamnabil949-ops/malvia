@@ -83,6 +83,16 @@ export default async function handler(req: any, res: any) {
         carModels: ['canManageInventory'], reservations: ['canSellPos'], cheques: ['canManageTreasury'],
       };
       const keys = policy[resource] || ['canManageSettings'];
+      if (resource === 'accountingJournalEntries' && !hasAccountingJournalPostPermission(employee)) {
+        // Read-only staff may carry a stale local journal snapshot during offline sync.
+        // Never write it: return the authoritative server snapshot and version instead.
+        const current = await getOne(tenant, 'accountingJournalEntries');
+        return res.status(200).json({
+          version: Number(current?.version || 0),
+          checkOnly: true,
+          current: { data: Array.isArray(current?.data) ? current.data : [], version: Number(current?.version || 0) },
+        });
+      }
       const resourceAllowed = resource === 'accountingJournalEntries'
         ? hasAccountingJournalPostPermission(employee)
         : allowed(keys);
