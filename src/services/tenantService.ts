@@ -529,9 +529,68 @@ export async function authenticateShopUser(
   );
 
   if (!matchedEmp) {
+    // A newly added employee may exist in the cloud but not yet on this device.
+    // Authenticate against the server before rejecting the login as "not registered".
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      try {
+        const authResponse = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-license-key': tenant.licenseKey },
+          body: JSON.stringify({ username: cleanUser, password: cleanPass }),
+        });
+        let authBody: any = {};
+        try { authBody = await authResponse.json(); } catch { /* invalid server response */ }
+        const remoteEmployee = authBody?.employee;
+        if (
+          authResponse.ok &&
+          typeof authBody.token === 'string' &&
+          authBody.token.length >= 32 &&
+          remoteEmployee &&
+          remoteEmployee.id &&
+          remoteEmployee.name &&
+          remoteEmployee.role &&
+          remoteEmployee.permissions
+        ) {
+          const session: UserSession = {
+            tenantId: tenant.tenantId,
+            licenseKey: tenant.licenseKey,
+            companyName: tenant.companyName,
+            employeeId: String(remoteEmployee.id),
+            employeeName: String(remoteEmployee.name),
+            role: remoteEmployee.role,
+            permissions: remoteEmployee.permissions,
+            loginTime: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+            serverSessionToken: authBody.token,
+            serverSessionExpiresAt: typeof authBody.expiresAt === 'string' ? authBody.expiresAt : undefined,
+          };
+          saveUserSession(session);
+          saveDeviceLicenseKey(tenant.licenseKey);
+          setActiveTenantId(tenant.tenantId);
+          return {
+            success: true,
+            message: `مرحباً بك يا ${session.employeeName} (${session.role}) في نظام ${tenant.companyName}!`,
+            session,
+            tenant,
+            employees,
+          };
+        }
+        return {
+          success: false,
+          message: authBody?.error || 'تعذّر التحقق من الموظف على الخادم. تأكد من اسم المستخدم وكلمة المرور ثم حاول مجددًا.',
+          employees,
+        };
+      } catch (error) {
+        console.warn('Cloud employee authentication failed for a new device.', error);
+        return {
+          success: false,
+          message: 'تعذّر الاتصال بخادم تسجيل الدخول. تحقق من الإنترنت وحاول مجددًا.',
+          employees,
+        };
+      }
+    }
     return {
       success: false,
-      message: 'اسم المستخدم أو الموظف غير مسجل في هذا المحل. (لصاحب المحل أول مرة: استخدم admin)',
+      message: 'اسم المستخدم أو الموظف غير مسجل على هذا الجهاز. اتصل بالإنترنت أول مرة لتسجيل دخول الموظف الجديد.',
       employees
     };
   }
