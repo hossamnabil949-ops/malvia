@@ -405,6 +405,14 @@ export async function getAll(tenant: string): Promise<Record<string, Row>> {
   return out;
 }
 
+export async function getVersions(tenant: string): Promise<Record<string, number>> {
+  await init();
+  const rows = await (await sql())`select resource, version from malvia_docs where tenant = ${tenant}`;
+  const versions: Record<string, number> = {};
+  for (const row of rows as any[]) versions[String(row.resource)] = Number(row.version);
+  return versions;
+}
+
 export async function getOne(tenant: string, resource: string): Promise<Row | null> {
   await init();
   const rows = await (await sql())`select data, version from malvia_docs where tenant = ${tenant} and resource = ${resource}`;

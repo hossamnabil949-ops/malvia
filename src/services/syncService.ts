@@ -341,10 +341,20 @@ async function pushBatch(tenantId: string, licenseKey: string, resources: string
 export async function pullAll(tenantId: string, licenseKey: string, serverToken?: string): Promise<{ changed: boolean; tenant?: any }> {
   const headers: Record<string, string> = { 'x-license-key': licenseKey };
   if (serverToken) headers.Authorization = `Bearer ${serverToken}`;
-  const r = await api('/api/sync', { method: 'GET', headers });
+  const meta = readMeta(tenantId);
+  // First fetch only tiny version metadata. Download JSONB payloads only for
+  // resources whose server version actually changed (or first-contact resources).
+  const versionResponse = await api('/api/sync?versions=1', { method: 'GET', headers });
+  if (!versionResponse.ok) throw Object.assign(new Error(versionResponse.body?.error || `HTTP ${versionResponse.status}`), { status: versionResponse.status });
+  const versions: Record<string, number> = versionResponse.body?.versions || {};
+  const changedResources = SYNC_RESOURCES.filter((res) =>
+    Number(versions[res] || 0) > Number(meta.versions[res] || 0)
+  );
+  if (!changedResources.length) return { changed: false, tenant: versionResponse.body?.tenant };
+  const query = encodeURIComponent(changedResources.join(','));
+  const r = await api(`/api/sync?resources=${query}`, { method: 'GET', headers });
   if (!r.ok) throw Object.assign(new Error(r.body?.error || `HTTP ${r.status}`), { status: r.status });
   const docs: Record<string, { data: unknown; version: number }> = r.body.docs || {};
-  const meta = readMeta(tenantId);
   let changed = false;
   for (const res of SYNC_RESOURCES) {
     const remote = docs[res];
@@ -469,9 +479,13 @@ export async function startSync(tenantId: string, licenseKey: string) {
   dirty.clear();
   readPending(tenantId).forEach(res => dirty.add(res));
   let tickRunning = false;
+  let lastTickAt = 0;
   const tick = async () => {
     if (!active || active.tenantId !== tenantId || document.hidden || tickRunning) return;
+    if (!navigator.onLine) { emitStatus('offline', 'لا يوجد اتصال؛ التغييرات محفوظة محليًا وستتم المزامنة عند عودة الإنترنت.'); return; }
+    if (Date.now() - lastTickAt < 5000) return;
     tickRunning = true;
+    lastTickAt = Date.now();
     try {
       await pullAll(tenantId, licenseKey);
       await flush();
@@ -489,7 +503,7 @@ export async function startSync(tenantId: string, licenseKey: string) {
     window.removeEventListener('focus', tick);
   };
   await tick();
-  poll = setInterval(tick, 15000);
+  poll = setInterval(tick, 60000);
 }
 
 export function stopSync() {
