@@ -47,6 +47,7 @@ import { AppTheme, getAppTheme, setAppTheme } from '../services/tenantService';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BackupCard } from './BackupCard';
 import { DataIntegrityPanel } from './DataIntegrityPanel';
+import { HardwareSettingsPanel } from './HardwareSettingsPanel';
 
 interface SettingsViewProps {
   settings: ShopSettings;
@@ -87,7 +88,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isGeneralManager = false,
   canAccessDataIntegrity = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'profile' | 'employees' | 'integrity'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'employees' | 'integrity' | 'devices'>('profile');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearSuccess, setClearSuccess] = useState(false);
@@ -427,6 +428,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
 
         <button
+          onClick={() => setActiveTab('devices')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'devices' ? 'bg-amber-500 text-neutral-950 font-black shadow-md shadow-amber-500/20' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'}`}
+        >
+          <LinkIcon className="w-4 h-4" />
+          <span>الأجهزة الطرفية</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('integrity')}
           className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'integrity' ? 'bg-amber-500 text-neutral-950 font-black shadow-md shadow-amber-500/20' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'}`}
         >
@@ -447,7 +456,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
       </div>
 
-      {activeTab === 'integrity' ? (
+      {activeTab === 'devices' ? (
+        <HardwareSettingsPanel tenantKey={activeLicense?.tenantId || 'local'} />
+      ) : activeTab === 'integrity' ? (
         <DataIntegrityPanel {...integrityData} isGeneralManager={isGeneralManager} canAccess={canAccessDataIntegrity} licenseKey={activeLicense?.licenseKey || ''} />
       ) : activeTab === 'profile' ? (
         <div className="space-y-6">

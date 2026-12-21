@@ -1,7 +1,7 @@
 // نقطة المزامنة: GET يرجّع كل بيانات المحل، POST يكتب مورد واحد بشرط الإصدار.
 // الاعتماد: مفتاح الترخيص (x-license-key). سجل التراخيص محفوظ كمورد داخل tenant "_registry".
 // التحقق من المدخلات وحد المعدل وأكواد الأخطاء في _security.ts.
-import { getAll, getOne, putIfVersion, getAuthenticatedEmployee } from './_db.js';
+import { getAll, getOne, getVersions, putIfVersion, getAuthenticatedEmployee } from './_db.js';
 import { createHash } from 'node:crypto';
 import { ApiError, clientIp, findLicense, hasAccountingJournalPostPermission, isBackupLicenseActive, rateLimit, sendError, validateSyncBody } from './_security.js';
 
@@ -39,7 +39,34 @@ export default async function handler(req: any, res: any) {
       const tokenHash = createHash('sha256').update(bearer).digest('hex');
       const employee = await getAuthenticatedEmployee(tenant, tokenHash);
       if (!employee) return res.status(401).json({ code: 'EMPLOYEE_SESSION_INVALID', error: 'جلسة الموظف غير صالحة أو انتهت.' });
-      const docs = await getAll(tenant);
+      if (String(req.query?.versions || '') === '1') {
+        phase = 'version_manifest';
+        const versions = await getVersions(tenant);
+        delete versions.accountingJournalDrafts;
+        delete versions.accountingRepairRequests;
+        delete versions.accountingRepairAudit;
+        return res.status(200).json({ tenant: lic, versions });
+      }
+      const requested = String(req.query?.resources || '').split(',').map((x: string) => x.trim()).filter(Boolean);
+      let docs: Record<string, any>;
+      if (requested.length) {
+        const allowedResources = new Set([
+          'parts','invoices','salesDrafts','customers','suppliers','supplierPayments','supplierPaymentSchedules','treasury','employees','settings',
+          'salesReturns','purchaseInvoices','purchaseReturns','purchaseRequisitions','expenses','partners','partnerWithdrawals','partnerCurrentAccountTransactions',
+          'partnerExitSettlements','partnerSettlementPayments','carModels','reservations','inventoryErrors','stocktakeSessions','auditLog','stockMovements',
+          'shifts','warehouses','stockLevels','stockTransfers','loyaltyLedger','cheques','stockBatches','serialUnits','bankAccounts','cardSettlements',
+          'bankLedgerEntries','openingBalances','accountingAccounts','accountingPeriods','accountingJournalEntries'
+        ]);
+        if (requested.length > 40 || requested.some((name: string) => !allowedResources.has(name))) {
+          return res.status(400).json({ code: 'SYNC_RESOURCE_LIST_INVALID', error: 'قائمة موارد المزامنة غير صالحة.' });
+        }
+        phase = 'download_changed_resources';
+        const rows = await Promise.all(requested.map(async (name: string) => [name, await getOne(tenant, name)] as const));
+        docs = Object.fromEntries(rows.filter((entry) => entry[1] !== null).map(([name, row]) => [name, row]));
+      } else {
+        phase = 'download_initial_snapshot';
+        docs = await getAll(tenant);
+      }
       // Drafts are private workflow records; they are fetched only through the approval endpoint.
       delete docs.accountingJournalDrafts;
       delete docs.accountingRepairRequests;
@@ -64,7 +91,8 @@ export default async function handler(req: any, res: any) {
       const permissionList = Array.isArray(employee.permissions) ? employee.permissions.map((value: any) => String(value)) : [];
       const p = employee.permissions && typeof employee.permissions === 'object' && !Array.isArray(employee.permissions) ? employee.permissions : {};
       const normalizedRole = role.toUpperCase();
-      const owner = ['مدير عام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
+      const owner = ['مدير عام', 'المدير العام', 'ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(normalizedRole)
+        || String(employee.username || '').trim().toLowerCase() === 'admin'
         || permissionList.includes('*') || p['*'] === true;
       const hasPermission = (key: string) => owner || permissionList.includes('*') || permissionList.includes(key) || p[key] === true || p['*'] === true;
       const allowed = (keys: string[]) => owner || (role === 'محاسب مالي' && keys.includes('canManagePartners')) || keys.some(hasPermission);
