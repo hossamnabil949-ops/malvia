@@ -59,6 +59,7 @@ import type { Cheque } from '../utils/chequeLogic';
 import type { BankAccount, CardSettlementBatch, BankLedgerEntry } from '../utils/bankLedger';
 import type { StockBatch, SerialUnit } from '../utils/trackingLogic';
 import { hashPassword, isHashed, verifyPassword } from './passwordService';
+import { isOfflineAuthLeaseValid, isTemporaryAuthServiceFailure } from './offlineAuthLease';
 import type { LedgerAccount, AccountingPeriod, JournalEntry } from '../utils/accountingCore';
 
 const LICENSES_KEY = 'malvia_tenant_licenses_v1';
@@ -563,18 +564,20 @@ export async function authenticateShopUser(
       let licenseBody: any = {};
       try { licenseBody = await licenseResponse.json(); } catch { /* invalid response */ }
       if (!licenseResponse.ok || !licenseBody?.tenant?.licenseKey) {
-        return {
-          success: false,
-          message: licenseBody?.error || 'تعذّر تحديث بيانات الترخيص من الخادم. تحقق من الاتصال وحاول مجددًا.',
-        };
+        // Explicit client/auth failures remain fail-closed. Only a temporary server
+        // failure may use a previously cached license and its bounded offline lease.
+        if (!isTemporaryAuthServiceFailure(licenseResponse.status)) {
+          return {
+            success: false,
+            message: licenseBody?.error || 'تعذّر تحديث بيانات الترخيص من الخادم. تحقق من الاتصال وحاول مجددًا.',
+          };
+        }
+      } else {
+        tenant = licenseBody.tenant as TenantLicense;
+        upsertTenantLicense(tenant);
       }
-      tenant = licenseBody.tenant as TenantLicense;
-      upsertTenantLicense(tenant);
     } catch {
-      return {
-        success: false,
-        message: 'تعذّر الاتصال بخادم التراخيص لتحديث حالة الاشتراك. تحقق من الإنترنت وحاول مجددًا.',
-      };
+      // A network outage must not prevent a trusted device from opening its local data.
     }
   }
 
@@ -618,25 +621,27 @@ export async function authenticateShopUser(
         body: JSON.stringify({ username: cleanUser, password: cleanPass }),
       });
       let authBody: any = {};
-      try { authBody = await authResponse.json(); } catch { /* invalid server response */ }
+      try { authBody = await authResponse.json(); } catch { /* invalid response */ }
       if (!authResponse.ok || typeof authBody.token !== 'string' || authBody.token.length < 32 || !authBody.employee?.id) {
-        // Online access is fail-closed: never bypass server authentication using stale local data.
-        return {
-          success: false,
-          message: authBody.error || 'تعذّر توثيق الموظف على الخادم. راجع مدير المحل لمطابقة حساب الموظف ثم أعد المحاولة.',
-          employees,
-        };
+        // Invalid credentials, suspended users, revoked licenses and rate limits must
+        // never be bypassed with cached credentials. Only 408/5xx may use a valid lease.
+        if (!isTemporaryAuthServiceFailure(authResponse.status)) {
+          return {
+            success: false,
+            message: authBody.error || 'تعذّر توثيق الموظف على الخادم. راجع مدير المحل لمطابقة حساب الموظف ثم أعد المحاولة.',
+            employees,
+          };
+        }
+        localOnlyLogin = true;
+      } else {
+        serverSessionToken = authBody.token;
+        serverSessionExpiresAt = typeof authBody.expiresAt === 'string' ? authBody.expiresAt : undefined;
+        cloudEmployee = authBody.employee as Partial<Employee>;
+        localOnlyLogin = false;
       }
-      serverSessionToken = authBody.token;
-      serverSessionExpiresAt = typeof authBody.expiresAt === 'string' ? authBody.expiresAt : undefined;
-      cloudEmployee = authBody.employee as Partial<Employee>;
     } catch (e) {
-      console.warn('Cloud employee authentication failed.', e);
-      return {
-        success: false,
-        message: 'تعذّر الاتصال بخادم تسجيل الدخول. تحقق من الإنترنت وحاول مجددًا.',
-        employees,
-      };
+      console.warn('Cloud employee authentication temporarily unavailable.', e);
+      localOnlyLogin = true;
     }
   }
 
@@ -660,6 +665,21 @@ export async function authenticateShopUser(
       success: false,
       message: 'تم إيقاف حساب هذا الموظف مؤقتاً بواسطة إدارة المحل.'
     };
+  }
+
+  if (localOnlyLogin) {
+    let lease: unknown = null;
+    try {
+      const rawLease = localStorage.getItem(`malvia_offline_auth_lease_v1_${tenant.tenantId}_${matchedEmp.id}`);
+      lease = rawLease ? JSON.parse(rawLease) : null;
+    } catch { lease = null; }
+    if (!isOfflineAuthLeaseValid(lease, tenant.tenantId, matchedEmp.id)) {
+      return {
+        success: false,
+        message: 'يلزم تسجيل دخول ناجح عبر الإنترنت مرة واحدة لتفعيل العمل المحلي الآمن. بعد التفعيل يمكن متابعة العمل دون اتصال لمدة تصل إلى 72 ساعة.',
+        employees,
+      };
+    }
   }
 
   // Offline-only login uses the locally cached employee and password.
@@ -695,6 +715,17 @@ export async function authenticateShopUser(
     serverSessionToken,
     serverSessionExpiresAt,
   };
+
+  if (!localOnlyLogin && serverSessionToken) {
+    try {
+      localStorage.setItem(
+        `malvia_offline_auth_lease_v1_${tenant.tenantId}_${matchedEmp.id}`,
+        JSON.stringify({ tenantId: tenant.tenantId, employeeId: matchedEmp.id, verifiedAt: new Date().toISOString() }),
+      );
+    } catch (error) {
+      console.warn('Could not persist the offline authentication lease.', error);
+    }
+  }
 
   saveUserSession(session);
   saveDeviceLicenseKey(tenant.licenseKey);
