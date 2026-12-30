@@ -1,8 +1,8 @@
 // مزامنة سحابية: localStorage يظل النسخة المحلية السريعة (تعمل بدون إنترنت)،
 // والتغييرات تُدمج مع السحابة بدمج ثلاثي حسب id، فلا يضيع عمل جهاز بسبب جهاز آخر.
 
-export const SYNC_RESOURCES = ['parts','invoices','customers','suppliers','supplierPayments','supplierPaymentSchedules','treasury','employees','settings',
-  'salesReturns','purchaseInvoices','purchaseReturns','expenses','partners','partnerWithdrawals','partnerCurrentAccountTransactions','partnerExitSettlements','partnerSettlementPayments','carModels','reservations','inventoryErrors','auditLog','stockMovements','shifts','warehouses','stockLevels','stockTransfers','loyaltyLedger','cheques','stockBatches','serialUnits','bankAccounts','cardSettlements','bankLedgerEntries','openingBalances'] as const;
+export const SYNC_RESOURCES = ['parts','invoices','salesDrafts','customers','suppliers','supplierPayments','supplierPaymentSchedules','treasury','employees','settings',
+  'salesReturns','purchaseInvoices','purchaseReturns','expenses','partners','partnerWithdrawals','partnerCurrentAccountTransactions','partnerExitSettlements','partnerSettlementPayments','carModels','reservations','inventoryErrors','stocktakeSessions','auditLog','stockMovements','shifts','warehouses','stockLevels','stockTransfers','loyaltyLedger','cheques','stockBatches','serialUnits','bankAccounts','cardSettlements','bankLedgerEntries','openingBalances','accountingAccounts','accountingPeriods','accountingJournalEntries'] as const;
 
 // حقول رقمية تُدمج بالفرق (delta) بدل الاستبدال، حتى لا يضيع خصم مخزون جهاز آخر.
 export const DELTA_FIELDS: Record<string, string[]> = {
@@ -158,7 +158,7 @@ async function api(path: string, init: RequestInit & { headers?: Record<string, 
     const token = session?.serverSessionToken || pending?.token;
     if (token && !headers.Authorization && !headers.authorization) headers.Authorization = `Bearer ${token}`;
   } catch { /* no server session: protected writes will be rejected */ }
-  const r = await fetch(path, { ...init, headers });
+  const r = await fetch(path, { ...init, credentials: 'include', headers });
   let body: any = null;
   try { body = await r.clone().json(); } catch { /* ignore non-JSON gateway responses */ }
   return {
@@ -168,6 +168,35 @@ async function api(path: string, init: RequestInit & { headers?: Record<string, 
     traceId: r.headers.get('x-malvia-trace-id') || r.headers.get('x-vercel-id') || r.headers.get('x-request-id') || '',
     contentType: r.headers.get('content-type') || 'unknown',
   };
+}
+
+export interface SyncRejectionNotification {
+  id: number;
+  traceId: string;
+  actor: { employeeId: string; employeeName: string; username: string; role: string };
+  resource: string;
+  recordIds: string[];
+  relatedGroupIds: string[];
+  code: string;
+  message: string;
+  status: string;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export async function fetchSyncRejectionNotifications(licenseKey: string): Promise<{ ok: boolean; notifications: SyncRejectionNotification[] }> {
+  try {
+    const result = await api('/api/sync-batch?notifications=1&limit=50', {
+      method: 'GET',
+      headers: { 'x-license-key': licenseKey },
+    });
+    return {
+      ok: result.ok,
+      notifications: result.ok && Array.isArray(result.body?.notifications) ? result.body.notifications : [],
+    };
+  } catch {
+    return { ok: false, notifications: [] };
+  }
 }
 
 async function pushResource(tenantId: string, licenseKey: string, res: string): Promise<boolean> {
@@ -182,13 +211,6 @@ async function pushResource(tenantId: string, licenseKey: string, res: string): 
       body: JSON.stringify({ resource: res, data: local, baseVersion: meta.versions[res] || 0 }),
     });
     if (r.ok) {
-      if (r.body?.readOnly === true && Array.isArray(r.body.data)) {
-        writeLocal(tenantId, res, r.body.data);
-        meta.versions[res] = Number(r.body.version || 0);
-        meta.base[res] = baseFor(res, r.body.data);
-        writeMeta(tenantId, meta);
-        return true;
-      }
       meta.versions[res] = r.body.version;
       meta.base[res] = baseFor(res, local);
       writeMeta(tenantId, meta);
@@ -244,18 +266,32 @@ async function pushBatch(tenantId: string, licenseKey: string, resources: string
     });
     if (r.ok) {
       const reconciled = r.body?.reconciled && typeof r.body.reconciled === 'object' ? r.body.reconciled : {};
+      const warnings = Array.isArray(r.body?.warnings) ? r.body.warnings : [];
       for (const op of operations) {
-        const acceptedData = Object.prototype.hasOwnProperty.call(reconciled, op.resource)
-          ? reconciled[op.resource]
-          : op.data;
-        if (Object.prototype.hasOwnProperty.call(reconciled, op.resource)) {
-          writeLocal(tenantId, op.resource, acceptedData);
+        const wasRejected = Object.prototype.hasOwnProperty.call(reconciled, op.resource);
+        const acceptedData = wasRejected ? reconciled[op.resource] : op.data;
+        if (wasRejected) {
+          const latestLocal = readLocal(tenantId, op.resource);
+          const rejectedIds = new Set<string>(warnings
+            .filter((warning: any) => warning?.resource === op.resource && Array.isArray(warning.affectedRecordIds))
+            .flatMap((warning: any) => warning.affectedRecordIds.map((id: any) => String(id))));
+          if (hashOf(latestLocal) === hashOf(op.data)) {
+            writeLocal(tenantId, op.resource, acceptedData);
+          } else if (Array.isArray(latestLocal) && Array.isArray(acceptedData) && rejectedIds.size > 0) {
+            // Keep edits made while the request was in flight, but remove only the
+            // rejected records before merging against the server's accepted snapshot.
+            const keptLocal = latestLocal.filter((item: Item) => !rejectedIds.has(String(item?.id)));
+            writeLocal(tenantId, op.resource, mergeArrays(op.resource, keptLocal, acceptedData as Item[], meta.base[op.resource] || {}));
+          } else {
+            // Do not overwrite newer or unidentifiable local changes. Keep them queued
+            // for a safe follow-up instead of silently losing data.
+            queueResource(tenantId, op.resource);
+          }
         }
         meta.versions[op.resource] = Number(r.body?.versions?.[op.resource]);
         meta.base[op.resource] = baseFor(op.resource, acceptedData);
       }
       writeMeta(tenantId, meta);
-      const warnings = Array.isArray(r.body?.warnings) ? r.body.warnings : [];
       return { warnings };
     }
     if (r.status === 409 && r.body?.conflict && r.body?.resource) {
@@ -305,10 +341,20 @@ async function pushBatch(tenantId: string, licenseKey: string, resources: string
 export async function pullAll(tenantId: string, licenseKey: string, serverToken?: string): Promise<{ changed: boolean; tenant?: any }> {
   const headers: Record<string, string> = { 'x-license-key': licenseKey };
   if (serverToken) headers.Authorization = `Bearer ${serverToken}`;
-  const r = await api('/api/sync', { method: 'GET', headers });
+  const meta = readMeta(tenantId);
+  // First fetch only tiny version metadata. Download JSONB payloads only for
+  // resources whose server version actually changed (or first-contact resources).
+  const versionResponse = await api('/api/sync?versions=1', { method: 'GET', headers });
+  if (!versionResponse.ok) throw Object.assign(new Error(versionResponse.body?.error || `HTTP ${versionResponse.status}`), { status: versionResponse.status });
+  const versions: Record<string, number> = versionResponse.body?.versions || {};
+  const changedResources = SYNC_RESOURCES.filter((res) =>
+    Number(versions[res] || 0) > Number(meta.versions[res] || 0)
+  );
+  if (!changedResources.length) return { changed: false, tenant: versionResponse.body?.tenant };
+  const query = encodeURIComponent(changedResources.join(','));
+  const r = await api(`/api/sync?resources=${query}`, { method: 'GET', headers });
   if (!r.ok) throw Object.assign(new Error(r.body?.error || `HTTP ${r.status}`), { status: r.status });
   const docs: Record<string, { data: unknown; version: number }> = r.body.docs || {};
-  const meta = readMeta(tenantId);
   let changed = false;
   for (const res of SYNC_RESOURCES) {
     const remote = docs[res];
@@ -374,13 +420,17 @@ async function flush() {
       schedule(1500);
     } else {
       const warningText = batchResult.warnings.map((warning: any) =>
-        String(warning?.message || 'تم رفض تعديل تاريخي واستعادة السجل المعتمد.')
+        String(warning?.message || 'تم رفض حركة واستعادة السجل المعتمد.')
         + (warning?.actor?.employeeName ? ` المسؤول عن المحاولة: ${String(warning.actor.employeeName).slice(0, 120)}.` : '')
         + (Array.isArray(warning?.affectedRecordIds) && warning.affectedRecordIds.length
           ? ` أرقام الحركات: ${warning.affectedRecordIds.slice(0, 10).join(', ')}.`
           : '')
       ).join(' ');
-      emitStatus('synced', warningText || 'تم رفع جميع التغييرات المحلية');
+      if (batchResult.warnings.length) {
+        emitStatus('error', `اكتملت مزامنة الحركات السليمة، مع رفض ${batchResult.warnings.length} حركة/مجموعة تحتاج إلى مراجعة المدير العام. ${warningText}`);
+      } else {
+        emitStatus('synced', 'تم رفع جميع التغييرات المحلية');
+      }
     }
   } catch (e: any) {
     emitStatus(navigator.onLine ? 'error' : 'offline', String(e?.message || e));
@@ -429,9 +479,13 @@ export async function startSync(tenantId: string, licenseKey: string) {
   dirty.clear();
   readPending(tenantId).forEach(res => dirty.add(res));
   let tickRunning = false;
+  let lastTickAt = 0;
   const tick = async () => {
     if (!active || active.tenantId !== tenantId || document.hidden || tickRunning) return;
+    if (!navigator.onLine) { emitStatus('offline', 'لا يوجد اتصال؛ التغييرات محفوظة محليًا وستتم المزامنة عند عودة الإنترنت.'); return; }
+    if (Date.now() - lastTickAt < 5000) return;
     tickRunning = true;
+    lastTickAt = Date.now();
     try {
       await pullAll(tenantId, licenseKey);
       await flush();
@@ -449,7 +503,7 @@ export async function startSync(tenantId: string, licenseKey: string) {
     window.removeEventListener('focus', tick);
   };
   await tick();
-  poll = setInterval(tick, 15000);
+  poll = setInterval(tick, 60000);
 }
 
 export function stopSync() {
@@ -479,39 +533,27 @@ export async function activateFromCloud(licenseKey: string, username?: string, p
   }
 }
 
-// ------------------------------------------------------------------ سجل المحلات (لصاحب المنظومة فقط)
-const ADMIN_TOKEN_KEY = 'malvia_admin_token_v1';
-export const getAdminToken = () => { try { return localStorage.getItem(ADMIN_TOKEN_KEY) || ''; } catch { return ''; } };
-export const setAdminToken = (t: string) => { try { localStorage.setItem(ADMIN_TOKEN_KEY, t.trim()); } catch { /* ignore */ } };
-
+// ------------------------------------------------------------------ سجل المحلات (جلسة المالك الخادمية)
 export let lastRegistryError = '';
-export function clearAdminToken() { try { localStorage.removeItem(ADMIN_TOKEN_KEY); } catch { /* ignore */ } }
+export function clearAdminToken() { /* no client-side owner token is used */ }
 
 export async function fetchRegistry(): Promise<any[] | null> {
-  const token = getAdminToken();
   lastRegistryError = '';
-  if (!token) { lastRegistryError = 'no-token'; return null; }
   try {
-    const r = await api('/api/registry', { method: 'GET', headers: { 'x-admin-token': token } });
+    const r = await api('/api/registry', { method: 'GET', headers: {}, credentials: 'include' });
     if (r.ok) return r.body.licenses;
-    lastRegistryError = r.status === 401 && r.body?.error
-      ? 'bad-token'
-      : r.status === 404 ? 'الـ API غير موجود (HTTP 404): تأكد أن مجلد api مرفوع'
-      : r.status === 401 || r.status === 403 ? 'Vercel يحجب الطلب (HTTP ' + r.status + '): استخدم رابط الإنتاج أو عطّل Deployment Protection'
-      : (r.body?.error || 'HTTP ' + r.status);
+    lastRegistryError = r.status === 401 ? 'owner-session-required' : (r.body?.error || 'HTTP ' + r.status);
     return null;
   } catch (e: any) { lastRegistryError = 'لا يوجد اتصال: ' + String(e?.message || e); return null; }
 }
 
 export async function pushRegistry(licenses: unknown[]): Promise<{ ok: boolean; error?: string }> {
-  const token = getAdminToken();
-  if (!token) return { ok: false, error: 'no-token' };
   try {
-    const cur = await api('/api/registry', { method: 'GET', headers: { 'x-admin-token': token } });
+    const cur = await api('/api/registry', { method: 'GET', headers: {}, credentials: 'include' });
     if (!cur.ok) return { ok: false, error: cur.body?.error || `HTTP ${cur.status}` };
     const r = await api('/api/registry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-token': token },
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ licenses, baseVersion: cur.body.version }),
     });
     return r.ok ? { ok: true } : { ok: false, error: r.body?.error || `HTTP ${r.status}` };
@@ -529,37 +571,45 @@ export interface BackupFile {
   docs: Record<string, { data: unknown; version?: number }>;
 }
 
-/** نسخة من بيانات المحل: من السيرفر (الأحدث)، وإن تعذر الاتصال من النسخة المحفوظة على هذا الجهاز. */
+/** نسخة من بيانات المحل: لا يُسمح بالتصدير إلا بعد تحقق الخادم من منح مالك MALVIA للصلاحية. */
 export async function exportShopBackup(tenantId: string, licenseKey: string, company?: string): Promise<{ ok: boolean; file?: BackupFile; error?: string }> {
   try {
     const r = await api('/api/backup?action=export', { method: 'GET', headers: { 'x-license-key': licenseKey.trim().toUpperCase() } });
     if (r.ok && r.body?.docs) return { ok: true, file: { ...r.body, source: 'server' } };
-    if (r.status === 401 || r.status === 403) return { ok: false, error: r.body?.error || 'مفتاح الترخيص غير صالح' };
-  } catch { /* offline: fall back to the copy on this device */ }
-  const docs: BackupFile['docs'] = {};
-  for (const res of SYNC_RESOURCES) {
-    const d = readLocal(tenantId, res);
-    if (d !== undefined) docs[res] = { data: d };
+    return { ok: false, error: r.body?.error || (r.status ? `تعذر تحميل النسخة (HTTP ${r.status}).` : 'تعذر التحقق من صلاحية النسخ الاحتياطي؛ اتصل بالإنترنت وحاول مجددًا.') };
+  } catch {
+    // Fail closed: an offline local copy must not bypass the server-controlled owner grant.
+    return { ok: false, error: 'لا يمكن التحقق من صلاحية النسخ الاحتياطي دون اتصال بالخادم. اتصل بالإنترنت وحاول مجددًا.' };
   }
-  if (!Object.keys(docs).length) return { ok: false, error: 'لا توجد بيانات على هذا الجهاز' };
-  return { ok: true, file: { app: 'MALVIA', format: 1, exportedAt: new Date().toISOString(), company, tenantId, source: 'device', docs } };
 }
 
 export interface BackupMeta { id: number; kind: string; created_at: string; size_bytes: number; resources: number }
+export interface AdminBackupList { ok: boolean; backups?: BackupMeta[]; importPermissionEnabled?: boolean; error?: string }
 
 async function adminCall(path: string, init: RequestInit & { headers?: Record<string, string> } = {}) {
-  const token = getAdminToken();
-  if (!token) return { ok: false as const, error: 'لا يوجد رمز إدارة (ADMIN_TOKEN)' };
   try {
-    const headers: Record<string, string> = { ...((init.headers as Record<string, string>) || {}), 'x-admin-token': token };
-    const r = await api(path, { ...init, headers });
+    const r = await api(path, { ...init, credentials: 'include', headers: { ...((init.headers as Record<string, string>) || {}) } });
     return r.ok ? { ok: true as const, body: r.body } : { ok: false as const, error: r.body?.error || `HTTP ${r.status}` };
   } catch (e: any) { return { ok: false as const, error: 'لا يوجد اتصال: ' + String(e?.message || e) }; }
 }
 
-export async function adminListBackups(tenantId: string): Promise<{ ok: boolean; backups?: BackupMeta[]; error?: string }> {
+export async function adminListBackups(tenantId: string): Promise<AdminBackupList> {
   const r = await adminCall(`/api/backup?tenant=${encodeURIComponent(tenantId)}`);
-  return r.ok ? { ok: true, backups: r.body.backups } : { ok: false, error: r.error };
+  return r.ok ? { ok: true, backups: r.body.backups, importPermissionEnabled: r.body.importPermissionEnabled === true } : { ok: false, error: r.error };
+}
+export async function adminSetBackupImportPermission(tenantId: string, enabled: boolean): Promise<{ ok: boolean; error?: string }> {
+  const r = await adminCall('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'set_import_permission', tenant: tenantId, enabled }) });
+  return r.ok ? { ok: true } : { ok: false, error: r.error };
+}
+export async function importShopBackup(licenseKey: string, backup: unknown): Promise<{ ok: boolean; preImportId?: number | null; resources?: number; error?: string }> {
+  try {
+    const r = await api('/api/backup?action=import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-license-key': licenseKey.trim().toUpperCase() },
+      body: JSON.stringify({ backup }),
+    });
+    return r.ok ? { ok: true, preImportId: r.body.preImportId, resources: r.body.resources } : { ok: false, error: r.body?.error || ('HTTP ' + r.status) };
+  } catch (e: any) { return { ok: false, error: String(e?.message || 'تعذر استيراد النسخة.') }; }
 }
 export async function adminCreateBackup(tenantId: string): Promise<{ ok: boolean; error?: string }> {
   const r = await adminCall('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', tenant: tenantId }) });

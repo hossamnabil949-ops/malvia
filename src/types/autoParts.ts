@@ -54,6 +54,8 @@ export interface PartReservation {
   notes?: string;
 }
 
+export interface StocktakeSession { id:string; warehouseId:string; warehouseName:string; status:'assigned'|'in_progress'|'submitted'|'recount_submitted'|'reviewed'|'approved'|'cancelled'; countMode:'barcode'|'manual'|'mixed'; blindCount:boolean; createdAt:string; createdById:string; createdByName:string; assignedEmployeeIds:string[]; assignedEmployeeNames:string[]; recountOverrideById?:string; recountOverrideByName?:string; recountOverrideForEmployeeIds?:string[]; itemCount:number; discrepancyCount:number; items?:{partId:string;partNumber:string;partName:string;systemQuantity:number;countedQuantity:number;recountQuantity?:number;recountedById?:string;recountedByName?:string;recountedAt?:string;thirdRecountQuantity?:number;thirdRecountedById?:string;thirdRecountedByName?:string;thirdRecountedAt?:string; resolutionQuantity?:number; resolutionReason?:string; resolvedById?:string; resolvedByName?:string; resolvedAt?:string}[]; submittedAt?:string; recountSubmittedAt?:string; reviewedById?:string; reviewedByName?:string; approvedById?:string; approvedByName?:string; recounts?:{partId:string;employeeId:string;employeeName:string;quantity:number;countedAt:string}[]; notes?:string; }
+
 export interface InventoryDiscrepancyError {
   id: string;
   errorNumber: string;
@@ -73,6 +75,14 @@ export interface InventoryDiscrepancyError {
   imageUrl?: string;
   notes: string;
   auditorName: string;
+  /** Warehouse-specific stocktake snapshot; missing on legacy discrepancies means main warehouse. */
+  warehouseId?: string;
+  warehouseName?: string;
+  stocktakeSessionId?: string;
+  snapshotWarehouseStock?: number;
+  correctedBy?: string;
+  stocktakeReviewedBy?: string;
+  stocktakeApprovedBy?: string;
 }
 
 export interface AutoPart {
@@ -106,6 +116,35 @@ export interface CartItem {
   part: AutoPart;
   quantity: number;
   customPrice?: number; // متاح تعديل سعر البيع من خلال الفاتورة
+}
+
+export interface SalesDraft {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  items: CartItem[];
+  customerId?: string;
+  customerName: string;
+  customerPhone?: string;
+  customerType: 'تجزئة' | 'ورشة' | 'شركة نقليات';
+  carBrand?: string;
+  carModel?: string;
+  carYear?: string;
+  carDetails?: string;
+  warehouseId?: string;
+  subtotal: number;
+  discountAmount: number;
+  redeemPoints: number;
+  paymentMethod: PaymentMethod | string;
+  cashGiven?: string;
+  splitEnabled: boolean;
+  splitMethod: string;
+  splitAmount?: string;
+  paymentBankAccountId?: string;
+  splitBankAccountId?: string;
+  cashierId?: string;
+  cashierName: string;
+  serialSelections?: Record<string, string[]>;
 }
 
 export type PaymentMethod = 
@@ -158,9 +197,9 @@ export type AuditAction =
   | 'sales_return.create' | 'sales_return.delete'
   | 'purchase.create' | 'purchase_return.create' | 'purchase_return.delete' | 'purchase_return.settle'
   | 'stock.adjust' | 'part.restock' | 'customer.collect' | 'customer.credit_limit' | 'loyalty.adjust' | 'cheque.create' | 'cheque.action' | 'batch.create' | 'batch.writeoff' | 'serial.register' | 'serial.scrap' | 'stock.transfer' | 'supplier.payment'
-  | 'shift.open' | 'shift.close' | 'shift.variance' | 'part.delete'
+  | 'shift.open' | 'shift.close' | 'shift.variance' | 'shift.handover.accept' | 'part.delete' | 'part.update'
   | 'partner.add' | 'partner.share.update' | 'partner.capital.add' | 'partner.profit.reinvest' | 'partner.profile.update' | 'partner.withdrawal' | 'partner.advance' | 'partner.exit' | 'partner.settlement.payment' | 'partner.current_account' | 'bank.settlement' | 'bank.transfer' | 'capital.opening.create'
-  | 'treasury.income' | 'expense.update' | 'expense.delete';
+  | 'treasury.income' | 'expense.update' | 'expense.delete' | 'customer.update' | 'customer.archive' | 'stocktake.resolve';
 
 export interface AuditEntry {
   id: string;
@@ -242,6 +281,7 @@ export interface Customer {
   creditLimit?: number; // حد الائتمان (ج.م) — القيمة الافتراضية 5,000 ج.م عند عدم التحديد
   loyaltyPoints?: number; // رصيد نقاط الولاء (يُدمج بالفرق على السحابة)
   chequesPending?: number; // (محسوب وغير محفوظ) شيكات واردة مفتوحة تُحتسب ضمن مخاطر الائتمان
+  isArchived?: boolean; // حساب مؤرشف؛ يحتفظ بالفواتير والسجل ولا يظهر للبيع الجديد
 }
 
 export type ExpenseCategory = 
@@ -438,6 +478,7 @@ export interface SupplierPayment {
   supplierId: string;
   supplierName: string;
   amount: number;
+  payableApplied?: number; // الجزء المسدد من مديونية المورد؛ والباقي دفعة مقدمة
   paymentDate: string;
   paymentMethod: PaymentMethod | string;
   bankAccountId?: string;
@@ -496,12 +537,52 @@ export interface PurchaseInvoice {
   originalGrandTotal?: number;
   paymentStatus: 'مدفوعة نقداً' | 'آجل' | 'مسددة جزئياً' | 'مرتجع جزئي' | 'مرتجع كلي';
   amountPaid: number;
+  supplierCreditApplied?: number; // رصيد دائن سابق استُخدم لتسوية هذه الفاتورة
   remainingBalance?: number;
   paymentMethod: PaymentMethod | string;
   bankAccountId?: string;
   notes?: string;
   receivedBy: string;
   returnedAmount?: number;
+  /** Explicit goods-receipt lifecycle. Missing on legacy records is treated as received for compatibility. */
+  receiptStatus?: 'pending' | 'received' | 'cancelled';
+  receivedAt?: string;
+  receivedById?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancellationReason?: string;
+  cancellationApprovedBy?: string;
+}
+
+export type PurchaseRequisitionStatus = 'DRAFT' | 'APPROVED' | 'SENT' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
+
+export interface PurchaseRequisitionItem {
+  partId: string;
+  partNumber: string;
+  partName: string;
+  brand?: string;
+  compatibleModels?: string;
+  unit: string;
+  stockQuantity: number;
+  minAlertStock: number;
+  quantity: number;
+  estimatedUnitCost: number;
+  estimatedTotal: number;
+}
+
+export interface PurchaseRequisition {
+  id: string;
+  requisitionNumber: string;
+  date: string;
+  createdAt: string;
+  updatedAt: string;
+  supplierId?: string;
+  supplierName?: string;
+  status: PurchaseRequisitionStatus;
+  items: PurchaseRequisitionItem[];
+  estimatedTotal: number;
+  notes?: string;
+  createdBy: string;
 }
 
 export interface SalesReturnItem {
@@ -560,6 +641,8 @@ export interface PurchaseReturn {
   deductedFromDeferredDebt?: number; // تخفيض الفواتير المؤجلة
   creditedToStoreBalance?: number; // رصيد دائن للمحل
   cashRefundToTreasury: number;
+  bankRefundToAccount?: number; // مبلغ مسترد إلى حساب بنكي محدد
+  bankAccountId?: string; // الحساب البنكي المستلم لقيمة المرتجع
   notes?: string;
   recordedBy: string;
   isCorrected?: boolean;
@@ -605,7 +688,8 @@ export interface TreasuryTransaction {
     | 'تسوية مستحقات الفيزا'
     | 'إيداع صافي تسوية الفيزا بالبنك'
     | 'إيرادات أخرى'
-    | 'عكس مصروفات تشغيلية';
+    | 'عكس مصروفات تشغيلية'
+    | 'تحويل بين الحسابات المالية';
   amount: number;
   paymentMethod: PaymentMethod | string;
   balanceAfter: number;
@@ -647,6 +731,15 @@ export interface Shift {
   nonCash?: { instapay: number; visa: number; wallet: number; bank?: number };
   invoiceCount?: number;
   breakdown?: ShiftCashLine[];    // تفصيل الحركات النقدية حسب البند
+  // ---- اعتماد استلام الوردية التالية ----
+  handoverRequired?: boolean;
+  handoverAcceptedAt?: string;
+  handoverAcceptedBy?: string;
+  handoverAcceptedById?: string;
+  handoverReceivedCash?: number;
+  handoverReceivedDenominations?: Record<string, number>;
+  handoverVariance?: number;     // المستلم فعلياً - مبلغ إقفال الوردية السابقة
+  handoverNote?: string;
 }
 
 export interface EmployeePermissions {
@@ -665,6 +758,8 @@ export interface EmployeePermissions {
   canRegisterCheques?: boolean;
   /** Allows changing cheque lifecycle (deposit, clear, bounce, cancel). */
   canManageChequeLifecycle?: boolean;
+  /** Allows posting/synchronizing accounting journal entries; separate from treasury administration. */
+  canPostAccountingJournal?: boolean;
   simpleCashierMode?: boolean; // وضع الكاشير المبسط: شاشة بيع فقط بدون قوائم وأدوات متقدمة
 }
 
@@ -693,7 +788,7 @@ export interface UserSession {
   role: Employee['role'];
   permissions: EmployeePermissions;
   loginTime: string;
-  /** Server-issued token used only for privileged AI operations; absent in offline/local-only sessions. */
+  /** Server-issued employee session token for cloud sync and privileged server operations; absent in offline-only sessions. */
   serverSessionToken?: string;
   serverSessionExpiresAt?: string;
 }
@@ -727,7 +822,7 @@ export type TenantPlan =
   | 'باقة VIP شاملة الفروع' 
   | 'ترخيص دائم مدى الحياة';
 
-export type TenantStatus = 'نشط' | 'معلق مؤقتاً' | 'منتهي الصلاحية' | 'في انتظار التفعيل';
+export type TenantStatus = 'نشط' | 'معلق مؤقتاً' | 'منتهي الصلاحية' | 'في انتظار التفعيل' | 'ملغي';
 
 export interface TenantLicense {
   id: string;
@@ -738,6 +833,7 @@ export interface TenantLicense {
   phone: string;
   city: string;
   plan: TenantPlan;
+  subscriptionPrice?: number;
   startDate: string;
   expiryDate: string;
   maxEmployees: number;

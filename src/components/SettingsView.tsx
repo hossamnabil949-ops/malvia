@@ -46,6 +46,8 @@ import { ShopSettings, Employee, EmployeePermissions, TenantLicense } from '../t
 import { AppTheme, getAppTheme, setAppTheme } from '../services/tenantService';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BackupCard } from './BackupCard';
+import { DataIntegrityPanel } from './DataIntegrityPanel';
+import { HardwareSettingsPanel } from './HardwareSettingsPanel';
 
 interface SettingsViewProps {
   settings: ShopSettings;
@@ -62,6 +64,9 @@ interface SettingsViewProps {
   currentTheme?: AppTheme;
   onSelectTheme?: (theme: AppTheme) => void;
   onChangeOwnerPassword?: (newPassword: string, ownerName?: string) => Promise<{ success: boolean; message: string }>;
+  integrityData?: import('../utils/dataIntegrity').IntegrityInput;
+  isGeneralManager?: boolean;
+  canAccessDataIntegrity?: boolean;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -79,8 +84,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   currentTheme = getAppTheme(),
   onSelectTheme,
   onChangeOwnerPassword,
+  integrityData = {},
+  isGeneralManager = false,
+  canAccessDataIntegrity = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'profile' | 'employees'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'employees' | 'integrity' | 'devices'>('profile');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearSuccess, setClearSuccess] = useState(false);
@@ -131,7 +139,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [empName, setEmpName] = useState('');
   const [empUsername, setEmpUsername] = useState('');
-  const [empPassword, setEmpPassword] = useState('1234');
+  const [empPassword, setEmpPassword] = useState('');
   const [empRole, setEmpRole] = useState<Employee['role']>('كاشير مبيعات');
   const [empPhone, setEmpPhone] = useState('');
   const [empEmail, setEmpEmail] = useState('');
@@ -170,6 +178,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     canViewCashBalances: false,
     canRegisterCheques: false,
     canManageChequeLifecycle: false,
+    canPostAccountingJournal: false,
     canManageExpenses: false,
     canReceivePurchases: false,
   });
@@ -255,7 +264,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!empName.trim() || !empPhone.trim()) return;
-    const passwordHash = await hashPassword(empPassword.trim() || '1234');
+    if (!empPassword.trim()) return;
+    const passwordHash = await hashPassword(empPassword.trim());
 
     const newEmp: Employee = {
       id: `emp-${Date.now()}`,
@@ -277,7 +287,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     setEmpName('');
     setEmpUsername('');
-    setEmpPassword('1234');
+    setEmpPassword('');
     setEmpPhone('');
     setEmpEmail('');
     setEmpSalary(4500);
@@ -321,6 +331,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { key: 'canReceivePurchases', label: 'استلام وتسجيل فواتير المشتريات', desc: 'تسجيل فاتورة شراء واستلام البضاعة دون صلاحية إدارة مرتجعات الموردين والمدفوعات' },
     { key: 'canManageExpenses', label: 'تسجيل ومراجعة المصروفات التشغيلية', desc: 'إضافة المصروفات والاطلاع على سجلها دون الوصول إلى رأس المال أو حسابات الشركاء أو أرصدة الخزينة' },
     { key: 'canManageTreasury', label: 'إدارة الخزينة والحسابات المالية', desc: 'إدارة الأرصدة والحركات والتحويلات والتسويات المالية' },
+    { key: 'canPostAccountingJournal', label: 'ترحيل القيود المحاسبية', desc: 'السماح بترحيل ومزامنة القيود المحاسبية؛ مستقلة عن صلاحية إدارة الخزينة.' },
     { key: 'canViewCashBalances', label: 'عرض رصيد درج الكاش والوردية فقط', desc: 'عرض رصيد الدرج وحركة الوردية دون الاطلاع على رأس المال أو الشركاء أو إدارة الحسابات' },
     { key: 'canRegisterCheques', label: 'تسجيل الشيكات', desc: 'تسجيل شيك وارد من عميل أو صادر لمورد دون صلاحية تحصيله أو صرفه' },
     { key: 'canManageChequeLifecycle', label: 'إدارة حالات الشيكات', desc: 'إيداع الشيك بالبنك أو تأكيد تحصيله أو صرفه أو تسجيل ارتداده وإلغائه' },
@@ -417,6 +428,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
 
         <button
+          onClick={() => setActiveTab('devices')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'devices' ? 'bg-amber-500 text-neutral-950 font-black shadow-md shadow-amber-500/20' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'}`}
+        >
+          <LinkIcon className="w-4 h-4" />
+          <span>الأجهزة الطرفية</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('integrity')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${activeTab === 'integrity' ? 'bg-amber-500 text-neutral-950 font-black shadow-md shadow-amber-500/20' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'}`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>سلامة البيانات والمحاسبة</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('employees')}
           className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
             activeTab === 'employees'
@@ -429,7 +456,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
       </div>
 
-      {activeTab === 'profile' ? (
+      {activeTab === 'devices' ? (
+        <HardwareSettingsPanel tenantKey={activeLicense?.tenantId || 'local'} />
+      ) : activeTab === 'integrity' ? (
+        <DataIntegrityPanel {...integrityData} isGeneralManager={isGeneralManager} canAccess={canAccessDataIntegrity} licenseKey={activeLicense?.licenseKey || ''} />
+      ) : activeTab === 'profile' ? (
         <div className="space-y-6">
           <BackupCard
             tenantId={activeLicense?.tenantId}
@@ -1200,9 +1231,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     كلمة المرور / PIN <span className="text-amber-400">*</span>
                   </label>
                   <input
-                    type="text"
+                    type="password"
                     required
-                    placeholder="مثال: 1234"
+                    autoComplete="new-password"
+                    placeholder="أنشئ كلمة مرور فريدة للموظف"
                     value={empPassword}
                     onChange={(e) => setEmpPassword(e.target.value)}
                     className="w-full bg-surface-2 border border-neutral-700 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-amber-500"

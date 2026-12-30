@@ -2,6 +2,7 @@ import {
   TenantLicense, 
   AutoPart, 
   Invoice, 
+  SalesDraft,
   Customer, 
   Supplier, 
   SupplierPayment,
@@ -11,7 +12,8 @@ import {
   ShopSettings, 
   SalesReturn, 
   PurchaseInvoice, 
-  PurchaseReturn, 
+  PurchaseReturn,
+  PurchaseRequisition, 
   Expense, 
   Partner, 
   PartnerCurrentAccountTransaction,
@@ -22,6 +24,7 @@ import {
   CarModel,
   PartReservation,
   InventoryDiscrepancyError,
+  StocktakeSession,
   AuditEntry,
   StockMovement,
   Warehouse,
@@ -55,7 +58,9 @@ import type { LoyaltyEntry } from '../utils/loyaltyLogic';
 import type { Cheque } from '../utils/chequeLogic';
 import type { BankAccount, CardSettlementBatch, BankLedgerEntry } from '../utils/bankLedger';
 import type { StockBatch, SerialUnit } from '../utils/trackingLogic';
-import { DEFAULT_PASSWORDS, hashPassword, isHashed, verifyPassword } from './passwordService';
+import { hashPassword, isHashed, verifyPassword } from './passwordService';
+import { isOfflineAuthLeaseValid, isTemporaryAuthServiceFailure } from './offlineAuthLease';
+import type { LedgerAccount, AccountingPeriod, JournalEntry } from '../utils/accountingCore';
 
 const LICENSES_KEY = 'malvia_tenant_licenses_v1';
 const ACTIVE_TENANT_KEY = 'malvia_active_tenant_id_v1';
@@ -248,6 +253,7 @@ export function loadTenantStoreData(tenant: TenantLicense) {
   return {
     parts: loadResource<AutoPart[]>('parts', INITIAL_PARTS),
     invoices: loadResource<Invoice[]>('invoices', INITIAL_INVOICES),
+    salesDrafts: loadResource<SalesDraft[]>('salesDrafts', []),
     customers: loadResource<Customer[]>('customers', INITIAL_CUSTOMERS),
     suppliers: loadResource<Supplier[]>('suppliers', INITIAL_SUPPLIERS),
     supplierPayments: loadResource<SupplierPayment[]>('supplierPayments', INITIAL_SUPPLIER_PAYMENTS),
@@ -258,6 +264,7 @@ export function loadTenantStoreData(tenant: TenantLicense) {
     salesReturns: loadResource<SalesReturn[]>('salesReturns', INITIAL_SALES_RETURNS),
     purchaseInvoices: loadResource<PurchaseInvoice[]>('purchaseInvoices', INITIAL_PURCHASE_INVOICES),
     purchaseReturns: loadResource<PurchaseReturn[]>('purchaseReturns', INITIAL_PURCHASE_RETURNS),
+    purchaseRequisitions: loadResource<PurchaseRequisition[]>('purchaseRequisitions', []),
     expenses: loadResource<Expense[]>('expenses', INITIAL_EXPENSES),
     partners: loadResource<Partner[]>('partners', INITIAL_PARTNERS),
     partnerWithdrawals: loadResource<PartnerWithdrawal[]>('partnerWithdrawals', []),
@@ -267,6 +274,7 @@ export function loadTenantStoreData(tenant: TenantLicense) {
     carModels: loadResource<CarModel[]>('carModels', INITIAL_CAR_MODELS),
     reservations: loadResource<PartReservation[]>('reservations', INITIAL_RESERVATIONS),
     inventoryErrors: loadResource<InventoryDiscrepancyError[]>('inventoryErrors', INITIAL_INVENTORY_ERRORS),
+    stocktakeSessions: loadResource<StocktakeSession[]>('stocktakeSessions', []),
     auditLog: loadResource<AuditEntry[]>('auditLog', []),
     stockMovements: loadResource<StockMovement[]>('stockMovements', []),
     shifts: loadResource<Shift[]>('shifts', []),
@@ -281,6 +289,9 @@ export function loadTenantStoreData(tenant: TenantLicense) {
     openingBalances: loadResource<import('../utils/openingBalanceLogic').OpeningBalanceRecord[]>('openingBalances', []),
     stockBatches: loadResource<StockBatch[]>('stockBatches', []),
     serialUnits: loadResource<SerialUnit[]>('serialUnits', []),
+    accountingAccounts: loadResource<LedgerAccount[]>('accountingAccounts', []),
+    accountingPeriods: loadResource<AccountingPeriod[]>('accountingPeriods', []),
+    accountingJournalEntries: loadResource<JournalEntry[]>('accountingJournalEntries', []),
   };
 }
 
@@ -289,6 +300,7 @@ export function saveTenantStoreData(
   data: {
     parts?: AutoPart[];
     invoices?: Invoice[];
+    salesDrafts?: SalesDraft[];
     customers?: Customer[];
     suppliers?: Supplier[];
     supplierPayments?: SupplierPayment[];
@@ -299,6 +311,7 @@ export function saveTenantStoreData(
     salesReturns?: SalesReturn[];
     purchaseInvoices?: PurchaseInvoice[];
     purchaseReturns?: PurchaseReturn[];
+    purchaseRequisitions?: PurchaseRequisition[];
     expenses?: Expense[];
     partners?: Partner[];
     partnerWithdrawals?: PartnerWithdrawal[];
@@ -308,6 +321,7 @@ export function saveTenantStoreData(
     carModels?: CarModel[];
     reservations?: PartReservation[];
     inventoryErrors?: InventoryDiscrepancyError[];
+    stocktakeSessions?: StocktakeSession[];
     auditLog?: AuditEntry[];
     stockMovements?: StockMovement[];
     shifts?: Shift[];
@@ -322,17 +336,22 @@ export function saveTenantStoreData(
     openingBalances?: import('../utils/openingBalanceLogic').OpeningBalanceRecord[];
     stockBatches?: StockBatch[];
     serialUnits?: SerialUnit[];
+    accountingAccounts?: LedgerAccount[];
+    accountingPeriods?: AccountingPeriod[];
+    accountingJournalEntries?: JournalEntry[];
   }
-) {
+): boolean {
   try {
     const updates = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
     commitTenantTransaction(tenantId, updates);
+    return true;
   } catch (err) {
     console.error('Error saving tenant store data:', err);
     // امتلاء مساحة المتصفح كان يمر بصمت => نبلّغ الواجهة بدل إخفاء ضياع التغييرات
     try {
       window.dispatchEvent(new CustomEvent(SYNC_STATUS_EVENT, { detail: { status: 'error', detail: 'تعذّر حفظ التغييرات محلياً (المساحة ممتلئة). خذ نسخة احتياطية الآن.' } }));
     } catch { /* ignore */ }
+    return false;
   }
 }
 
@@ -349,6 +368,7 @@ export function clearTenantDemoData(tenantId: string): Employee[] {
     localStorage.setItem(getTenantKey(tenantId, 'salesReturns'), emptyArrayJson);
     localStorage.setItem(getTenantKey(tenantId, 'purchaseInvoices'), emptyArrayJson);
     localStorage.setItem(getTenantKey(tenantId, 'purchaseReturns'), emptyArrayJson);
+    localStorage.setItem(getTenantKey(tenantId, 'purchaseRequisitions'), emptyArrayJson);
     localStorage.setItem(getTenantKey(tenantId, 'expenses'), emptyArrayJson);
     localStorage.setItem(getTenantKey(tenantId, 'partners'), emptyArrayJson);
     localStorage.setItem(getTenantKey(tenantId, 'partnerWithdrawals'), emptyArrayJson);
@@ -491,13 +511,74 @@ export async function authenticateShopUser(
 }> {
   const cleanKey = licenseKey.trim().toUpperCase();
   const licenses = loadTenantLicenses();
-  const tenant = licenses.find(l => l.licenseKey.toUpperCase() === cleanKey);
+  let tenant: TenantLicense | undefined = licenses.find(l => l.licenseKey.toUpperCase() === cleanKey);
+  const cleanUser = usernameOrPhone.trim().toLowerCase();
+  const cleanPass = passwordInput.trim();
+  let preAuthenticatedBody: any = null;
+
+  // The server registry is authoritative: a valid tenant may be absent from this
+  // device's stale local license cache (notably isolated Preview tenants).
+  if (!tenant && typeof navigator !== 'undefined' && navigator.onLine) {
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-license-key': cleanKey },
+        body: JSON.stringify({ username: cleanUser, password: cleanPass }),
+      });
+      let body: any = {};
+      try { body = await response.json(); } catch { /* invalid server response */ }
+      if (response.ok && body?.license?.licenseKey && body?.employee?.id &&
+          typeof body?.token === 'string' && body.token.length >= 32) {
+        tenant = body.license as TenantLicense;
+        preAuthenticatedBody = body;
+      } else {
+        return {
+          success: false,
+          message: body?.error || 'مفتاح ترخيص المحل غير مسجل. يرجى التأكد من المفتاح المعتمد وبيانات الدخول.',
+        };
+      }
+    } catch {
+      return {
+        success: false,
+        message: 'تعذّر الاتصال بخادم التحقق من الترخيص. تحقق من الإنترنت وحاول مجددًا.',
+      };
+    }
+  }
 
   if (!tenant) {
     return {
       success: false,
       message: 'مفتاح ترخيص المحل غير مسجل. يرجى التأكد من كتابة المفتاح المعتمد الممنوح لك من إدارة المنظومة.'
     };
+  }
+
+  // Refresh cached license from the authoritative cloud registry before
+  // checking expiry; otherwise a stale expired device cache blocks a renewed license.
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    try {
+      const licenseResponse = await fetch('/api/auth/bootstrap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-license-key': cleanKey },
+        body: JSON.stringify({ licenseKey: cleanKey }),
+      });
+      let licenseBody: any = {};
+      try { licenseBody = await licenseResponse.json(); } catch { /* invalid response */ }
+      if (!licenseResponse.ok || !licenseBody?.tenant?.licenseKey) {
+        // Explicit client/auth failures remain fail-closed. Only a temporary server
+        // failure may use a previously cached license and its bounded offline lease.
+        if (!isTemporaryAuthServiceFailure(licenseResponse.status)) {
+          return {
+            success: false,
+            message: licenseBody?.error || 'تعذّر تحديث بيانات الترخيص من الخادم. تحقق من الاتصال وحاول مجددًا.',
+          };
+        }
+      } else {
+        tenant = licenseBody.tenant as TenantLicense;
+        upsertTenantLicense(tenant);
+      }
+    } catch {
+      // A network outage must not prevent a trusted device from opening its local data.
+    }
   }
 
   if (tenant.status === 'معلق مؤقتاً') {
@@ -515,83 +596,67 @@ export async function authenticateShopUser(
     };
   }
 
+  // Authenticate online against the cloud employee registry BEFORE consulting the
+  // browser's local employee cache. A fresh device may have a valid license but no
+  // downloaded employees yet; local cache must not block the server login request.
   const storeData = loadTenantStoreData(tenant);
-  const employees = storeData.employees && storeData.employees.length > 0 ? storeData.employees : INITIAL_EMPLOYEES;
-
-  const cleanUser = usernameOrPhone.trim().toLowerCase();
-  const cleanPass = passwordInput.trim();
-
-  const matchedEmp = employees.find(e => 
+  const employees = Array.isArray(storeData.employees) ? storeData.employees : [];
+  const localEmployee = employees.find(e =>
     (e.username && e.username.toLowerCase() === cleanUser) ||
     e.phone === cleanUser ||
     e.name.toLowerCase() === cleanUser ||
     (cleanUser === 'admin' && e.role === 'مدير عام')
   );
 
-  if (!matchedEmp) {
-    // A newly added employee may exist in the cloud but not yet on this device.
-    // Authenticate against the server before rejecting the login as "not registered".
-    if (typeof navigator !== 'undefined' && navigator.onLine) {
-      try {
-        const authResponse = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-license-key': tenant.licenseKey },
-          body: JSON.stringify({ username: cleanUser, password: cleanPass }),
-        });
-        let authBody: any = {};
-        try { authBody = await authResponse.json(); } catch { /* invalid server response */ }
-        const remoteEmployee = authBody?.employee;
-        if (
-          authResponse.ok &&
-          typeof authBody.token === 'string' &&
-          authBody.token.length >= 32 &&
-          remoteEmployee &&
-          remoteEmployee.id &&
-          remoteEmployee.name &&
-          remoteEmployee.role &&
-          remoteEmployee.permissions
-        ) {
-          const session: UserSession = {
-            tenantId: tenant.tenantId,
-            licenseKey: tenant.licenseKey,
-            companyName: tenant.companyName,
-            employeeId: String(remoteEmployee.id),
-            employeeName: String(remoteEmployee.name),
-            role: remoteEmployee.role,
-            permissions: remoteEmployee.permissions,
-            loginTime: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
-            serverSessionToken: authBody.token,
-            serverSessionExpiresAt: typeof authBody.expiresAt === 'string' ? authBody.expiresAt : undefined,
-          };
-          saveUserSession(session);
-          saveDeviceLicenseKey(tenant.licenseKey);
-          setActiveTenantId(tenant.tenantId);
+  let serverSessionToken: string | undefined = preAuthenticatedBody?.token;
+  let serverSessionExpiresAt: string | undefined = preAuthenticatedBody?.expiresAt;
+  let localOnlyLogin = typeof navigator !== 'undefined' && !navigator.onLine;
+  let cloudEmployee: Partial<Employee> | undefined = preAuthenticatedBody?.employee;
+
+  if (typeof navigator !== 'undefined' && navigator.onLine && !preAuthenticatedBody) {
+    try {
+      const authResponse = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-license-key': tenant.licenseKey },
+        body: JSON.stringify({ username: cleanUser, password: cleanPass }),
+      });
+      let authBody: any = {};
+      try { authBody = await authResponse.json(); } catch { /* invalid response */ }
+      if (!authResponse.ok || typeof authBody.token !== 'string' || authBody.token.length < 32 || !authBody.employee?.id) {
+        // Invalid credentials, suspended users, revoked licenses and rate limits must
+        // never be bypassed with cached credentials. Only 408/5xx may use a valid lease.
+        if (!isTemporaryAuthServiceFailure(authResponse.status)) {
           return {
-            success: true,
-            message: `مرحباً بك يا ${session.employeeName} (${session.role}) في نظام ${tenant.companyName}!`,
-            session,
-            tenant,
+            success: false,
+            message: authBody.error || 'تعذّر توثيق الموظف على الخادم. راجع مدير المحل لمطابقة حساب الموظف ثم أعد المحاولة.',
             employees,
           };
         }
-        return {
-          success: false,
-          message: authBody?.error || 'تعذّر التحقق من الموظف على الخادم. تأكد من اسم المستخدم وكلمة المرور ثم حاول مجددًا.',
-          employees,
-        };
-      } catch (error) {
-        console.warn('Cloud employee authentication failed for a new device.', error);
-        return {
-          success: false,
-          message: 'تعذّر الاتصال بخادم تسجيل الدخول. تحقق من الإنترنت وحاول مجددًا.',
-          employees,
-        };
+        localOnlyLogin = true;
+      } else {
+        serverSessionToken = authBody.token;
+        serverSessionExpiresAt = typeof authBody.expiresAt === 'string' ? authBody.expiresAt : undefined;
+        cloudEmployee = authBody.employee as Partial<Employee>;
+        localOnlyLogin = false;
       }
+    } catch (e) {
+      console.warn('Cloud employee authentication temporarily unavailable.', e);
+      localOnlyLogin = true;
     }
+  }
+
+  // The server-authenticated identity is authoritative online. Local profile fields
+  // are retained only when present; this does not write a partial employee list back
+  // to storage or mark it dirty, which could overwrite the full cloud roster.
+  const matchedEmp = cloudEmployee
+    ? ({ ...(localEmployee || {}), ...cloudEmployee, username: localEmployee?.username || cleanUser, status: 'نشط' } as Employee)
+    : localEmployee;
+
+  if (!matchedEmp) {
     return {
       success: false,
-      message: 'اسم المستخدم أو الموظف غير مسجل على هذا الجهاز. اتصل بالإنترنت أول مرة لتسجيل دخول الموظف الجديد.',
-      employees
+      message: 'اسم المستخدم أو الموظف غير مسجل في هذا المحل. يرجى مراجعة صاحب المحل لإنشاء الحساب أو التحقق منه.',
+      employees,
     };
   }
 
@@ -602,82 +667,41 @@ export async function authenticateShopUser(
     };
   }
 
-  // التحقق: الحساب المجزّأ أولاً. الحسابات القديمة (نص) تُقبل مرة واحدة ثم تُحوَّل كلها إلى تجزئة.
-  let passwordOk = false;
-  if (matchedEmp.passwordHash && isHashed(matchedEmp.passwordHash)) {
-    passwordOk = await verifyPassword(cleanPass, matchedEmp.passwordHash);
-  } else {
-    const legacyPlain = matchedEmp.password || (matchedEmp.role === 'مدير عام' ? '123456' : '1234');
-    passwordOk = cleanPass === legacyPlain;
-  }
-  if (!passwordOk) {
-    return {
-      success: false,
-      message: 'كلمة المرور غير صحيحة. يرجى التأكد من كلمة المرور الخاصة بك أو مراجعة مدير المحل.',
-      employees
-    };
-  }
-
-  // ترحيل: أي موظف ما زالت كلمته نصاً (أو بلا كلمة) تُحفظ مجزّأة وتُحذف النسخة النصية من الداتا المتزامنة
-  let migratedEmployees = employees;
-  if (employees.some(e => !e.passwordHash || e.password !== undefined)) {
-    migratedEmployees = await Promise.all(employees.map(async (e) => {
-      if (e.passwordHash && e.password === undefined) return e;
-      const { password: plain, ...rest } = e;
-      const passwordHash = e.passwordHash && isHashed(e.passwordHash)
-        ? e.passwordHash
-        : await hashPassword(plain || (e.role === 'مدير عام' ? '123456' : '1234'));
-      return { ...rest, passwordHash } as Employee;
-    }));
+  if (localOnlyLogin) {
+    let lease: unknown = null;
     try {
-      localStorage.setItem(getTenantKey(tenant.tenantId, 'employees'), JSON.stringify(migratedEmployees));
-      markDirty(tenant.tenantId, ['employees']);
-    } catch (err) {
-      console.error('تعذّر حفظ ترحيل كلمات المرور', err);
-    }
-  }
-  const usingDefaultPassword = DEFAULT_PASSWORDS.includes(cleanPass);
-
-  // A locally verified employee may enter in LOCAL-ONLY mode when the cloud copy
-  // is stale (for example, credentials were changed while this device was offline).
-  // No server token is created in this case, so protected cloud sync remains blocked.
-  let serverSessionToken: string | undefined;
-  let serverSessionExpiresAt: string | undefined;
-  let localOnlyLogin = typeof navigator !== 'undefined' && !navigator.onLine;
-  if (typeof navigator !== 'undefined' && navigator.onLine) {
-    try {
-      const authResponse = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-license-key': tenant.licenseKey },
-        body: JSON.stringify({ username: cleanUser, password: cleanPass }),
-      });
-      let authBody: any = {};
-      try { authBody = await authResponse.json(); } catch { /* invalid server response */ }
-      if (!authResponse.ok || typeof authBody.token !== 'string' || authBody.token.length < 32) {
-        // Only a credential/employee mismatch can fall back to the locally verified account.
-        // License, authorization, rate-limit and server errors must still fail closed.
-        if (authResponse.status === 401 && authBody.code === 'EMPLOYEE_INVALID_CREDENTIALS') {
-          localOnlyLogin = true;
-        } else {
-          return {
-            success: false,
-            message: authBody.error || 'تعذّر توثيق الموظف على الخادم. حاول مرة أخرى.',
-            employees: migratedEmployees,
-          };
-        }
-      } else {
-        serverSessionToken = authBody.token;
-        serverSessionExpiresAt = typeof authBody.expiresAt === 'string' ? authBody.expiresAt : undefined;
-      }
-    } catch (e) {
-      console.warn('Cloud employee authentication failed.', e);
+      const rawLease = localStorage.getItem(`malvia_offline_auth_lease_v1_${tenant.tenantId}_${matchedEmp.id}`);
+      lease = rawLease ? JSON.parse(rawLease) : null;
+    } catch { lease = null; }
+    if (!isOfflineAuthLeaseValid(lease, tenant.tenantId, matchedEmp.id)) {
       return {
         success: false,
-        message: 'تعذّر الاتصال بخادم تسجيل الدخول. تحقق من الإنترنت وحاول مجددًا.',
-        employees: migratedEmployees,
+        message: 'يلزم تسجيل دخول ناجح عبر الإنترنت مرة واحدة لتفعيل العمل المحلي الآمن. بعد التفعيل يمكن متابعة العمل دون اتصال لمدة تصل إلى 72 ساعة.',
+        employees,
       };
     }
   }
+
+  // Offline-only login uses the locally cached employee and password.
+  if (localOnlyLogin) {
+    let passwordOk = false;
+    if (matchedEmp.passwordHash && isHashed(matchedEmp.passwordHash)) {
+      passwordOk = await verifyPassword(cleanPass, matchedEmp.passwordHash);
+    } else {
+      const legacyPlain = matchedEmp.password || '';
+      passwordOk = cleanPass === legacyPlain;
+    }
+    if (!passwordOk) {
+      return {
+        success: false,
+        message: 'كلمة المرور غير صحيحة. يرجى التأكد من كلمة المرور الخاصة بك أو مراجعة مدير المحل.',
+        employees,
+      };
+    }
+  }
+
+  // Never persist a one-employee cloud response as the complete local roster.
+  const authenticatedEmployees = employees.length ? employees : [matchedEmp];
 
   const session: UserSession = {
     tenantId: tenant.tenantId,
@@ -692,6 +716,17 @@ export async function authenticateShopUser(
     serverSessionExpiresAt,
   };
 
+  if (!localOnlyLogin && serverSessionToken) {
+    try {
+      localStorage.setItem(
+        `malvia_offline_auth_lease_v1_${tenant.tenantId}_${matchedEmp.id}`,
+        JSON.stringify({ tenantId: tenant.tenantId, employeeId: matchedEmp.id, verifiedAt: new Date().toISOString() }),
+      );
+    } catch (error) {
+      console.warn('Could not persist the offline authentication lease.', error);
+    }
+  }
+
   saveUserSession(session);
   saveDeviceLicenseKey(tenant.licenseKey);
   setActiveTenantId(tenant.tenantId);
@@ -699,11 +734,10 @@ export async function authenticateShopUser(
   return {
     success: true,
     message: `مرحباً بك يا ${matchedEmp.name} (${matchedEmp.role}) في نظام ${tenant.companyName}!` +
-      (localOnlyLogin ? ' ⚠ دخول محلي مؤقت: بيانات الموظف غير متطابقة مع الخادم؛ المزامنة السحابية متوقفة حتى اعتماد الحساب.' : '') +
-      (usingDefaultPassword ? ' ⚠ كلمة المرور افتراضية: غيّرها من الإعدادات.' : ''),
+      (localOnlyLogin ? ' ⚠ دخول محلي مؤقت: بيانات الموظف غير متطابقة مع الخادم؛ المزامنة السحابية متوقفة حتى اعتماد الحساب.' : ''),
     session,
     tenant,
-    employees: migratedEmployees
+    employees: authenticatedEmployees
   };
 }
 
@@ -711,9 +745,9 @@ export const authenticateShopStaff = authenticateShopUser;
 
 export function getMasterOwnerPin(): string {
   try {
-    return localStorage.getItem(MASTER_OWNER_PIN_KEY) || '2026';
+    return localStorage.getItem(MASTER_OWNER_PIN_KEY) || '';
   } catch {
-    return '2026';
+    return '';
   }
 }
 

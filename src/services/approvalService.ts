@@ -22,7 +22,7 @@ export async function verifyManagerApproval(
     return (await verifyPassword(pass, manager.passwordHash)) ? manager : null;
   }
   // حساب قديم لم يُرحَّل بعد (نص) — يُرحَّل عند أول دخول
-  const legacy = manager.password || '123456';
+  const legacy = manager.password || '';
   return pass === legacy ? manager : null;
 }
 
@@ -34,9 +34,37 @@ export async function verifyOwnerPassword(employees: Employee[], password: strin
   for (const m of managers) {
     if (m.passwordHash && isHashed(m.passwordHash)) {
       if (await verifyPassword(pass, m.passwordHash)) return m;
-    } else if (pass === (m.password || '123456')) {
+    } else if (m.password && pass === m.password) {
       return m;
     }
   }
   return null;
+}
+
+
+/** Online owner re-authentication. Password verification is performed only by the server. */
+export async function verifyOwnerPasswordOnline(licenseKey: string, password: string): Promise<boolean> {
+  if (!licenseKey || !password || password.length > 200) return false;
+  let token = '';
+  try {
+    const raw = localStorage.getItem('malvia_user_session_v1');
+    const session = raw ? JSON.parse(raw) : null;
+    token = String(session?.serverSessionToken || '');
+  } catch { return false; }
+  if (!token) return false;
+  try {
+    const response = await fetch('/api/owner-password-approval', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-license-key': licenseKey,
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ password }),
+    });
+    const result = await response.json().catch(() => null);
+    return response.ok && result?.approved === true;
+  } catch {
+    return false;
+  }
 }

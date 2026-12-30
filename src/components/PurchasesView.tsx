@@ -32,6 +32,7 @@ import {
   PurchaseInvoiceItem, 
   PurchaseReturn,
   PurchaseReturnItem,
+  PurchaseRequisition,
   Supplier, 
   AutoPart, 
   PaymentMethod, 
@@ -50,10 +51,14 @@ import { DateRange, EMPTY_DATE_RANGE, inDateRange } from '../utils/dateRange';
 interface PurchasesViewProps {
   purchaseInvoices: PurchaseInvoice[];
   purchaseReturns: PurchaseReturn[];
+  purchaseRequisitions: PurchaseRequisition[];
+  onUpdatePurchaseRequisition: (requisition: PurchaseRequisition) => void;
   suppliers: Supplier[];
   parts: AutoPart[];
   treasuryBalance: number;
   onAddPurchaseInvoice: (invoice: PurchaseInvoice) => void;
+  onReceivePurchaseInvoice?: (invoiceId: string) => boolean;
+  onCancelPendingPurchaseInvoice?: (invoiceId: string) => boolean;
   serialUnits?: SerialUnit[]; // لمنع تكرار الأرقام التسلسلية عند التوريد
   warehouses?: import('../types/autoParts').Warehouse[]; // لو فيه مخازن/فروع يظهر اختيار «استلام في مخزن»
   onEditPurchaseInvoice?: (invoice: PurchaseInvoice) => void;
@@ -69,12 +74,16 @@ interface PurchasesViewProps {
 }
 
 export const PurchasesView: React.FC<PurchasesViewProps> = ({
-  purchaseInvoices,
-  purchaseReturns,
-  suppliers,
-  parts,
+  purchaseInvoices = [],
+  purchaseReturns = [],
+  purchaseRequisitions = [],
+  onUpdatePurchaseRequisition = () => {},
+  suppliers = [],
+  parts = [],
   treasuryBalance,
   onAddPurchaseInvoice,
+  onReceivePurchaseInvoice,
+  onCancelPendingPurchaseInvoice,
   warehouses = [],
   serialUnits = [],
   onEditPurchaseInvoice,
@@ -88,7 +97,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   canReceiveOnly = false,
   bankAccounts = [],
 }) => {
-  const [currentTab, setCurrentTab] = useState<'invoices' | 'returns'>('invoices');
+  const [currentTab, setCurrentTab] = useState<'invoices' | 'returns' | 'requisitions'>('invoices');
   useEffect(() => { if (canReceiveOnly) setCurrentTab('invoices'); }, [canReceiveOnly]);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
@@ -104,7 +113,9 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
   const [returnPurchaseInvoice, setReturnPurchaseInvoice] = useState<PurchaseInvoice | null>(null);
   const [returnItems, setReturnItems] = useState<{ [key: string]: number }>({});
   const [returnReason, setReturnReason] = useState('بضاعة معيبة / غير مطابقة للمواصفات');
-  const [excessSettlementOption, setExcessSettlementOption] = useState<'treasury_cash' | 'supplier_credit'>('supplier_credit');
+  type ReturnSettlementDraft = { supplierDebt: number; cash: number; bank: number; storeCredit: number };
+  const [returnSettlementDraft, setReturnSettlementDraft] = useState<ReturnSettlementDraft | null>(null);
+  const [returnBankAccountId, setReturnBankAccountId] = useState('');
   const [returnNotes, setReturnNotes] = useState('');
 
   // New Invoice Form State
@@ -391,6 +402,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
       initialQtys[String(idx)] = 0;
     });
     setReturnItems(initialQtys);
+    setReturnSettlementDraft(null);
+    setReturnBankAccountId(bankAccounts.find(account => account.active)?.id || '');
     setReturnNotes('');
   };
 
@@ -413,9 +426,36 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
     return { totalReturnAmount, unpaidBefore, debtReduction, unpaidAfter, excessCash, newGrandTotal };
   }, [returnPurchaseInvoice, returnItems]);
 
+  const returnSupplier = returnPurchaseInvoice
+    ? suppliers.find(s => s.id === returnPurchaseInvoice.supplierId)
+    : undefined;
+  const maxReturnDebtOffset = Math.min(returnCalculation.totalReturnAmount, returnCalculation.unpaidBefore, Math.max(0, returnSupplier?.deferredDebt ?? returnSupplier?.balance ?? returnCalculation.unpaidBefore));
+  const returnSettlement = returnSettlementDraft ?? {
+    supplierDebt: maxReturnDebtOffset,
+    cash: 0,
+    bank: 0,
+    storeCredit: Math.max(0, returnCalculation.totalReturnAmount - maxReturnDebtOffset),
+  };
+  const returnSettlementTotal = returnSettlement.supplierDebt + returnSettlement.cash + returnSettlement.bank + returnSettlement.storeCredit;
+  const activeReturnBankAccounts = bankAccounts.filter(account => account.active);
+  const returnSettlementValid =
+    [returnSettlement.supplierDebt, returnSettlement.cash, returnSettlement.bank, returnSettlement.storeCredit].every(value => Number.isFinite(value) && value >= 0) &&
+    Math.abs(returnSettlementTotal - returnCalculation.totalReturnAmount) < 0.01 &&
+    returnSettlement.supplierDebt <= maxReturnDebtOffset + 0.01 &&
+    (returnSettlement.bank <= 0 || Boolean(activeReturnBankAccounts.find(account => account.id === returnBankAccountId)));
+
+  const updateReturnSettlement = (field: keyof ReturnSettlementDraft, rawValue: number) => {
+    const value = Number.isFinite(rawValue) ? Math.max(0, rawValue) : 0;
+    setReturnSettlementDraft({ ...returnSettlement, [field]: value });
+  };
+
   const handleConfirmPurchaseReturn = (e: React.FormEvent) => {
     e.preventDefault();
     if (!returnPurchaseInvoice || returnCalculation.totalReturnAmount <= 0) return;
+    if (!returnSettlementValid) {
+      window.alert('راجع توزيع قيمة المرتجع: يجب أن يساوي مجموع طرق التسوية إجمالي المرتجع، واختر حساباً بنكياً نشطاً عند الاسترداد البنكي.');
+      return;
+    }
 
     const returnedItemsList: PurchaseReturnItem[] = returnPurchaseInvoice.items
       .map((it, idx) => ({ it, qty: returnItems[String(idx)] || 0 }))
@@ -444,8 +484,12 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
       totalReturnAmount: returnCalculation.totalReturnAmount,
       unpaidDebtBeforeReturn: returnCalculation.unpaidBefore,
       unpaidDebtAfterReturn: returnCalculation.unpaidAfter,
-      rescheduledDebtReduction: returnCalculation.debtReduction,
-      cashRefundToTreasury: excessSettlementOption === 'treasury_cash' ? returnCalculation.excessCash : 0,
+      rescheduledDebtReduction: returnSettlement.supplierDebt,
+      deductedFromDeferredDebt: returnSettlement.supplierDebt,
+      cashRefundToTreasury: returnSettlement.cash,
+      bankRefundToAccount: returnSettlement.bank,
+      bankAccountId: returnSettlement.bank > 0 ? returnBankAccountId : undefined,
+      creditedToStoreBalance: returnSettlement.storeCredit,
       notes: `${returnReason} ${returnNotes ? ` - ${returnNotes}` : ''}`,
       recordedBy: 'مسؤول المشتريات',
     };
@@ -487,6 +531,16 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
       return true;
     });
   }, [purchaseReturns, searchQuery, dateRange]);
+
+  const filteredRequisitions = useMemo(() => {
+    const q = searchQuery.trim().toLocaleLowerCase();
+    if (!q) return purchaseRequisitions;
+    return purchaseRequisitions.filter(req =>
+      [req.requisitionNumber, req.supplierName, req.createdBy, req.status,
+       ...(req.items || []).flatMap(item => [item.partName, item.partNumber, item.brand])]
+        .some(value => String(value ?? '').toLocaleLowerCase().includes(q))
+    );
+  }, [purchaseRequisitions, searchQuery]);
 
   const totalPurchasesAmount = useMemo(() => {
     return purchaseInvoices.reduce((acc, i) => acc + i.grandTotal, 0);
@@ -551,11 +605,11 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="p-1 rounded-2xl bg-surface-1 border border-neutral-700 flex flex-wrap items-center gap-1 max-w-full">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 min-w-0">
+          <div className="p-1 rounded-2xl bg-surface-1 border border-neutral-700 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1 w-full sm:w-auto max-w-full">
             <button
               onClick={() => setCurrentTab('invoices')}
-              className={`px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-bold leading-tight whitespace-nowrap transition-all ${
+              className={`w-full sm:w-auto text-center px-3 py-2.5 rounded-xl text-xs font-bold leading-tight whitespace-nowrap transition-all ${
                 currentTab === 'invoices'
                   ? 'bg-amber-500 text-neutral-950 font-black shadow-sm'
                   : 'text-neutral-400 hover:text-white'
@@ -565,7 +619,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
             </button>
             {!canReceiveOnly && <button
               onClick={() => setCurrentTab('returns')}
-              className={`px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-bold leading-tight whitespace-nowrap transition-all flex items-center gap-1.5 ${
+              className={`w-full sm:w-auto justify-center px-3 py-2.5 rounded-xl text-xs font-bold leading-tight whitespace-nowrap transition-all flex items-center gap-1.5 ${
                 currentTab === 'returns'
                   ? 'bg-rose-500 text-[#ffffff] font-black shadow-sm'
                   : 'text-rose-400 hover:text-rose-300'
@@ -573,6 +627,12 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>مرتجعات الموردين ({purchaseReturns.length})</span>
+            </button>}
+            {!canReceiveOnly && <button
+              onClick={() => setCurrentTab('requisitions')}
+              className={`w-full sm:w-auto text-center px-3 py-2.5 rounded-xl text-xs font-bold leading-tight whitespace-nowrap transition-all ${currentTab === 'requisitions' ? 'bg-emerald-500 text-neutral-950' : 'text-emerald-400 hover:text-emerald-300'}`}
+            >
+              <span>طلبات التوريد ({purchaseRequisitions.length})</span>
             </button>}
           </div>
 
@@ -663,23 +723,27 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
         </div>
       </div>
 
-      <div className="p-4 rounded-2xl bg-surface-2 border border-neutral-800 flex flex-col sm:flex-row items-center gap-3">
+      <div className="p-3 sm:p-4 rounded-2xl bg-surface-2 border border-neutral-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
         <div className="relative flex-grow w-full">
           <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={currentTab === 'invoices' 
-              ? "ابحث برقم الفاتورة، اسم المورد/التاجر، أو رقم فاتورة المورد..." 
-              : "ابحث برقم إذن مرتجع المشتريات، المورد، أو الفاتورة الأصلية..."}
+            placeholder={currentTab === 'invoices'
+              ? "ابحث برقم الفاتورة، اسم المورد/التاجر، أو رقم فاتورة المورد..."
+              : currentTab === 'returns'
+                ? "ابحث برقم إذن المرتجع، المورد، أو الفاتورة الأصلية..."
+                : "ابحث برقم طلب التوريد، المورد، أو اسم/كود الصنف..."}
             className="w-full h-11 pr-10 pl-4 rounded-xl bg-surface-1 border border-neutral-700 text-white placeholder-neutral-500 text-xs focus:outline-none focus:border-amber-400"
           />
         </div>
 
-        <DateRangeFilter value={dateRange} onChange={setDateRange} />
+        {currentTab !== 'requisitions' && <DateRangeFilter value={dateRange} onChange={setDateRange} />}
 
-        {currentTab === 'invoices' && (
+
+
+      {currentTab === 'invoices' && (
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
@@ -694,6 +758,71 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
           </select>
         )}
       </div>
+
+        {currentTab === 'requisitions' && !canReceiveOnly && (
+        <div className="bg-surface-2 border border-neutral-800 rounded-3xl overflow-hidden shadow-xl">
+          <div className="p-4 border-b border-neutral-800 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-white">طلبات التوريد المحفوظة</h3>
+              <p className="text-xs text-neutral-400 mt-1">طلبات مستقلة حسب المورد — لا تؤثر على المخزون أو الخزينة أو فواتير الشراء</p>
+            </div>
+            <span className="text-xs text-emerald-300">{filteredRequisitions.length} طلب</span>
+          </div>
+          {filteredRequisitions.length === 0 ? (
+            <div className="p-10 text-center text-neutral-400">لا توجد طلبات توريد محفوظة حتى الآن. أنشئ طلباً من إشعارات النواقص.</div>
+          ) : (
+            <div className="divide-y divide-neutral-800">
+              {filteredRequisitions.map(req => (
+                <div key={req.id} className="p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-mono font-black text-white">{req.requisitionNumber}</div>
+                      <div className="text-[11px] text-neutral-400">{req.date} · {req.createdBy}</div>
+                    </div>
+                    <div className="font-mono font-bold text-emerald-300">{req.estimatedTotal.toLocaleString()} ج.م تقديري</div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label className="text-xs text-neutral-400">المورد
+                      <select value={req.supplierId || ''} onChange={e => {
+                        const supplier = suppliers.find(item => item.id === e.target.value);
+                        onUpdatePurchaseRequisition({...req, supplierId: supplier?.id, supplierName: supplier?.name});
+                      }} className="mt-1 w-full h-9 px-2 rounded-lg bg-surface-1 border border-neutral-700 text-white">
+                        <option value="">لم يحدد بعد</option>
+                        {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-xs text-neutral-400">حالة الطلب
+                      <select value={req.status} onChange={e => onUpdatePurchaseRequisition({...req, status: e.target.value as PurchaseRequisition['status']})}
+                        className="mt-1 w-full h-9 px-2 rounded-lg bg-surface-1 border border-neutral-700 text-white">
+                        <option value="DRAFT">مسودة</option>
+                        <option value="APPROVED">معتمد</option>
+                        <option value="SENT">تم الإرسال للمورد</option>
+                        <option value="PARTIALLY_RECEIVED">استلام جزئي</option>
+                        <option value="RECEIVED">تم الاستلام بالكامل</option>
+                        <option value="CANCELLED">ملغي</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="overflow-x-auto overscroll-x-contain">
+                    <table className="w-full min-w-[520px] text-right text-xs">
+                      <thead className="text-neutral-500"><tr><th className="p-2">الصنف</th><th className="p-2">المتاح</th><th className="p-2">الكمية المطلوبة</th><th className="p-2">التكلفة التقديرية</th></tr></thead>
+                      <tbody className="divide-y divide-neutral-800">
+                        {req.items.map((item, index) => <tr key={item.partId + index}>
+                          <td className="p-2 text-white">{item.partName}<div className="text-[10px] text-neutral-500">{item.partNumber} · {item.brand || ''}</div></td>
+                          <td className="p-2 text-neutral-300">{item.stockQuantity} {item.unit}</td>
+                          <td className="p-2 text-amber-300">{item.quantity} {item.unit}</td>
+                          <td className="p-2 text-neutral-300">{item.estimatedTotal.toLocaleString()} ج.م</td>
+                        </tr>)}
+                      </tbody>
+                    </table>
+                  </div>
+                  {req.notes && <p className="text-xs text-neutral-400">{req.notes}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {currentTab === 'invoices' && (
         <div className="bg-surface-2 border border-neutral-800 rounded-3xl overflow-hidden shadow-xl">
@@ -763,7 +892,11 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                           )}
                         </td>
                         <td className="p-3.5">
-                          {hasReturn ? (
+                          {inv.receiptStatus === 'pending' ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold">بانتظار استلام البضاعة — غير مرحّلة</span>
+                          ) : inv.receiptStatus === 'cancelled' ? (
+                            <span className="px-2 py-0.5 rounded-full bg-neutral-700 text-neutral-300 text-[10px] font-bold">ملغاة — غير مرحّلة</span>
+                          ) : hasReturn ? (
                             <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold">
                               {inv.grandTotal === 0 ? 'مرتجع كلي' : 'مرتجع جزئي'}
                             </span>
@@ -783,6 +916,24 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                         </td>
                         <td className="p-3.5 text-center">
                           <div className="flex items-center justify-center gap-1.5">
+                            {inv.receiptStatus === 'pending' && onReceivePurchaseInvoice && <button
+                              onClick={() => {
+                                if (window.confirm('تأكيد استلام جميع أصناف الفاتورة؟ سيتم تحديث المخزون وأرصدة المورد وترحيل القيد المحاسبي مرة واحدة.')) {
+                                  onReceivePurchaseInvoice(inv.id);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-bold"
+                              title="تأكيد الاستلام وترحيل الفاتورة محاسبياً مرة واحدة"
+                            >تأكيد الاستلام</button>}
+                            {inv.receiptStatus === 'pending' && !canReceiveOnly && onCancelPendingPurchaseInvoice && <button
+                              onClick={() => {
+                                if (window.confirm('إلغاء فاتورة الشراء قبل الاستلام؟ لن يتغير المخزون أو حساب المورد أو الأستاذ العام.')) {
+                                  onCancelPendingPurchaseInvoice(inv.id);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-bold"
+                              title="إلغاء قبل الاستلام دون أثر محاسبي"
+                            >إلغاء الطلب</button>}
                             {!canReceiveOnly && <button
                               onClick={() => handleOpenReturnModal(inv)}
                               className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-bold transition-all flex items-center gap-1"
@@ -1421,7 +1572,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowCreateModal(false)}
-                    className="px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-bold"
+                    className="w-full sm:w-auto px-4 py-3 sm:py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-bold"
                   >
                     إلغاء
                   </button>
@@ -1441,12 +1592,12 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
       )}
 
       {returnPurchaseInvoice && (
-        <div 
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain"
           onClick={() => setReturnPurchaseInvoice(null)}
         >
-          <div 
-            className="w-full max-w-3xl bg-surface-2 text-white rounded-3xl p-6 shadow-2xl border border-neutral-800 space-y-5 my-8"
+          <div
+            className="w-full max-w-3xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain bg-surface-2 text-white rounded-2xl sm:rounded-3xl p-3 sm:p-6 shadow-2xl border border-neutral-800 space-y-4 sm:space-y-5 my-0 sm:my-8"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
@@ -1490,8 +1641,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
             <form onSubmit={handleConfirmPurchaseReturn} className="space-y-4">
               <div className="space-y-2">
                 <span className="text-xs font-bold text-neutral-300 block">حدد القطع المعادة للمورد والكمية:</span>
-                <div className="border border-neutral-800 rounded-2xl overflow-hidden">
-                  <table className="w-full text-right text-xs">
+                <div className="border border-neutral-800 rounded-2xl overflow-x-auto">
+                  <table className="w-full min-w-[650px] text-right text-xs">
                     <thead className="bg-surface-1 text-neutral-400 text-[11px] border-b border-neutral-800">
                       <tr>
                         <th className="p-2.5">الصنف</th>
@@ -1589,53 +1740,69 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                   <div>
                     <span className="text-neutral-400 block">المبلغ المخصوم من الدفعات غير المسددة:</span>
                     <strong className="text-emerald-400 font-mono text-sm">
-                      {returnCalculation.debtReduction.toLocaleString()} ج.م (تخفيض فوري للآجل)
+                      {returnSettlement.supplierDebt.toLocaleString()} ج.م (تخفيض فوري للآجل)
                     </strong>
                   </div>
 
                   <div>
                     <span className="text-neutral-400 block">الدفعات غير المسددة المتبقية بعد الجدولة:</span>
                     <strong className="text-amber-400 font-mono text-sm">
-                      {returnCalculation.unpaidAfter.toLocaleString()} ج.م
+                      {Math.max(0, returnCalculation.unpaidBefore - returnSettlement.supplierDebt).toLocaleString()} ج.م
                     </strong>
                   </div>
                 </div>
 
-                {returnCalculation.excessCash > 0 && (
-                  <div className="mt-2 p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/30 flex items-center justify-between">
+                <div className="mt-3 p-3 sm:p-4 rounded-2xl bg-surface-1 border border-neutral-700 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
                     <div>
-                      <span className="text-amber-300 font-bold block">
-                        فائض المرتجع يتجاوز الديون غير المسددة بمقدار: {returnCalculation.excessCash.toLocaleString()} ج.م
-                      </span>
-                      <span className="text-[11px] text-neutral-400">اختر طريقة تسوية الفائض:</span>
+                      <h4 className="text-sm font-black text-white">طريقة تسوية قيمة المرتجع</h4>
+                      <p className="text-[11px] text-neutral-400">وزّع المبلغ على طريقة واحدة أو أكثر. يجب أن يساوي الإجمالي قيمة المرتجع.</p>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setExcessSettlementOption('treasury_cash')}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                          excessSettlementOption === 'treasury_cash'
-                            ? 'bg-emerald-500 text-neutral-950'
-                            : 'bg-neutral-800 text-neutral-300'
-                        }`}
-                      >
-                        استرداد نقدي للخزنة (توريد كاش)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setExcessSettlementOption('supplier_credit')}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                          excessSettlementOption === 'supplier_credit'
-                            ? 'bg-amber-500 text-neutral-950'
-                            : 'bg-neutral-800 text-neutral-300'
-                        }`}
-                      >
-                        إيداع رصيد دائن للمحل عند المورد
-                      </button>
-                    </div>
+                    <strong className="text-rose-400 font-mono text-base">{returnCalculation.totalReturnAmount.toLocaleString()} ج.م</strong>
                   </div>
-                )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block min-w-0">
+                      <span className="text-xs font-bold text-neutral-300 block mb-1">خصم من مديونية المورد</span>
+                      <input type="number" min="0" step="0.01" max={maxReturnDebtOffset} value={returnSettlement.supplierDebt}
+                        onChange={e => updateReturnSettlement('supplierDebt', Number(e.target.value))}
+                        className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white font-mono text-sm" />
+                    </label>
+                    <label className="block min-w-0">
+                      <span className="text-xs font-bold text-neutral-300 block mb-1">استرداد نقدي للخزينة</span>
+                      <input type="number" min="0" step="0.01" value={returnSettlement.cash}
+                        onChange={e => updateReturnSettlement('cash', Number(e.target.value))}
+                        className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white font-mono text-sm" />
+                    </label>
+                    <label className="block min-w-0">
+                      <span className="text-xs font-bold text-neutral-300 block mb-1">استرداد بتحويل بنكي</span>
+                      <input type="number" min="0" step="0.01" value={returnSettlement.bank}
+                        onChange={e => updateReturnSettlement('bank', Number(e.target.value))}
+                        className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white font-mono text-sm" />
+                    </label>
+                    <label className="block min-w-0">
+                      <span className="text-xs font-bold text-neutral-300 block mb-1">رصيد دائن للمحل لدى المورد</span>
+                      <input type="number" min="0" step="0.01" value={returnSettlement.storeCredit}
+                        onChange={e => updateReturnSettlement('storeCredit', Number(e.target.value))}
+                        className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white font-mono text-sm" />
+                    </label>
+                  </div>
+                  {returnSettlement.bank > 0 && (
+                    <label className="block">
+                      <span className="text-xs font-bold text-neutral-300 block mb-1">الحساب البنكي المستلم</span>
+                      <select value={returnBankAccountId} onChange={e => setReturnBankAccountId(e.target.value)}
+                        className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white text-sm">
+                        <option value="">اختر حساباً بنكياً نشطاً</option>
+                        {activeReturnBankAccounts.map(account => <option key={account.id} value={account.id}>{account.bankName} - {account.name}{account.accountLast4 ? ` (••${account.accountLast4})` : ''}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <div className={`rounded-xl p-3 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${returnSettlementValid ? 'bg-emerald-500/10 border border-emerald-500/30' : 'bg-rose-500/10 border border-rose-500/30'}`}>
+                    <span className="text-neutral-300">إجمالي التسوية: <strong className="font-mono">{returnSettlementTotal.toLocaleString()} ج.م</strong></span>
+                    <span className={returnSettlementValid ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                      {returnSettlementValid ? 'التوزيع متوازن وجاهز للحفظ' : `المتبقي للتوزيع: ${(returnCalculation.totalReturnAmount - returnSettlementTotal).toLocaleString()} ج.م أو راجع المبالغ والحساب البنكي`}
+                    </span>
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1665,7 +1832,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-surface-1 border border-neutral-800 flex items-center justify-between">
+              <div className="p-3 sm:p-4 rounded-2xl bg-surface-1 border border-neutral-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <span className="text-xs text-neutral-400 block">إجمالي قيمة المرتجع المحسوم:</span>
                   <span className="text-2xl font-black text-rose-400 font-mono">
@@ -1673,7 +1840,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={() => setReturnPurchaseInvoice(null)}
@@ -1684,8 +1851,8 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
 
                   <button
                     type="submit"
-                    disabled={returnCalculation.totalReturnAmount <= 0}
-                    className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-[#ffffff] text-xs font-black shadow-lg shadow-rose-600/30 flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+                    disabled={returnCalculation.totalReturnAmount <= 0 || !returnSettlementValid}
+                    className="w-full sm:w-auto justify-center px-4 sm:px-5 py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-[#ffffff] text-xs font-black shadow-lg shadow-rose-600/30 flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>تأكيد المرتجع وتعديل الفاتورة وإعادة الجدولة</span>
@@ -1708,7 +1875,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
         const fmt = (n: number) => n.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
         return (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain"
           onClick={() => setSelectedInvoiceForModal(null)}
         >
           <div

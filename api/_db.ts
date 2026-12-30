@@ -7,7 +7,10 @@ let ready: Promise<void> | null = null;
 let client: any = null;
 async function sql() {
   if (client) return client;
-  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING;
+  const isVercelPreview = process.env.VERCEL_ENV === 'preview';
+  const previewUrl = process.env.MALVIA_PREVIEW_DATABASE_URL;
+  if (isVercelPreview && !previewUrl) throw new Error('قاعدة بيانات Preview المعزولة غير مضبوطة؛ تم إيقاف الاتصال لحماية بيانات Production.');
+  const url = isVercelPreview ? previewUrl : (process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_URL_NON_POOLING);
   if (!url) throw new Error('قاعدة البيانات غير مربوطة: DATABASE_URL غير موجود (اربط Neon من Storage ثم Redeploy)');
   let mod: any;
   try { mod = await import('@neondatabase/serverless'); }
@@ -28,6 +31,33 @@ export async function init() {
         updated_at timestamptz not null default now(),
         primary key (tenant, resource)
       )`;
+      await q`create or replace function malvia_guard_accounting_repair_audit()
+      returns trigger language plpgsql as $malvia_audit$
+      declare v_old_len integer; v_new_len integer; v_index integer;
+      begin
+        if TG_OP = 'DELETE' then
+          if OLD.resource = 'accountingRepairAudit' then raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE'; end if;
+          return OLD;
+        end if;
+        if OLD.resource = 'accountingRepairAudit' then
+          if NEW.resource <> OLD.resource or jsonb_typeof(OLD.data) <> 'array' or jsonb_typeof(NEW.data) <> 'array' then
+            raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE';
+          end if;
+          v_old_len := jsonb_array_length(OLD.data);
+          v_new_len := jsonb_array_length(NEW.data);
+          if v_new_len < v_old_len then raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE'; end if;
+          for v_index in 0..v_old_len-1 loop
+            if OLD.data->v_index is distinct from NEW.data->v_index then raise exception 'ACCOUNTING_REPAIR_AUDIT_IMMUTABLE'; end if;
+          end loop;
+        end if;
+        return NEW;
+      end $malvia_audit$`;
+      await q`do $malvia_trigger$
+      begin
+        if not exists (select 1 from pg_trigger where tgname = 'malvia_accounting_repair_audit_append_only' and tgrelid = 'malvia_docs'::regclass and not tgisinternal) then
+          execute 'create trigger malvia_accounting_repair_audit_append_only before update or delete on malvia_docs for each row execute function malvia_guard_accounting_repair_audit()';
+        end if;
+      end $malvia_trigger$`;
       await q`create table if not exists malvia_backups (
         id bigserial primary key,
         tenant text not null,
@@ -219,12 +249,24 @@ export async function init() {
         created_at timestamptz not null default now(),
         primary key (tenant, idempotency_key)
       )`;
-      await q`create or replace function malvia_sync_batch(p_tenant text, p_key text, p_hash text, p_ops jsonb)
+      await q`create table if not exists malvia_sync_rejections (
+        id bigserial primary key, tenant text not null, trace_id text not null,
+        actor_id text not null default '', actor_name text not null default '',
+        actor_username text not null default '', actor_role text not null default '',
+        resource text not null, record_ids jsonb not null default '[]'::jsonb,
+        related_group_ids jsonb not null default '[]'::jsonb,
+        error_code text not null, message text not null,
+        status text not null default 'unread', created_at timestamptz not null default now(), read_at timestamptz,
+        unique (tenant, trace_id, resource, error_code)
+      )`;
+      await q`create index if not exists malvia_sync_rejections_tenant_idx on malvia_sync_rejections (tenant, created_at desc)`;
+      await q`create or replace function malvia_sync_batch(p_tenant text, p_key text, p_hash text, p_ops jsonb, p_rejections jsonb)
       returns jsonb language plpgsql as $$
       declare v_op jsonb; v_resource text; v_data jsonb; v_base bigint; v_current jsonb;
-        v_version bigint; v_versions jsonb := '{}'::jsonb; v_result jsonb; v_existing jsonb; v_hash text;
+        v_version bigint; v_versions jsonb := '{}'::jsonb; v_result jsonb; v_existing jsonb; v_hash text; v_rejection jsonb;
       begin
-        if jsonb_typeof(p_ops) <> 'array' or jsonb_array_length(p_ops) = 0 or jsonb_array_length(p_ops) > 40 then
+        if jsonb_typeof(p_ops) <> 'array' or jsonb_array_length(p_ops) > 40
+          or (jsonb_array_length(p_ops) = 0 and jsonb_array_length(coalesce(p_rejections, '[]'::jsonb)) = 0) then
           raise exception 'SYNC_BATCH_INVALID';
         end if;
         perform pg_advisory_xact_lock(hashtext(p_tenant));
@@ -270,6 +312,11 @@ export async function init() {
         -- All checks passed: all document writes happen in this one database transaction.
         for v_op in select value from jsonb_array_elements(p_ops) loop
           v_resource := v_op->>'resource'; v_data := v_op->'data'; v_base := coalesce((v_op->>'baseVersion')::bigint,0);
+          if coalesce((v_op->>'checkOnly')::boolean,false) then
+            select version into v_version from malvia_docs where tenant=p_tenant and resource=v_resource;
+            v_versions := v_versions || jsonb_build_object(v_resource,coalesce(v_version,0));
+            continue;
+          end if;
           if v_base=0 then
             insert into malvia_docs(tenant,resource,data,version) values(p_tenant,v_resource,v_data,1);
             v_version := 1;
@@ -279,8 +326,38 @@ export async function init() {
           end if;
           v_versions := v_versions || jsonb_build_object(v_resource,v_version);
         end loop;
-        v_result := jsonb_build_object('success',true,'versions',v_versions);
+        -- Persist the partial-rejection response inside the idempotency result so a lost
+        -- HTTP response can be replayed without re-applying rejected local records.
+        for v_rejection in select value from jsonb_array_elements(coalesce(p_rejections, '[]'::jsonb)) loop
+          if v_rejection ? 'version' then
+            v_versions := v_versions || jsonb_build_object(v_rejection->>'resource', (v_rejection->>'version')::bigint);
+          end if;
+        end loop;
+        v_result := jsonb_build_object(
+          'success',true,
+          'versions',v_versions,
+          'warnings',coalesce((select jsonb_agg(value->'warning') from jsonb_array_elements(coalesce(p_rejections, '[]'::jsonb)) where value ? 'warning'),'[]'::jsonb),
+          'reconciled',coalesce((select value->'reconciled' from jsonb_array_elements(coalesce(p_rejections, '[]'::jsonb)) where value ? 'reconciled' limit 1),'{}'::jsonb)
+        );
         insert into malvia_sync_ops(tenant,idempotency_key,request_hash,result) values(p_tenant,p_key,p_hash,v_result);
+        if jsonb_typeof(coalesce(p_rejections, '[]'::jsonb)) <> 'array' then raise exception 'SYNC_REJECTIONS_INVALID'; end if;
+        for v_rejection in select value from jsonb_array_elements(coalesce(p_rejections, '[]'::jsonb)) loop
+          insert into malvia_sync_rejections(
+            tenant,trace_id,actor_id,actor_name,actor_username,actor_role,resource,
+            record_ids,related_group_ids,error_code,message
+          ) values (
+            p_tenant,left(coalesce(v_rejection->>'traceId','unavailable'),160),
+            left(coalesce(v_rejection->'actor'->>'employeeId',''),120),
+            left(coalesce(v_rejection->'actor'->>'employeeName',''),120),
+            left(coalesce(v_rejection->'actor'->>'username',''),80),
+            left(coalesce(v_rejection->'actor'->>'role',''),80),
+            left(coalesce(v_rejection->>'resource','unknown'),100),
+            case when jsonb_typeof(v_rejection->'recordIds')='array' then v_rejection->'recordIds' else '[]'::jsonb end,
+            case when jsonb_typeof(v_rejection->'relatedGroupIds')='array' then v_rejection->'relatedGroupIds' else '[]'::jsonb end,
+            left(coalesce(v_rejection->>'code','SYNC_RECORD_REJECTED'),100),
+            left(coalesce(v_rejection->>'message','تم رفض حركة أثناء المزامنة.'),500)
+          ) on conflict (tenant,trace_id,resource,error_code) do nothing;
+        end loop;
         return v_result;
       end $$`;
       await q`create or replace function malvia_put_if_version(p_tenant text, p_resource text, p_data jsonb, p_base_version bigint)
@@ -328,6 +405,14 @@ export async function getAll(tenant: string): Promise<Record<string, Row>> {
   return out;
 }
 
+export async function getVersions(tenant: string): Promise<Record<string, number>> {
+  await init();
+  const rows = await (await sql())`select resource, version from malvia_docs where tenant = ${tenant}`;
+  const versions: Record<string, number> = {};
+  for (const row of rows as any[]) versions[String(row.resource)] = Number(row.version);
+  return versions;
+}
+
 export async function getOne(tenant: string, resource: string): Promise<Row | null> {
   await init();
   const rows = await (await sql())`select data, version from malvia_docs where tenant = ${tenant} and resource = ${resource}`;
@@ -345,17 +430,45 @@ export async function putIfVersion(tenant: string, resource: string, data: unkno
 }
 
 
-export async function commitSyncBatch(tenant: string, idempotencyKey: string, requestHash: string, operations: Array<{ resource: string; data: unknown; baseVersion: number }>): Promise<any> {
+export async function commitSyncBatch(tenant: string, idempotencyKey: string, requestHash: string, operations: Array<{ resource: string; data: unknown; baseVersion: number }>, rejections: Array<Record<string, unknown>> = []): Promise<any> {
   await init();
   const q = await sql();
-  const rows = await q`select malvia_sync_batch(${tenant},${idempotencyKey},${requestHash},${JSON.stringify(operations)}::jsonb) as result`;
+  const rows = await q`select malvia_sync_batch(${tenant},${idempotencyKey},${requestHash},${JSON.stringify(operations)}::jsonb,${JSON.stringify(rejections)}::jsonb) as result`;
   return (rows as any[])[0]?.result;
+}
+
+export async function listSyncRejections(tenant: string, limit = 50): Promise<any[]> {
+  await init();
+  const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit) || 50));
+  const rows = await (await sql())`
+    select id,trace_id,actor_id,actor_name,actor_username,actor_role,resource,
+      record_ids,related_group_ids,error_code,message,status,created_at,read_at
+    from malvia_sync_rejections where tenant=${tenant}
+    order by created_at desc,id desc limit ${safeLimit}`;
+  return (rows as any[]).map(row => ({
+    id: Number(row.id), traceId: row.trace_id,
+    actor: { employeeId: row.actor_id, employeeName: row.actor_name, username: row.actor_username, role: row.actor_role },
+    resource: row.resource, recordIds: row.record_ids, relatedGroupIds: row.related_group_ids,
+    code: row.error_code, message: row.message, status: row.status,
+    createdAt: new Date(row.created_at).toISOString(), readAt: row.read_at ? new Date(row.read_at).toISOString() : null,
+  }));
 }
 
 export async function createEmployeeSession(tenant: string, employeeId: string, tokenHash: string, expiresAt: Date): Promise<void> {
   await init();
   const q = await sql();
   await q`insert into malvia_employee_sessions(token_hash,tenant,employee_id,expires_at) values(${tokenHash},${tenant},${employeeId},${expiresAt.toISOString()})`;
+}
+
+export async function extendEmployeeSession(tenant: string, tokenHash: string, expiresAt: Date): Promise<boolean> {
+  await init();
+  const q = await sql();
+  const rows = await q`update malvia_employee_sessions
+    set expires_at = greatest(expires_at, ${expiresAt.toISOString()}::timestamptz)
+    where token_hash = ${tokenHash} and tenant = ${tenant}
+      and revoked_at is null and expires_at > now()
+    returning token_hash`;
+  return (rows as any[]).length > 0;
 }
 
 export async function getAuthenticatedEmployee(tenant: string, tokenHash: string): Promise<any | null> {
@@ -382,7 +495,7 @@ export async function executeAgentOperation(tenant: string, tokenHash: string, i
 
 export interface BackupMeta { id: number; kind: string; created_at: string; size_bytes: number; resources: number }
 
-const KEEP: Record<string, number> = { auto: 14, manual: 10, 'pre-restore': 5 };
+const KEEP: Record<string, number> = { auto: 14, manual: 10, 'pre-restore': 5, 'pre-import': 5 };
 
 /** نسخة تلقائية لكل محل تغيّرت بياناته منذ آخر نسخة (يشمل سجل التراخيص). ترجع عدد النسخ المنشأة. */
 export async function backupAllChanged(): Promise<number> {
@@ -401,8 +514,8 @@ export async function backupAllChanged(): Promise<number> {
   return (rows as any[]).length;
 }
 
-/** نسخة فورية لمحل واحد (يدوية أو قبل الاسترجاع). ترجع رقم النسخة أو null إن لم توجد بيانات. */
-export async function createBackup(tenant: string, kind: 'manual' | 'pre-restore'): Promise<number | null> {
+/** نسخة فورية لمحل واحد (يدوية أو قبل الاسترجاع/الاستيراد). ترجع رقم النسخة أو null إن لم توجد بيانات. */
+export async function createBackup(tenant: string, kind: 'manual' | 'pre-restore' | 'pre-import'): Promise<number | null> {
   await init();
   const q = await sql();
   const rows = await q`
@@ -462,16 +575,41 @@ export async function restoreBackup(id: number, tenant: string): Promise<{ preRe
   if (b.tenant !== tenant) throw new Error('هذه النسخة تخص محلاً آخر');
   const preRestoreId = await createBackup(tenant, 'pre-restore');
   const q = await sql();
-  const names = Object.keys(b.docs);
+  // Posted journals and the repair workflow/audit are protected financial history.
+  // A historical backup must never roll them back or delete their live records.
+  const protectedResources = new Set(['accountingJournalEntries', 'accountingRepairRequests', 'accountingRepairAudit']);
+  const names = Object.keys(b.docs).filter(resource => !protectedResources.has(resource));
   const stmts: any[] = names.map(r =>
     q`insert into malvia_docs (tenant, resource, data, version)
       values (${tenant}, ${r}, ${JSON.stringify(b.docs[r].data)}::jsonb, 1)
       on conflict (tenant, resource) do update
       set data = excluded.data, version = malvia_docs.version + 1, updated_at = now()`
   );
-  stmts.push(q`delete from malvia_docs where tenant = ${tenant} and not (resource = any(${names}))`);
+  stmts.push(q`delete from malvia_docs where tenant = ${tenant}
+    and resource not in ('accountingJournalEntries', 'accountingRepairRequests', 'accountingRepairAudit')
+    and not (resource = any(${names}))`);
   await q.transaction(stmts);
   return { preRestoreId, resources: names.length };
+}
+
+/** Import a validated same-tenant backup file, preserving a pre-import snapshot. */
+export async function importBackupDocs(
+  tenant: string,
+  docs: Record<string, { data: unknown; version?: number }>,
+): Promise<{ preImportId: number | null; resources: number }> {
+  const names = Object.keys(docs);
+  if (!names.length) throw new Error('BACKUP_IMPORT_EMPTY');
+  const preImportId = await createBackup(tenant, 'pre-import');
+  const q = await sql();
+  const stmts: any[] = names.map(resource =>
+    q`insert into malvia_docs (tenant, resource, data, version)
+      values (${tenant}, ${resource}, ${JSON.stringify(docs[resource].data)}::jsonb, 1)
+      on conflict (tenant, resource) do update
+      set data = excluded.data, version = malvia_docs.version + 1, updated_at = now()`
+  );
+  stmts.push(q`delete from malvia_docs where tenant = ${tenant} and not (resource = any(${names}))`);
+  await q.transaction(stmts);
+  return { preImportId, resources: names.length };
 }
 
 export async function listTenantsWithData(): Promise<string[]> {

@@ -38,6 +38,3 @@ export async function verifyPassword(plain: string, stored: string): Promise<boo
   for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i]; // مقارنة بزمن ثابت
   return diff === 0;
 }
-
-/** كلمات المرور الافتراضية المعروفة: نحذّر المستخدم لتغييرها. */
-export const DEFAULT_PASSWORDS = ['123456', '1234'];

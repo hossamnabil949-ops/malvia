@@ -268,11 +268,11 @@ body {
  */
 html {
   overflow-x: hidden;
-  overscroll-behavior: none;
+  overscroll-behavior-x: none;
 }
 body {
   overflow-x: clip;
-  overscroll-behavior: none;
+  overscroll-behavior-x: none;
   max-width: 100%;
   -webkit-tap-highlight-color: transparent;
 }
@@ -411,6 +411,17 @@ select:focus-visible, textarea:focus-visible {
 }
 
 
+@media (max-width: 767px) {
+  /* Inventory uses natural page scrolling on touch devices; the desktop
+     wide table is replaced by stacked product cards at this breakpoint. */
+  .malvia-navigation-shell,
+  .malvia-content {
+    overflow-y: visible !important;
+    touch-action: pan-y;
+  }
+  .malvia-content { min-height: 0; }
+}
+
 /* ===== Dedicated mobile layouts (not a scaled desktop canvas) ===== */
 @media (max-width: 767px) {
   [data-mobile-dashboard="true"] { display:flex; flex-direction:column; gap:14px; padding-bottom:18px; }
@@ -473,7 +484,7 @@ select:focus-visible, textarea:focus-visible {
   /* Keep the drawer above the fixed bottom bar and allow its full menu to scroll. */
   .malvia-mobile-nav { z-index: 60; }
   .malvia-mobile-nav + * { min-width: 0; }
-  body:has(.lg\\:hidden.fixed.inset-0.z-\\[70\\]) { overflow: hidden; }
+  body:has(.lg\:hidden.fixed.inset-0.z-\[70\]) { overflow: hidden; }
   /* Product catalog must use the available viewport, not a clipped desktop panel. */
   [data-mobile-pos="true"] { min-height: calc(100dvh - 118px); }
   .malvia-pos-catalog { width: 100%; min-width: 0; }

@@ -75,10 +75,13 @@ import { AuditLogPanel } from './AuditLogPanel';
 import { BankLedgerView } from './BankLedgerView';
 import { OpeningBalancesPanel } from './OpeningBalancesPanel';
 import { PartnerCurrentAccountPanel } from './PartnerCurrentAccountPanel';
+import { AccountingLedgerView } from './AccountingLedgerView';
+import type { LedgerAccount, AccountingPeriod, JournalEntry } from '../utils/accountingCore';
 import { getPartnerCurrentAccountBalance } from '../utils/partnerCurrentAccount';
 import type { OpeningBalanceRecord } from '../utils/openingBalanceLogic';
 import type { BankAccount, CardSettlementBatch, BankLedgerEntry } from '../utils/bankLedger';
-import { requiresSpecificBankAccount } from '../utils/paymentMethods';
+import { summarizeBankAccount } from '../utils/bankLedger';
+import { paymentAccountOf, requiresSpecificBankAccount } from '../utils/paymentMethods';
 
 interface FinanceViewProps {
   invoices: Invoice[];
@@ -105,6 +108,7 @@ interface FinanceViewProps {
   onAddBankAccount?: (account: BankAccount) => void;
   onSettleVisa?: (batch: CardSettlementBatch) => { ok: boolean; message?: string };
   onTransferBank?: (input: { id: string; sourceBankAccountId: string; destinationBankAccountId: string; amount: number; date: string; reference: string }) => { ok: boolean; message?: string };
+  onTransferFunds?: (input: { id: string; date: string; amount: number; sourceMethod: string; destinationMethod: string; sourceBankAccountId?: string; destinationBankAccountId?: string; reference?: string }) => { ok: boolean; message?: string };
   canManageExpenses?: boolean;
   canManageTreasury?: boolean;
   canManagePartners?: boolean;
@@ -131,7 +135,17 @@ interface FinanceViewProps {
   onApproveOpeningBalances?: (record: OpeningBalanceRecord) => boolean;
   canManageOpeningBalances?: boolean;
   currentUserName?: string;
+  accountingTenantId?: string;
+  accountingLicenseKey?: string;
+  accountingBranchId?: string;
+  accountingAccounts?: LedgerAccount[];
+  accountingPeriods?: AccountingPeriod[];
+  accountingJournalEntries?: JournalEntry[];
+  canManageAccounting?: boolean;
+  onSaveAccounting?: (updates: { accounts?: LedgerAccount[]; periods?: AccountingPeriod[]; entries?: JournalEntry[] }) => boolean;
 }
+
+const todayISO = () => new Date().toISOString().slice(0, 10);
 
 const PAYMENT_COLORS: Record<string, string> = {
   'نقدي': '#10b981',
@@ -169,24 +183,26 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   onInjectCapital,
   onReinvestProfit,
   bankAccounts = [], cardSettlements = [], bankLedgerEntries = [], outstandingVisaBalance = 0,
-  onAddBankAccount, onSettleVisa, onTransferBank,
+  onAddBankAccount, onSettleVisa, onTransferBank, onTransferFunds,
   canManageExpenses = true, canManageTreasury = true, canManagePartners = true,
   partnerWithdrawals = [], partnerExitSettlements = [], partnerSettlementPayments = [],
   partnerCurrentAccountTransactions = [], onRecordPartnerCurrentAccount,
   onUpdatePartnerProfile, onRecordPartnerWithdrawal, onCreatePartnerExitSettlement, onApprovePartnerExitSettlement, onRecordPartnerSettlementPayment,
   openingBalances = [], onApproveOpeningBalances, canManageOpeningBalances = false, currentUserName = 'المدير العام',
+  accountingTenantId = '', accountingLicenseKey = '', accountingBranchId = 'MAIN', accountingAccounts = [], accountingPeriods = [], accountingJournalEntries = [], canManageAccounting = false, onSaveAccounting,
 }) => {
-  type FinanceTab = 'income' | 'equity' | 'treasury' | 'expenses' | 'audit' | 'bankLedger' | 'partnerCurrentAccount';
+  type FinanceTab = 'income' | 'equity' | 'treasury' | 'expenses' | 'audit' | 'bankLedger' | 'partnerCurrentAccount' | 'accounting';
   const [activeFinanceTab, setActiveFinanceTab] = useState<FinanceTab>(canManagePartners ? 'equity' : canManageTreasury ? 'treasury' : 'expenses');
   const availableFinanceTabs: FinanceTab[] = [
     ...(canManagePartners ? ['equity' as FinanceTab] : []),
     ...(canManagePartners && canManageTreasury ? ['partnerCurrentAccount' as FinanceTab] : []),
     ...(canManageTreasury ? ['income', 'treasury', 'bankLedger', 'audit'] as FinanceTab[] : []),
     ...(canManageExpenses ? ['expenses' as FinanceTab] : []),
+    ...(canManageAccounting ? ['accounting' as FinanceTab] : []),
   ];
   useEffect(() => {
     if (availableFinanceTabs.length && !availableFinanceTabs.includes(activeFinanceTab)) setActiveFinanceTab(availableFinanceTabs[0]);
-  }, [canManageExpenses, canManageTreasury, canManagePartners, activeFinanceTab]);
+  }, [canManageExpenses, canManageTreasury, canManagePartners, canManageAccounting, activeFinanceTab]);
   
   const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
@@ -349,16 +365,16 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     }, 0);
     return Math.round((outputVat - outputVatReturns - inputVat + inputVatReturns) * 100) / 100;
   }, [taxRegistered, invoices, salesReturns, purchaseInvoices, purchaseReturns]);
-  // نسبة الربح على أساس التكلفة وليس سعر البيع
-  const grossProfitMargin = estimatedCOGS > 0 ? ((grossProfit / estimatedCOGS) * 100).toFixed(1) : '0';
+  // هامش مجمل الربح يُقاس من صافي المبيعات، وليس من تكلفة البضاعة.
+  const grossProfitMargin = totalSalesRevenue > 0 ? ((grossProfit / totalSalesRevenue) * 100).toFixed(1) : '0';
 
   const totalOperatingExpenses = useMemo(() => expenses.reduce((sum, exp) => sum + exp.amount, 0), [expenses]);
   const otherIncomeTransactions = useMemo(() => treasuryTransactions.filter(tx => tx.type === 'قبض' && tx.category === 'إيرادات أخرى'), [treasuryTransactions]);
   const totalOtherIncome = useMemo(() => otherIncomeTransactions.reduce((sum, tx) => sum + tx.amount, 0), [otherIncomeTransactions]);
 
-  // الإيرادات الأخرى بند مستقل عن مبيعات قطع الغيار وتدخل في صافي الدخل.
-  const netDistributableProfit = Math.max(0, grossProfit + totalOtherIncome - totalOperatingExpenses);
-  const netProfitMargin = estimatedCOGS > 0 ? ((netDistributableProfit / estimatedCOGS) * 100).toFixed(1) : '0';
+  // صافي نتيجة النشاط قد يكون ربحاً أو خسارة؛ لا نصفر الخسائر لأن ذلك يخفي العجز الفعلي.
+  const netDistributableProfit = grossProfit + totalOtherIncome - totalOperatingExpenses;
+  const netProfitMargin = totalSalesRevenue > 0 ? ((netDistributableProfit / totalSalesRevenue) * 100).toFixed(1) : '0';
 
   const totalInitialCapital = useMemo(() => {
     return activePartners.reduce((sum, p) => sum + (p.initialCapital || 0), 0);
@@ -709,6 +725,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             { id: 'audit', label: 'سجل التدقيق وحركات المخزون', icon: FileText },
           ] : []),
           ...(canManageExpenses ? [{ id: 'expenses', label: 'سجل المصروفات التشغيلية', icon: TrendingDown }] : []),
+          ...(canManageAccounting ? [{ id: 'accounting', label: 'دفتر الأستاذ وميزان المراجعة', icon: Scale }] : []),
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeFinanceTab === tab.id;
@@ -736,6 +753,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         })}
       </div>}
 
+      {activeFinanceTab === 'accounting' && canManageAccounting && onSaveAccounting && accountingTenantId && (
+        <AccountingLedgerView tenantId={accountingTenantId} licenseKey={accountingLicenseKey} branchId={accountingBranchId} currentUserName={currentUserName} canManage={canManageAccounting} accounts={accountingAccounts} periods={accountingPeriods} entries={accountingJournalEntries} onSave={onSaveAccounting} />
+      )}
       {activeFinanceTab === 'partnerCurrentAccount' && canManagePartners && canManageTreasury && onRecordPartnerCurrentAccount && (
         <PartnerCurrentAccountPanel
           partners={partners}
@@ -748,13 +768,17 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         />
       )}
 
+      {activeFinanceTab === 'bankLedger' && canManageTreasury && onTransferFunds && (
+        <LiquidAccountTransferPanel treasuryTransactions={treasuryTransactions} bankAccounts={bankAccounts} bankLedgerEntries={bankLedgerEntries} onTransfer={onTransferFunds} />
+      )}
+
       {activeFinanceTab === 'bankLedger' && canManageTreasury && onAddBankAccount && onSettleVisa && (
         <BankLedgerView accounts={bankAccounts} settlements={cardSettlements} entries={bankLedgerEntries} outstandingVisaBalance={outstandingVisaBalance} onAddBankAccount={onAddBankAccount} onSettleVisa={onSettleVisa} onTransferBank={onTransferBank} />
       )}
 
       {activeFinanceTab === 'equity' && canManagePartners && (
         <div className="space-y-6">
-          {canManageOpeningBalances && onApproveOpeningBalances && <OpeningBalancesPanel existing={openingBalances} partners={partners} parts={parts} bankAccounts={bankAccounts} customers={customers} suppliers={suppliers} currentUser={currentUserName} onApprove={onApproveOpeningBalances} />}
+          {canManageOpeningBalances && onApproveOpeningBalances && <OpeningBalancesPanel existing={openingBalances} partners={partners} parts={parts} bankAccounts={bankAccounts} customers={customers} suppliers={suppliers} currentUser={currentUserName} onApprove={onApproveOpeningBalances} openingJournalExists={accountingJournalEntries.some(entry => entry.source.type === 'accounting.opening-balance' && entry.source.id === openingBalances.find(item => item.status === 'approved')?.id)} />}
           {canManageTreasury && (
             <div className="rounded-2xl border border-amber-500/20 bg-surface-2 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
@@ -1169,8 +1193,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 </div>
               )}
 
-              <div className="py-3 flex justify-between font-black text-sm bg-emerald-950/30 px-3 rounded-xl border border-emerald-500/30 text-emerald-400">
-                <span>(=) صافي الدخل التشغيلي والأرباح القابلة للتوزيع بين الشركاء</span>
+              <div className={`py-3 flex justify-between font-black text-sm px-3 rounded-xl border ${netDistributableProfit >= 0 ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-400' : 'bg-rose-950/30 border-rose-500/30 text-rose-400'}`}>
+                <span>(=) صافي الربح / (الخسارة) التشغيلية</span>
                 <span className="font-mono text-base">{netDistributableProfit.toFixed(2)} ج.م</span>
               </div>
             </div>
@@ -1935,5 +1959,127 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         </div>
       )}
     </div>
+  );
+};
+
+
+const TRANSFER_RAILS = [
+  { value: 'نقدي', label: 'الخزينة النقدية' },
+  { value: 'إنستاباي / InstaPay', label: 'إنستاباي — حساب مستقل' },
+  { value: 'فودافون كاش ومحافظ إلكترونية', label: 'المحافظ الإلكترونية — الرصيد التاريخي المجمع' },
+  { value: 'إنستاباي - حساب بنكي', label: 'إنستاباي — رصيد داخل بنك' },
+  { value: 'إنستاباي - محفظة إلكترونية', label: 'إنستاباي — رصيد داخل محفظة' },
+  { value: 'محفظة إلكترونية - Vodafone Cash', label: 'فودافون كاش' },
+  { value: 'محفظة إلكترونية - Orange Cash', label: 'أورنج كاش' },
+  { value: 'محفظة إلكترونية - Etisalat Cash', label: 'اتصالات كاش' },
+  { value: 'محفظة إلكترونية - WE Pay', label: 'WE Pay' },
+  { value: 'تحويل بنكي / حساب بنكي', label: 'حساب بنكي' },
+];
+
+const LiquidAccountTransferPanel: React.FC<{
+  treasuryTransactions: TreasuryTransaction[];
+  bankAccounts: BankAccount[];
+  bankLedgerEntries: BankLedgerEntry[];
+  onTransfer: (input: { id: string; date: string; amount: number; sourceMethod: string; destinationMethod: string; sourceBankAccountId?: string; destinationBankAccountId?: string; reference?: string }) => { ok: boolean; message?: string };
+}> = ({ treasuryTransactions, bankAccounts, bankLedgerEntries, onTransfer }) => {
+  const [sourceMethod, setSourceMethod] = useState('نقدي');
+  const [destinationMethod, setDestinationMethod] = useState('تحويل بنكي / حساب بنكي');
+  const [sourceBankId, setSourceBankId] = useState('');
+  const [destinationBankId, setDestinationBankId] = useState(bankAccounts.find(a => a.active)?.id || '');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(todayISO());
+  const [reference, setReference] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const activeBanks = bankAccounts.filter(a => a.active);
+  const isBank = (method: string) => { try { return paymentAccountOf(method) === 'bank'; } catch { return false; } };
+  const balance = (method: string, bankId?: string) => {
+    if (isBank(method)) {
+      const account = activeBanks.find(a => a.id === bankId);
+      return account ? summarizeBankAccount(account, bankLedgerEntries) : 0;
+    }
+    let total = 0;
+    treasuryTransactions.forEach(tx => {
+      try {
+        const rail = paymentAccountOf(method);
+        if (paymentAccountOf(tx.paymentMethod) !== rail) return;
+        const pooledWallet = rail === 'wallet' && (method === 'فودافون كاش ومحافظ إلكترونية' || method === 'محفظة إلكترونية');
+        if (rail !== 'cash' && !pooledWallet && tx.paymentMethod !== method) return;
+        total += tx.type === 'قبض' ? tx.amount : -tx.amount;
+      } catch { /* ignore non-liquid historical methods */ }
+    });
+    return total;
+  };
+  const sourceBalance = balance(sourceMethod, sourceBankId);
+  const destinationBalance = balance(destinationMethod, destinationBankId);
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault(); setError(''); setNotice('');
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) { setError('أدخل مبلغاً أكبر من صفر.'); return; }
+    if (isBank(sourceMethod) && !sourceBankId) { setError('حدد الحساب البنكي المصدر.'); return; }
+    if (isBank(destinationMethod) && !destinationBankId) { setError('حدد الحساب البنكي المستلم.'); return; }
+    if (sourceMethod === destinationMethod && (!isBank(sourceMethod) || sourceBankId === destinationBankId)) { setError('اختر حسابين مختلفين.'); return; }
+    const result = onTransfer({
+      id: 'FIN-TRF-' + Date.now(), date, amount: value, sourceMethod, destinationMethod,
+      ...(isBank(sourceMethod) ? { sourceBankAccountId: sourceBankId } : {}),
+      ...(isBank(destinationMethod) ? { destinationBankAccountId: destinationBankId } : {}),
+      reference: reference.trim(),
+    });
+    if (!result.ok) { setError(result.message || 'تعذر تسجيل التحويل.'); return; }
+    setAmount(''); setReference(''); setNotice('تم تسجيل التحويل وتحديث دفتر الحسابات الطرفية والقيد المحاسبي.');
+  };
+  const money = (value: number) => value.toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ج.م';
+  const bankSelect = (value: string, setValue: (next: string) => void, label: string) => (
+    <label className="block text-[11px] text-neutral-400">{label}
+      <select className="w-full h-10 mt-1 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white text-xs" value={value} onChange={e => setValue(e.target.value)}>
+        <option value="">اختر الحساب البنكي</option>
+        {activeBanks.map(account => <option key={account.id} value={account.id}>{account.bankName} — {account.name}{account.accountLast4 ? ' ••' + account.accountLast4 : ''}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <form onSubmit={submit} className="p-4 rounded-2xl bg-surface-2 border border-sky-500/30 space-y-4" dir="rtl">
+      <div>
+        <h3 className="text-sm font-black text-white">تحويل بين جميع الحسابات المالية</h3>
+        <p className="text-[11px] text-neutral-400 mt-1">الخزينة، إنستاباي، المحافظ الإلكترونية، وأي حساب بنكي نشط. التحويل حركة داخلية لا تعتبر إيراداً أو مصروفاً.</p>
+      </div>
+      {error && <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">{error}</div>}
+      {notice && <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3 text-xs text-emerald-200">{notice}</div>}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="rounded-xl bg-surface-1 p-3 space-y-2">
+          <label className="block text-[11px] text-neutral-400">الحساب المصدر
+            <select className="w-full h-10 mt-1 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white text-xs" value={sourceMethod} onChange={e => { setSourceMethod(e.target.value); setSourceBankId(''); }}>
+              {TRANSFER_RAILS.map(rail => <option key={rail.value} value={rail.value}>{rail.label}</option>)}
+            </select>
+          </label>
+          {isBank(sourceMethod) && bankSelect(sourceBankId, setSourceBankId, 'الحساب البنكي المصدر')}
+          <div className="text-xs text-neutral-400">الرصيد الحالي: <b className="text-white font-mono">{money(sourceBalance)}</b></div>
+        </div>
+        <div className="rounded-xl bg-surface-1 p-3 space-y-2">
+          <label className="block text-[11px] text-neutral-400">الحساب المستلم
+            <select className="w-full h-10 mt-1 px-3 rounded-xl bg-surface-2 border border-neutral-700 text-white text-xs" value={destinationMethod} onChange={e => { setDestinationMethod(e.target.value); setDestinationBankId(''); }}>
+              {TRANSFER_RAILS.map(rail => <option key={rail.value} value={rail.value}>{rail.label}</option>)}
+            </select>
+          </label>
+          {isBank(destinationMethod) && bankSelect(destinationBankId, setDestinationBankId, 'الحساب البنكي المستلم')}
+          <div className="text-xs text-neutral-400">الرصيد الحالي: <b className="text-white font-mono">{money(destinationBalance)}</b></div>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <label className="text-[11px] text-neutral-400">المبلغ بالجنيه
+          <input className="w-full h-10 mt-1 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white text-xs" type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required />
+        </label>
+        <label className="text-[11px] text-neutral-400">تاريخ الحركة
+          <input className="w-full h-10 mt-1 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white text-xs" type="date" value={date} onChange={e => setDate(e.target.value)} required />
+        </label>
+        <label className="text-[11px] text-neutral-400">مرجع / ملاحظات
+          <input className="w-full h-10 mt-1 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white text-xs" value={reference} onChange={e => setReference(e.target.value)} placeholder="اختياري" />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-[11px] text-neutral-400">بعد التحويل: المصدر {money(sourceBalance - (Number(amount) || 0))} — المستلم {money(destinationBalance + (Number(amount) || 0))}</div>
+        <button type="submit" className="h-10 px-5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black">تنفيذ التحويل وترحيل القيد</button>
+      </div>
+    </form>
   );
 };

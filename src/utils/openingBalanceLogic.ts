@@ -50,6 +50,8 @@ export interface OpeningBalanceSummary {
   partnerCapital: number;
   partnerCurrentAccountPayable: number;
   partnerCurrentAccountReceivable: number;
+  /** Residual accumulated equity at cutover: net assets less historical contributed capital. Historical expenses are informational only because their effect is already reflected in today's assets/liabilities. */
+  openingEquityAdjustment: number;
   reconciliationDifference: number;
   assetBreakdown: Record<'inventory' | 'cash' | 'bank' | 'wallet' | 'fixed_asset' | 'prepaid' | 'customer_receivable' | 'other_asset' | 'partnerCurrentAccountReceivable', number>;
   liabilityBreakdown: Record<'supplier_payable' | 'loan' | 'other_liability' | 'partnerCurrentAccountPayable', number>;
@@ -60,7 +62,7 @@ const ASSET_CATEGORIES = new Set<OpeningBalanceCategory>([
   'inventory', 'cash', 'bank', 'wallet', 'fixed_asset', 'prepaid', 'customer_receivable', 'other_asset',
 ]);
 
-export function summarizeOpeningBalances(record: Pick<OpeningBalanceRecord, 'partners' | 'lines'>): OpeningBalanceSummary {
+export function summarizeOpeningBalances(record: Pick<OpeningBalanceRecord, 'partners' | 'lines'> & Partial<Pick<OpeningBalanceRecord, 'originalCapital'>>): OpeningBalanceSummary {
   const assetBreakdown: OpeningBalanceSummary['assetBreakdown'] = {
     inventory: 0, cash: 0, bank: 0, wallet: 0, fixed_asset: 0, prepaid: 0, customer_receivable: 0, other_asset: 0, partnerCurrentAccountReceivable: 0,
   };
@@ -77,7 +79,8 @@ export function summarizeOpeningBalances(record: Pick<OpeningBalanceRecord, 'par
       liabilityBreakdown[line.category as keyof typeof liabilityBreakdown] += line.amount;
     }
   }
-  const partnerCapital = roundMoney(record.partners.reduce((sum, p) => sum + p.originalContribution, 0));
+  const partnerContributions = record.partners.reduce((sum, p) => sum + p.originalContribution, 0);
+  const partnerCapital = roundMoney(record.partners.length ? partnerContributions : Number(record.originalCapital || 0));
   const partnerCurrentAccountPayable = roundMoney(record.partners.reduce((sum, p) => sum + Math.max(0, Number(p.currentAccountBalance || 0)), 0));
   const partnerCurrentAccountReceivable = roundMoney(record.partners.reduce((sum, p) => sum + Math.max(0, -Number(p.currentAccountBalance || 0)), 0));
   assetBreakdown.partnerCurrentAccountReceivable = partnerCurrentAccountReceivable;
@@ -88,6 +91,11 @@ export function summarizeOpeningBalances(record: Pick<OpeningBalanceRecord, 'par
   return {
     assets, liabilities, historicalExpenses: roundMoney(historicalExpenses), netAssets, partnerCapital,
     partnerCurrentAccountPayable, partnerCurrentAccountReceivable,
+    // Residual accumulated equity bridges historic contributed capital to the actual cutover position.
+    // Historical expenses are memorandum-only: their cash/asset effect is already reflected in today's
+    // counted assets and liabilities, so subtracting them again would double-count old expenses.
+    // This is an equity classification only; it never creates cash or another asset.
+    openingEquityAdjustment: roundMoney(netAssets - partnerCapital),
     reconciliationDifference: roundMoney(netAssets - partnerCapital),
     assetBreakdown, liabilityBreakdown,
   };

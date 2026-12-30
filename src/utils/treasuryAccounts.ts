@@ -24,6 +24,11 @@ export const TREASURY_ACCOUNTS: TreasuryAccountMeta[] = [
 export const accountOf = (method?: string): TreasuryAccountKey => {
   const account = paymentAccountOf(method);
   if (account === 'credit') throw new Error('طريقة الآجل ليست حركة خزنة.');
+  // تقارير الخزنة تصنف بحسب وسيلة التحصيل، لا بحسب وجهة الإيداع:
+  // InstaPay المرتبط بحساب بنكي يظهر في تقرير InstaPay، بينما يظل ربطه
+  // بالحساب البنكي الفعلي محفوظاً في bankLedger عبر paymentAccountOf.
+  const raw = String(method || '').toLowerCase();
+  if (account === 'bank' && (raw.includes('insta') || raw.includes('انستا'))) return 'instapay';
   return account;
 };
 

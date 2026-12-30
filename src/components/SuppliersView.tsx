@@ -28,7 +28,8 @@ import {
   RotateCcw,
   BadgeAlert,
   Wallet,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Edit3
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { generateSupplierScheduleDates, splitSupplierScheduleAmount } from '../utils/supplierPaymentSchedule';
@@ -42,6 +43,7 @@ import {
 } from '../types/autoParts';
 import type { BankAccount } from '../utils/bankLedger';
 import { requiresSpecificBankAccount } from '../utils/paymentMethods';
+import { getSupplierSchedulePaymentState } from '../utils/supplierPaymentScheduleLogic';
 
 interface SuppliersViewProps {
   suppliers: Supplier[];
@@ -62,7 +64,7 @@ interface SuppliersViewProps {
     notes: string,
     scheduleId?: string,
     bankAccountId?: string
-  ) => void;
+  ) => boolean;
   onAddPurchaseReturn?: (returnData: PurchaseReturn) => void;
   onSettlePurchaseReturn?: (returnId: string) => void;
   bankAccounts?: BankAccount[];
@@ -89,6 +91,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
   // Modals state
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
   const [settleModalSupplier, setSettleModalSupplier] = useState<Supplier | null>(null);
   const [returnModalSupplier, setReturnModalSupplier] = useState<Supplier | null>(null);
   const [statementSupplier, setStatementSupplier] = useState<Supplier | null>(null);
@@ -179,7 +182,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     e.preventDefault();
     if (!settleModalSupplier || settleAmount <= 0) return;
 
-    onSettleSupplierPayment(
+    const saved = onSettleSupplierPayment(
       settleModalSupplier.id,
       settleAmount,
       settleDate,
@@ -189,6 +192,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
       settleSchedule?.id,
       requiresSpecificBankAccount(settleMethod) ? settleBankAccountId : undefined
     );
+
+    if (!saved) return;
 
     setSettleSchedule(null);
 
@@ -289,42 +294,48 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     setReturnModalSupplier(null);
   };
 
-  // Handle create new supplier
+  const handleOpenEditSupplier = (supplier: Supplier) => {
+    setEditingSupplierId(supplier.id);
+    setNewCode(supplier.code || '');
+    setNewName(supplier.name || '');
+    setNewCategory(supplier.category || 'قطع غيار ياباني وكوري');
+    setNewContact(supplier.contactPerson || '');
+    setNewPhone(supplier.phone || '');
+    setNewAddress(supplier.address || '');
+    setNewTaxNumber(supplier.taxNumber || '');
+    setNewInitialDebt(0);
+    setNewNotes(supplier.notes || '');
+    setShowAddModal(true);
+  };
+
+  // Handle create or update supplier profile. Financial history and balances are preserved.
   const handleCreateSupplier = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
 
-    const created: Supplier = {
-      id: `sup-${Date.now()}`,
-      code: newCode.trim() || `SUP-00${suppliers.length + 1}`,
-      name: newName.trim(),
-      category: newCategory,
-      contactPerson: newContact.trim(),
-      phone: newPhone.trim(),
-      address: newAddress.trim() || 'القاهرة',
-      taxNumber: newTaxNumber.trim() || undefined,
-      balance: newInitialDebt,
-      deferredDebt: newInitialDebt,
-      storeCredit: 0,
-      totalSupplied: newInitialDebt,
-      totalPaid: 0,
-      totalReturned: 0,
-      lastPaymentDate: new Date().toISOString().split('T')[0],
-      notes: newNotes.trim()
-    };
+    const duplicateCode = suppliers.find(s => s.code.trim().toLowerCase() === newCode.trim().toLowerCase() && s.id !== editingSupplierId);
+    if (newCode.trim() && duplicateCode) { window.alert('كود المورد مستخدم بالفعل. اختر كوداً آخر.'); return; }
 
-    onAddSupplier(created);
+    if (editingSupplierId) {
+      const existing = suppliers.find(s => s.id === editingSupplierId);
+      if (!existing || !onUpdateSupplier) { window.alert('تعذّر تحديث المورد؛ لا تتوفر صلاحية التعديل.'); return; }
+      onUpdateSupplier({ ...existing, code: newCode.trim() || existing.code, name: newName.trim(), category: newCategory,
+        contactPerson: newContact.trim(), phone: newPhone.trim(), address: newAddress.trim(),
+        taxNumber: newTaxNumber.trim() || undefined, notes: newNotes.trim() });
+    } else {
+      const created: Supplier = {
+        id: `sup-${Date.now()}`, code: newCode.trim() || `SUP-00${suppliers.length + 1}`, name: newName.trim(),
+        category: newCategory, contactPerson: newContact.trim(), phone: newPhone.trim(),
+        address: newAddress.trim() || 'القاهرة', taxNumber: newTaxNumber.trim() || undefined,
+        balance: newInitialDebt, deferredDebt: newInitialDebt, storeCredit: 0, totalSupplied: newInitialDebt,
+        totalPaid: 0, totalReturned: 0, lastPaymentDate: new Date().toISOString().split('T')[0], notes: newNotes.trim()
+      };
+      onAddSupplier(created);
+    }
     setShowAddModal(false);
-
-    // Reset form
-    setNewName('');
-    setNewContact('');
-    setNewPhone('');
-    setNewAddress('');
-    setNewTaxNumber('');
-    setNewInitialDebt(0);
-    setNewNotes('');
-    setNewCode(`SUP-00${suppliers.length + 2}`);
+    setEditingSupplierId(null);
+    setNewName(''); setNewContact(''); setNewPhone(''); setNewAddress(''); setNewTaxNumber('');
+    setNewInitialDebt(0); setNewNotes(''); setNewCode(`SUP-00${suppliers.length + 2}`);
   };
 
   // Build Supplier Statement
@@ -665,7 +676,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 </div>
 
                 {/* Supplier Action Buttons */}
-                <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-800">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-slate-800">
+                  <button type="button" onClick={() => handleOpenEditSupplier(supplier)} className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-bold text-xs border border-sky-500/30">
+                    <Edit3 className="w-3.5 h-3.5" /><span>تعديل البيانات</span>
+                  </button>
                   <button
                     onClick={() => handleOpenSettle(supplier)}
                     className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 font-bold text-xs transition border border-emerald-500/30"
@@ -792,14 +806,14 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               <div className="flex gap-2"><button onClick={()=>{ if(!pendingScheduleRows)return; onChangeSupplierPaymentSchedules([...pendingScheduleRows,...supplierPaymentSchedules]); setPendingScheduleRows(null); setScheduleAmount(''); setScheduleNotes(''); setScheduleInvoiceId(''); setScheduleCount('1'); }} className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-black text-slate-950">تأكيد وحفظ الجدول</button><button onClick={()=>setPendingScheduleRows(null)} className="rounded-lg bg-slate-700 px-4 py-2 text-xs">إلغاء</button></div>
             </div>}
           </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead className="bg-slate-950 text-slate-400"><tr><th className="p-3">المورد</th><th className="p-3">الفاتورة</th><th className="p-3">تاريخ الاستحقاق</th><th className="p-3">المبلغ</th><th className="p-3">الحالة</th><th className="p-3">ملاحظات</th><th className="p-3">إجراء</th></tr></thead><tbody className="divide-y divide-slate-800">{supplierPaymentSchedules.slice().sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).map(x => { const status = x.status === 'cancelled' ? 'ملغاة' : x.status === 'paid' ? 'مسددة' : x.dueDate < new Date().toISOString().slice(0,10) ? 'متأخرة' : x.dueDate === new Date().toISOString().slice(0,10) ? 'مستحقة اليوم' : 'قادمة'; return <tr key={x.id}><td className="p-3 text-white font-bold">{x.supplierName}</td><td className="p-3">{x.purchaseInvoiceNumber || '-'}</td><td className="p-3 font-mono">{x.dueDate}</td><td className="p-3 text-amber-400 font-black">{x.amount.toLocaleString()} ج.م</td><td className="p-3">{status}</td><td className="p-3">{x.notes || '-'}</td><td className="p-3">{x.status === 'scheduled' && <div className="flex items-center gap-2"><button onClick={() => { const supplier = suppliers.find(y => y.id === x.supplierId); if (!supplier) return; setSettleSchedule(x); setSettleModalSupplier(supplier); setSettleAmount(Math.max(0, x.amount-x.amountPaid)); setSettleDate(new Date().toISOString().slice(0,10)); setSettleMethod('نقدي'); setSettleNotes('سداد الدفعة المجدولة ' + x.id); }} className="text-emerald-400 font-bold">سداد</button><button onClick={() => onChangeSupplierPaymentSchedules(supplierPaymentSchedules.map(y => y.id === x.id ? {...y,status:'cancelled',updatedAt:new Date().toISOString()} : y))} className="text-rose-400">إلغاء</button></div>}</td></tr>; })}{supplierPaymentSchedules.length===0 && <tr><td colSpan={7} className="p-8 text-center text-slate-500">لا توجد دفعات مجدولة بعد</td></tr>}</tbody></table></div></div>
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead className="bg-slate-950 text-slate-400"><tr><th className="p-3">المورد</th><th className="p-3">الفاتورة</th><th className="p-3">تاريخ الاستحقاق</th><th className="p-3">القيمة / المسدد / المتبقي</th><th className="p-3">الحالة</th><th className="p-3">ملاحظات</th><th className="p-3">إجراء</th></tr></thead><tbody className="divide-y divide-slate-800">{supplierPaymentSchedules.slice().sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).map(x => { const paymentState = getSupplierSchedulePaymentState(x, supplierPayments); const today = new Date().toISOString().slice(0,10); const status = paymentState.status === 'cancelled' ? 'ملغاة' : paymentState.status === 'paid' ? 'مسددة' : paymentState.status === 'partial' ? 'مسدد جزئياً' : x.dueDate < today ? 'متأخرة' : x.dueDate === today ? 'مستحقة اليوم' : 'قادمة'; return <tr key={x.id}><td className="p-3 text-white font-bold">{x.supplierName}</td><td className="p-3">{x.purchaseInvoiceNumber || '-'}</td><td className="p-3 font-mono">{x.dueDate}</td><td className="p-3"><div className="font-black text-white">{x.amount.toLocaleString('ar-EG')} ج.م</div><div className="mt-1 text-[10px] text-emerald-400">مسدد: {paymentState.amountPaid.toLocaleString('ar-EG')} ج.م</div><div className="text-[10px] text-amber-400">متبقي: {paymentState.remainingAmount.toLocaleString('ar-EG')} ج.م</div></td><td className="p-3">{status}</td><td className="p-3">{x.notes || '-'}</td><td className="p-3">{paymentState.status !== 'cancelled' && paymentState.status !== 'paid' && <div className="flex items-center gap-2"><button onClick={() => { const supplier = suppliers.find(y => y.id === x.supplierId); if (!supplier) return; setSettleSchedule(x); setSettleModalSupplier(supplier); setSettleAmount(paymentState.remainingAmount); setSettleDate(new Date().toISOString().slice(0,10)); setSettleMethod('نقدي'); setSettleNotes('سداد الدفعة المجدولة ' + x.id); }} className="text-emerald-400 font-bold">سداد</button><button onClick={() => onChangeSupplierPaymentSchedules(supplierPaymentSchedules.map(y => y.id === x.id ? {...y,status:'cancelled',updatedAt:new Date().toISOString()} : y))} className="text-rose-400">إلغاء</button></div>}</td></tr>; })}{supplierPaymentSchedules.length===0 && <tr><td colSpan={7} className="p-8 text-center text-slate-500">لا توجد دفعات مجدولة بعد</td></tr>}</tbody></table></div></div>
         </div>
       )}
 
       {/* Tab 3: Goods Returns & Credits Table */}
       {activeTab === 'returns' && (
         <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-          <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/40">
+          <div className="p-3 sm:p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-950/40">
             <div>
               <h3 className="text-sm font-black text-white">سجل مرتجعات البضائع للموردين والأرصدة المحتسبة</h3>
               <p className="text-[11px] text-slate-400">
@@ -1192,12 +1206,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <Truck className="w-5 h-5 stroke-[2.5]" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-white">إضافة مورد أو شركة جديدة</h3>
-                  <p className="text-xs text-slate-400">تسجيل بيانات المورد وفتح حساب جاري له</p>
+                  <h3 className="text-base font-black text-white">{editingSupplierId ? 'تعديل بيانات المورد' : 'إضافة مورد أو شركة جديدة'}</h3>
+                  <p className="text-xs text-slate-400">{editingSupplierId ? 'تعديل البيانات التعريفية مع الحفاظ على الأرصدة والحركات السابقة' : 'تسجيل بيانات المورد وفتح حساب جاري له'}</p>
                 </div>
               </div>
               <button
-                onClick={() => setShowAddModal(false)}
+                onClick={() => { setShowAddModal(false); setEditingSupplierId(null); }}
                 className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -1301,16 +1315,11 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   />
                 </div>
 
-                <div>
+                {!editingSupplierId && <div>
                   <label className="block text-slate-300 font-bold mb-1">رصيد افتتاحي مؤجل (علينا)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newInitialDebt}
-                    onChange={(e) => setNewInitialDebt(Number(e.target.value))}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-rose-400 font-bold focus:outline-none focus:border-amber-500"
-                  />
-                </div>
+                  <input type="number" min="0" value={newInitialDebt} onChange={(e) => setNewInitialDebt(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-rose-400 font-bold focus:outline-none focus:border-amber-500" />
+                </div>}
               </div>
 
               <div>
@@ -1327,7 +1336,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={() => { setShowAddModal(false); setEditingSupplierId(null); }}
                   className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
                 >
                   إلغاء
@@ -1337,7 +1346,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/25 active:scale-95 transition"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>حفظ المورد</span>
+                  <span>{editingSupplierId ? 'حفظ تعديلات المورد' : 'حفظ المورد'}</span>
                 </button>
               </div>
             </form>

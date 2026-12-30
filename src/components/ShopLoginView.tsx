@@ -9,11 +9,9 @@ import {
   AlertTriangle, 
   Eye, 
   EyeOff, 
-  Sparkles, 
   Smartphone, 
   Laptop, 
   Check, 
-  Zap, 
   Sun, 
   Moon, 
   ShieldCheck 
@@ -27,9 +25,6 @@ interface ShopLoginViewProps {
   licenses: TenantLicense[];
   onLoginSuccess: (session: UserSession, tenant: TenantLicense, employees: Employee[]) => void;
 }
-
-// أزرار الدخول السريع وبيانات الدخول الافتراضية تظهر في وضع التطوير فقط (كانت تعرض admin/123456 لأي زائر)
-const SHOW_DEMO_LOGIN = Boolean((import.meta as any).env?.DEV);
 
 export const ShopLoginView: React.FC<ShopLoginViewProps> = ({
   licenses,
@@ -73,7 +68,7 @@ export const ShopLoginView: React.FC<ShopLoginViewProps> = ({
 
     const u = customUser || username;
     const p = customPass || password;
-    const key = licenseKey.trim() || (licenses.length > 0 ? licenses[0].licenseKey : 'MALVIA-PRO-2026-EG01');
+    const key = licenseKey.trim() || (licenses.length > 0 ? licenses[0].licenseKey : '');
 
     if (!u.trim()) {
       setErrorMessage('يرجى إدخال اسم المستخدم أو رقم الهاتف.');
@@ -111,19 +106,7 @@ export const ShopLoginView: React.FC<ShopLoginViewProps> = ({
     })();
   };
 
-  const handleDirectOwnerLogin = () => {
-    handleSubmit(undefined, 'admin', '123456');
-  };
 
-  const handleDirectCashierLogin = () => {
-    handleSubmit(undefined, 'ahmed', '1234');
-  };
-
-  const handleQuickFill = (u: string, p: string) => {
-    setUsername(u);
-    setPassword(p);
-    setErrorMessage(null);
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-surface-0 via-surface-2 to-surface-0 text-neutral-100 flex flex-col justify-between p-4 sm:p-6 lg:p-8 font-sans select-none antialiased relative overflow-hidden">
@@ -169,51 +152,9 @@ export const ShopLoginView: React.FC<ShopLoginViewProps> = ({
               تسجيل الدخول للنظام
             </h2>
             <p className="text-xs text-neutral-400">
-              {SHOW_DEMO_LOGIN ? 'يمكنك الدخول بنقرة واحدة كمدير عام، أو كتابة بيانات الحساب' : 'أدخل مفتاح الترخيص واسم المستخدم وكلمة المرور'}
+              أدخل مفتاح الترخيص واسم المستخدم وكلمة المرور
             </p>
           </div>
-
-          {SHOW_DEMO_LOGIN && (
-          <div className="space-y-2 pt-1">
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={handleDirectOwnerLogin}
-              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-neutral-950 font-black text-xs shadow-xl shadow-amber-500/25 active:scale-95 transition-all flex items-center justify-between group disabled:opacity-50"
-            >
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-neutral-950 text-amber-400 flex items-center justify-center font-bold">
-                  <Zap className="w-4 h-4" />
-                </div>
-                <div className="text-right">
-                  <div className="font-black text-neutral-950 text-xs">دخول مباشر كصاحب المحل / المدير العام</div>
-                  <div className="text-[10px] text-neutral-800 font-bold">صلاحيات كاملة فورية بدون خطوات إضافية</div>
-                </div>
-              </div>
-              <ArrowLeft className="w-4 h-4 text-neutral-950 group-hover:-translate-x-1 transition-transform" />
-            </button>
-
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={handleDirectCashierLogin}
-              className="w-full py-2.5 px-4 rounded-xl bg-surface-3 hover:bg-surface-4 border border-neutral-700/80 text-neutral-200 text-xs font-bold transition-all flex items-center justify-between"
-            >
-              <span>دخول سريع ككاشير مبيعات (POS)</span>
-              <span className="text-[10px] text-neutral-400 font-mono">user: ahmed</span>
-            </button>
-          </div>
-          )}
-
-          {SHOW_DEMO_LOGIN && (
-          <div className="relative flex items-center justify-center">
-            <div className="border-t border-neutral-800 w-full" />
-            <span className="bg-surface-2 px-3 text-[11px] text-neutral-500 font-bold whitespace-nowrap">
-              أو تسجيل الدخول اليدوي
-            </span>
-            <div className="border-t border-neutral-800 w-full" />
-          </div>
-          )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
@@ -353,37 +294,8 @@ export const ShopLoginView: React.FC<ShopLoginViewProps> = ({
             </button>
           </form>
 
-          <div className="p-3.5 rounded-2xl bg-surface-1 border border-neutral-800 space-y-2 text-[11px] text-neutral-400">
-            <div className="flex items-center gap-1.5 text-amber-400 font-bold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>إرشادات صاحب المحل والموظفين:</span>
-            </div>
-            <p className="leading-relaxed text-neutral-300">
-              * <strong>لصاحب المحل (أول مرة):</strong> اسم المستخدم هو <code className="text-amber-400 font-mono bg-black/40 px-1.5 py-0.5 rounded">admin</code> وكلمة المرور <code className="text-amber-400 font-mono bg-black/40 px-1.5 py-0.5 rounded">123456</code> — <strong className="text-rose-400">غيّرها فور الدخول من الإعدادات</strong>.
-            </p>
-            <p className="leading-relaxed text-neutral-400">
-              * بعد الدخول، يمكنك من شاشة <strong>"الإعدادات والموظفين"</strong> تسجيل موظفيك (كاشير، أمين مخزن، محاسب) وتعيين كلمة مرور وصلاحيات مخصصة لكل موظف ليدخل بها من الموبايل أو الكمبيوتر.
-            </p>
-
-            {SHOW_DEMO_LOGIN && (
-            <div className="pt-2 border-t border-neutral-800/80 flex items-center gap-2">
-              <span className="text-[10px] text-neutral-500">تجربة سريعة:</span>
-              <button
-                type="button"
-                onClick={() => handleQuickFill('admin', '123456')}
-                className="px-2 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-amber-300 text-[10px] font-bold"
-              >
-                صاحب المحل (admin)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickFill('ahmed', '1234')}
-                className="px-2 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-emerald-300 text-[10px] font-bold"
-              >
-                كاشير (ahmed)
-              </button>
-            </div>
-            )}
+          <div className="p-3.5 rounded-2xl bg-surface-1 border border-neutral-800 text-[11px] text-neutral-400">
+            أدخل بيانات الحساب التي أنشأها صاحب المحل. إذا تعذر الدخول دون إنترنت، استخدم آخر كلمة مرور محفوظة للحساب أو اتصل بالإنترنت للتحقق من الحساب.
           </div>
 
         </div>

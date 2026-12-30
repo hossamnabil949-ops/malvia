@@ -13,17 +13,18 @@ interface Props {
   suppliers: Supplier[];
   currentUser: string;
   onApprove: (record: OpeningBalanceRecord) => boolean;
+  openingJournalExists?: boolean;
 }
 const CATEGORIES: { value: OpeningBalanceCategory; label: string }[] = [
   { value: 'inventory', label: 'مخزون بضاعة' }, { value: 'cash', label: 'نقدية بالخزينة' },
   { value: 'bank', label: 'رصيد حساب بنكي' }, { value: 'wallet', label: 'رصيد المحفظة الإلكترونية' }, { value: 'fixed_asset', label: 'معدات وأثاث وأصول ثابتة' },
   { value: 'prepaid', label: 'تأمين / مقدم إيجار' }, { value: 'customer_receivable', label: 'مستحقات لدى العملاء' },
   { value: 'other_asset', label: 'أصول أخرى' }, { value: 'supplier_payable', label: 'مستحقات الموردين' },
-  { value: 'loan', label: 'قروض والتزامات' }, { value: 'other_liability', label: 'التزامات أخرى' }, { value: 'historical_expense', label: 'مصروفات تأسيس / إيجار مستهلكة' },
+  { value: 'loan', label: 'قروض والتزامات' }, { value: 'other_liability', label: 'التزامات أخرى' }, { value: 'historical_expense', label: 'مصروفات سابقة (للتوثيق فقط — لا تخصم مرة ثانية)' },
 ];
 const money = (n: number) => Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0';
 
-export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners, parts, bankAccounts, customers, suppliers, currentUser, onApprove }) => {
+export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners, parts, bankAccounts, customers, suppliers, currentUser, onApprove, openingJournalExists = false }) => {
   const approved = existing.find(r => r.status === 'approved');
   const [capital, setCapital] = useState(0);
   const [cutoverDate, setCutoverDate] = useState(new Date().toISOString().slice(0, 10));
@@ -43,12 +44,12 @@ export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners,
   );
   const totalLines = useMemo(() => lines.reduce((sum, line) => sum + line.amount, 0), [lines]);
   const contributionTotal = partners.reduce((sum, p) => sum + Number(partnerContributions[p.id] || 0), 0);
-  const shareDenominator = capital > 0 ? capital : contributionTotal;
+  const shareDenominator = contributionTotal;
   const partnerRows = partners.map(p => {
     const contribution = Number(partnerContributions[p.id] || 0);
     return { partnerId: p.id, partnerName: p.name, originalContribution: contribution, ownershipPercentage: shareDenominator > 0 ? Number(((contribution / shareDenominator) * 100).toFixed(4)) : 0, currentAccountBalance: Number(partnerCurrentBalances[p.id] || 0) };
   });
-  const preview = useMemo(() => summarizeOpeningBalances({ partners: partnerRows, lines }), [lines, partners, partnerContributions, partnerCurrentBalances, capital]);
+  const preview = useMemo(() => summarizeOpeningBalances({ partners: partnerRows, lines, originalCapital: capital }), [lines, partners, partnerContributions, partnerCurrentBalances, capital]);
   const effectiveAmount = amount;
   const isLiability = ['supplier_payable', 'loan', 'other_liability'].includes(category);
   const isHistoricalExpense = category === 'historical_expense';
@@ -96,11 +97,15 @@ export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners,
         <Metric label="صافي الأصول" value={summary.netAssets}/><Metric label="جاري شركاء (مستحق لهم)" value={summary.partnerCurrentAccountPayable}/><Metric label="جاري شركاء (مستحق عليهم)" value={summary.partnerCurrentAccountReceivable}/>
       </div>
       <div className="rounded-xl bg-surface-1 border border-neutral-700 p-4">
-        <div className="text-xs text-neutral-400">فرق التسوية مقابل مساهمات الشركاء المسجلة</div>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <span className={openingJournalExists ? 'text-emerald-400 text-xs font-bold' : 'text-amber-300 text-xs font-bold'}>{openingJournalExists ? 'قيد اليومية الافتتاحي موجود' : 'تنبيه: لم يتم العثور على قيد يومية افتتاحي مرتبط بهذا السجل'}</span>
+          {!openingJournalExists && <button type="button" onClick={() => { if (window.confirm('سيتم إنشاء قيد اليومية فقط من السجل المعتمد، دون إعادة تحميل المخزون أو الخزينة أو العملاء أو الموردين. هل تريد المتابعة؟')) onApprove(approved); }} className="rounded-lg bg-amber-500 text-neutral-950 px-4 py-2 text-xs font-black">استدراك قيد اليومية المفقود</button>}
+        </div>
+        <div className="text-xs text-neutral-400">فرق حقوق الملكية الافتتاحي غير المفصل حتى تاريخ بدء MALVIA</div>
         <div className={`text-2xl font-black font-mono mt-1 ${status === 'balanced' ? 'text-emerald-400' : 'text-amber-400'}`}>{difference > 0 ? '+' : ''}{money(difference)} ج.م</div>
-        <p className="text-xs text-neutral-400 mt-2">{status === 'balanced' ? 'الأرصدة متوازنة بعد احتساب رأس المال وجاري الشركاء.' : status === 'unexplained_surplus' ? 'فائض افتتاحي غير مفسر؛ لا يُسجل ربحًا تلقائيًا.' : 'عجز افتتاحي غير مفسر؛ لا يُسجل خسارة تلقائيًا.'}</p>
+        <p className="text-xs text-neutral-400 mt-2">{status === 'balanced' ? 'الأرصدة متوازنة بين صافي الأصول الحالية ورأس المال التاريخي وجاري الشركاء.' : status === 'unexplained_surplus' ? 'فائض افتتاحي غير مفصل من سنوات سابقة؛ يُعرض ضمن حقوق الملكية ولا يُعتبر ربح فترة MALVIA.' : 'عجز افتتاحي غير مفصل من سنوات سابقة؛ يُعرض ضمن حقوق الملكية ولا يُعتبر خسارة فترة MALVIA.'}</p>
       </div>
-      <p className="text-xs text-neutral-500">السجل محفوظ وغير قابل للتعديل. أي تصحيح لاحق يجب أن يتم بتسوية مستقلة موثقة.</p>
+      <p className="text-xs text-neutral-500">السجل يمثل نقطة القطع المحاسبية. رأس المال التاريخي منفصل عن الوضع المالي الفعلي؛ والفرق بينهما يُعرض كأرباح/خسائر متراكمة افتتاحية غير مفصلة بموافقة المدير. المصروفات التاريخية المدخلة للذاكرة فقط ولا تُخصم مرة أخرى لأنها انعكست بالفعل على الأصول والالتزامات الحالية.</p>
     </section>;
   }
 
@@ -120,11 +125,11 @@ export const OpeningBalancesPanel: React.FC<Props> = ({ existing = [], partners,
         {category === 'inventory' ? <Field label="إجمالي تكلفة البضاعة بالجنيه" value={amount} onChange={setAmount}/> : category === 'bank' ? <label className="text-xs text-neutral-300">الحساب البنكي<select value={bankAccountId} onChange={e=>setBankAccountId(e.target.value)} className="mt-1 w-full rounded-lg bg-surface-1 border border-neutral-700 p-2 text-white"><option value="">اختر حسابًا نشطًا</option>{bankAccounts.filter(a=>a.active).map(a=><option key={a.id} value={a.id}>{a.bankName} — {a.name}</option>)}</select></label> : ['customer_receivable', 'supplier_payable'].includes(category) ? <div className="space-y-2"><label className="text-xs text-neutral-300">{category === 'customer_receivable' ? 'العميل' : 'المورد'}<select value={entityId} onChange={e=>setEntityId(e.target.value)} className="mt-1 w-full rounded-lg bg-surface-1 border border-neutral-700 p-2 text-white"><option value="">اختر الطرف</option>{(category === 'customer_receivable' ? customers : suppliers).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><Field label="القيمة بالجنيه" value={amount} onChange={setAmount}/></div> : <Field label="القيمة بالجنيه" value={amount} onChange={setAmount}/>}
       </div>
       {category === 'inventory' && <div className="text-xs text-neutral-400">يتم تسجيل إجمالي تكلفة المخزون كبند واحد دون إدخال الأصناف أو كمياتها تفصيليًا.</div>}
-      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-neutral-500">{isLiability ? 'سيتم خصم هذا البند من صافي الأصول.' : isHistoricalExpense ? 'يسجل كمصروف تاريخي مستهلك ولا يدخل ضمن أصول أو مصروفات MALVIA التشغيلية.' : 'يُسجل ضمن الأصول الافتتاحية.'}</span><button type="button" onClick={addLine} className="rounded-lg bg-sky-600 text-white px-4 py-2 text-xs font-bold">إضافة بند للجرد</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-neutral-500">{isLiability ? 'سيتم خصم هذا البند من صافي الأصول.' : isHistoricalExpense ? 'معلومة تاريخية اختيارية فقط؛ لا تُرحّل كمصروف MALVIA ولا تُخصم مرة أخرى من فرق حقوق الملكية.' : 'يُسجل ضمن الأصول الافتتاحية.'}</span><button type="button" onClick={addLine} className="rounded-lg bg-sky-600 text-white px-4 py-2 text-xs font-bold">إضافة بند للجرد</button></div>
     </div>
     {lines.length > 0 && <div className="overflow-x-auto"><table className="w-full text-xs text-right"><thead><tr className="text-neutral-400 border-b border-neutral-700"><th className="p-2">البند</th><th className="p-2">التصنيف</th><th className="p-2">القيمة</th><th className="p-2"></th></tr></thead><tbody>{lines.map(line=><tr key={line.id} className="border-b border-neutral-800"><td className="p-2 text-white">{line.label}</td><td className="p-2 text-neutral-400">{CATEGORIES.find(c=>c.value===line.category)?.label}</td><td className="p-2 font-mono">{money(line.amount)}</td><td className="p-2"><button type="button" onClick={()=>setLines(x=>x.filter(y=>y.id!==line.id))} className="text-rose-400">حذف</button></td></tr>)}</tbody></table></div>}
     <div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Metric label="إجمالي الأصول" value={preview.assets}/><Metric label="الالتزامات" value={preview.liabilities}/><Metric label="مصروفات تاريخية" value={preview.historicalExpenses}/><Metric label="صافي الأصول" value={preview.netAssets}/><Metric label="مساهمات الشركاء" value={preview.partnerCapital}/><Metric label="جاري شركاء (مستحق لهم)" value={preview.partnerCurrentAccountPayable}/><Metric label="جاري شركاء (مستحق عليهم)" value={preview.partnerCurrentAccountReceivable}/></div>
-    <div className="rounded-xl border border-neutral-700 bg-surface-1 p-3"><label className="text-xs text-neutral-300">ملاحظات التسوية<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} className="mt-1 w-full rounded-lg bg-surface-2 border border-neutral-700 p-2 text-white"/></label><div className="text-xs text-amber-300 mt-2">فرق التسوية بعد احتساب رأس المال وجاري الشركاء: {money(preview.reconciliationDifference)} ج.م — {openingDifferenceLabel(preview.reconciliationDifference) === 'balanced' ? 'متوازن' : openingDifferenceLabel(preview.reconciliationDifference) === 'unexplained_surplus' ? 'فائض غير مفسر' : 'عجز غير مفسر'}. لن يُرحّل تلقائيًا كربح أو خسارة.</div><button type="button" onClick={approve} disabled={!cutoverDate || lines.length===0 || capital<0} className="mt-3 w-full rounded-xl bg-emerald-600 disabled:opacity-40 text-white p-3 font-bold">مراجعة واعتماد الأرصدة الافتتاحية</button></div>
+    <div className="rounded-xl border border-neutral-700 bg-surface-1 p-3"><label className="text-xs text-neutral-300">ملاحظات التسوية<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} className="mt-1 w-full rounded-lg bg-surface-2 border border-neutral-700 p-2 text-white"/></label><div className="text-xs text-amber-300 mt-2">فرق حقوق الملكية الافتتاحي غير المفصل: {money(preview.reconciliationDifference)} ج.م — {openingDifferenceLabel(preview.reconciliationDifference) === 'balanced' ? 'متوازن' : openingDifferenceLabel(preview.reconciliationDifference) === 'unexplained_surplus' ? 'فائض غير مفسر' : 'عجز غير مفسر'}. يُحسب من صافي الأصول الحالية ناقص رأس المال التاريخي. المصروفات القديمة معلومات مساعدة فقط ولا تدخل مرة ثانية في المعادلة. يُصنّف الفرق ضمن حقوق الملكية الافتتاحية ولا يُنشئ نقدية أو أصلًا ولا يدخل في أرباح فترة MALVIA.</div><button type="button" onClick={approve} disabled={!cutoverDate || lines.length===0 || capital<0} className="mt-3 w-full rounded-xl bg-emerald-600 disabled:opacity-40 text-white p-3 font-bold">مراجعة واعتماد الأرصدة الافتتاحية</button></div>
   </section>;
 };
 

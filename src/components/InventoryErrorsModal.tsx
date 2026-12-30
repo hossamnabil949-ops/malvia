@@ -18,15 +18,24 @@ import {
   Camera,
   Upload
 } from 'lucide-react';
-import { AutoPart, InventoryDiscrepancyError } from '../types/autoParts';
+import { AutoPart, InventoryDiscrepancyError, StocktakeSession } from '../types/autoParts';
 
 interface InventoryErrorsModalProps {
   isOpen: boolean;
   onClose: () => void;
   parts: AutoPart[];
   errors: InventoryDiscrepancyError[];
+  stocktakeSessions: StocktakeSession[];
+  currentEmployeeId: string;
+  currentEmployeeName: string;
+  onRecordRecount: (sessionId: string, partId: string, quantity: number) => void;
+  onRecordThirdRecount: (sessionId: string, partId: string, quantity: number) => void;
+  onResolveDifference: (sessionId: string, partId: string, quantity: number, reason: string) => void;
+  canManageStocktake: boolean;
+  isGeneralManager: boolean;
   onAddError: (error: InventoryDiscrepancyError) => void;
   onCorrectError: (errorId: string, action: InventoryDiscrepancyError['correctionAction']) => void;
+  onReviewError: (errorId: string) => void;
   onDeleteError: (errorId: string) => void;
 }
 
@@ -35,8 +44,17 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
   onClose,
   parts,
   errors,
+  stocktakeSessions,
+  currentEmployeeId,
+  currentEmployeeName,
+  onRecordRecount,
+  onRecordThirdRecount,
+  onResolveDifference,
+  canManageStocktake,
+  isGeneralManager,
   onAddError,
   onCorrectError,
+  onReviewError,
   onDeleteError,
 }) => {
   const [showAddForm, setShowAddForm] = useState(false);
@@ -51,6 +69,9 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
   const [notes, setNotes] = useState<string>('');
   const [imageUrl, setImageUrl] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showStocktakeSessions, setShowStocktakeSessions] = useState(false);
+  const [recountInputs, setRecountInputs] = useState<Record<string, string>>({});
+  const [resolutionInputs, setResolutionInputs] = useState<Record<string, { quantity: string; reason: string }>>({});
 
   if (!isOpen) return null;
 
@@ -95,8 +116,9 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
       `⚠️ *تقرير خطأ وفارق جرد مخزني - نظام MALVIA*\n` +
       `رقم الخطأ: ${err.errorNumber}\n` +
       `الصنف: ${err.partName} (${err.partNumber})\n` +
+      `المخزن: ${err.warehouseName || 'المخزن الرئيسي'}\n` +
       `الرف: ${err.shelfLocation}\n` +
-      `الرصيد الدفتري بالنظام: ${err.systemStock}\n` +
+      `الرصيد الدفتري بالمخزن: ${err.snapshotWarehouseStock ?? err.systemStock}\n` +
       `الرصيد الفعلي المعدود: ${err.actualPhysicalStock}\n` +
       `الفارق: ${err.differenceQty > 0 ? `+${err.differenceQty} فائض` : `${err.differenceQty} عجز`}\n` +
       `نوع الخطأ: ${err.errorType}\n` +
@@ -152,6 +174,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <button onClick={() => setShowStocktakeSessions(value => !value)} className="px-3 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold">جلسات الجرد ({stocktakeSessions.length})</button>
             <button
               onClick={() => setShowAddForm(true)}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-[#ffffff] font-black text-xs shadow-md shadow-rose-600/30 transition-all active:scale-95"
@@ -171,6 +194,56 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
 
         {/* Content Body */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
+          {showStocktakeSessions && <section className="rounded-2xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-3">
+            <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-white">جلسات الجرد المسندة إليك</h3><span className="text-[10px] text-neutral-400">{currentEmployeeName}</span></div>
+            {stocktakeSessions.filter(session => (session.assignedEmployeeIds.includes(currentEmployeeId) || canManageStocktake) && ['submitted','in_progress','recount_submitted','reviewed'].includes(session.status)).map(session => <div key={session.id} className="rounded-xl border border-neutral-700 bg-surface-1 p-3 space-y-2">
+              <div className="flex flex-wrap justify-between gap-2 text-xs"><b>{session.id} — {session.warehouseName}</b><span className="text-sky-300">{session.status === 'recount_submitted' ? 'إعادة العد مكتملة' : 'مطلوب إعادة العد'}</span></div>
+              <p className="text-[10px] text-neutral-400">العد الأول بواسطة {session.createdByName} • {session.items?.length || 0} صنف</p>
+              {isGeneralManager && <p className="text-[10px] text-violet-300">بصفتك المدير العام يمكنك استلام إعادة العد عند غياب الموظف المسند إليه؛ سيظل الإسناد الأصلي محفوظاً ويُسجل اسمك كمنفذ فعلي.</p>}
+              {session.recountOverrideByName && <p className="text-[10px] text-violet-200">استلم المدير العام إعادة العد بدلاً من الموظف المسند إليه: {session.recountOverrideByName} — الإسناد الأصلي محفوظ.</p>}
+              {(session.items || []).map(item => { const key = `${session.id}:${item.partId}`; const alreadyCounted = item.recountQuantity !== undefined; return <div key={item.partId} className="grid grid-cols-[1fr_70px_90px_auto] items-center gap-2 border-t border-neutral-800 pt-2 text-[11px]">
+                <div className="min-w-0"><div className="font-bold truncate">{item.partName}</div><div className="text-neutral-500">{item.partNumber} • {session.blindCount ? 'رصيد النظام مخفي' : `رصيد النظام: ${item.systemQuantity}`} • العد الأول: {item.countedQuantity}</div></div>
+                <span className="text-neutral-400">إعادة العد</span>
+                <input type="number" min="0" disabled={alreadyCounted || session.status === 'recount_submitted'} value={recountInputs[key] ?? (alreadyCounted ? String(item.recountQuantity) : '')} onChange={event => setRecountInputs(previous => ({ ...previous, [key]: event.target.value }))} placeholder="الكمية" className="h-8 w-full rounded-lg bg-surface-2 border border-neutral-700 px-2 text-white" />
+                <button disabled={alreadyCounted || session.status === 'recount_submitted' || recountInputs[key] === undefined || recountInputs[key].trim() === '' || !Number.isFinite(Number(recountInputs[key])) || Number(recountInputs[key]) < 0} onClick={() => onRecordRecount(session.id,item.partId,Number(recountInputs[key]))} className="px-2 py-1 rounded-lg bg-sky-700 text-white disabled:opacity-40">حفظ</button>
+                {alreadyCounted && <div className="col-span-4 text-[10px] text-emerald-300">تمت إعادة العد بواسطة {item.recountedByName}: {item.recountQuantity}</div>}
+                {alreadyCounted && item.recountQuantity !== item.countedQuantity && <div className="col-span-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 space-y-2">
+                  <div className="text-amber-300">اختلاف بين العد الأول وإعادة العد: {item.countedQuantity} مقابل {item.recountQuantity}</div>
+                  {item.thirdRecountQuantity === undefined && canManageStocktake && currentEmployeeId !== session.createdById && currentEmployeeId !== item.recountedById && <div className="flex gap-2">
+                    <input type="number" min="0" value={recountInputs[`third:${key}`] ?? ''} onChange={event => setRecountInputs(previous => ({ ...previous, [`third:${key}`]: event.target.value }))} placeholder="العد الثالث المستقل" className="h-8 min-w-0 flex-1 rounded-lg bg-surface-2 border border-neutral-700 px-2 text-white"/>
+                    <button disabled={recountInputs[`third:${key}`] === undefined || recountInputs[`third:${key}`].trim() === '' || !Number.isFinite(Number(recountInputs[`third:${key}`])) || Number(recountInputs[`third:${key}`]) < 0} onClick={() => onRecordThirdRecount(session.id,item.partId,Number(recountInputs[`third:${key}`]))} className="px-3 rounded-lg bg-amber-600 text-white disabled:opacity-40">حفظ العد الثالث</button>
+                  </div>}
+                  {item.thirdRecountQuantity !== undefined && <div className="text-xs text-amber-200">العد الثالث بواسطة {item.thirdRecountedByName}: {item.thirdRecountQuantity}</div>}
+                  {item.thirdRecountQuantity !== undefined && item.thirdRecountQuantity !== item.countedQuantity && item.thirdRecountQuantity !== item.recountQuantity && canManageStocktake && currentEmployeeId !== item.recountedById && <div className="rounded-lg border border-violet-500/30 bg-violet-500/5 p-2 space-y-2">
+                    {item.resolutionQuantity === undefined ? <>
+                      <div className="text-xs font-bold text-violet-200">القراءات الثلاث مختلفة — يلزم قرار حسم من المدير</div>
+                      <select value={resolutionInputs[key]?.quantity ?? ''} onChange={event => setResolutionInputs(previous => ({ ...previous, [key]: { quantity: event.target.value, reason: previous[key]?.reason ?? '' } }))} className="h-9 w-full rounded-lg bg-surface-2 border border-neutral-700 px-2 text-white text-xs">
+                        <option value="">اختر الكمية النهائية من القراءات</option>
+                        {[item.countedQuantity, item.recountQuantity, item.thirdRecountQuantity].map((value, index) => <option key={index} value={value}>{['العد الأول','إعادة العد','العد الثالث'][index]}: {value}</option>)}
+                      </select>
+                      <textarea value={resolutionInputs[key]?.reason ?? ''} onChange={event => setResolutionInputs(previous => ({ ...previous, [key]: { quantity: previous[key]?.quantity ?? '', reason: event.target.value } }))} placeholder="سبب قرار المدير (إلزامي)" rows={2} className="w-full rounded-lg bg-surface-2 border border-neutral-700 p-2 text-white text-xs"/>
+                      <button disabled={!resolutionInputs[key]?.quantity || !resolutionInputs[key]?.reason?.trim()} onClick={() => onResolveDifference(session.id,item.partId,Number(resolutionInputs[key].quantity),resolutionInputs[key].reason)} className="px-3 py-2 rounded-lg bg-violet-700 text-white disabled:opacity-40 text-xs font-bold">تسجيل قرار الحسم</button>
+                    </> : <div className="text-xs text-violet-200 space-y-1">
+                      <div>الكمية النهائية المعتمدة: <b>{item.resolutionQuantity}</b></div>
+                      <div>قرار المدير: {item.resolutionReason}</div>
+                      <div>بواسطة {item.resolvedByName} • {item.resolvedAt ? new Date(item.resolvedAt).toLocaleString('ar-EG') : ''}</div>
+                    </div>}
+                  </div>}
+                  {isGeneralManager && item.recountQuantity !== undefined && item.recountQuantity !== item.countedQuantity && item.thirdRecountQuantity === undefined && item.resolutionQuantity === undefined && <div className="col-span-4 rounded-lg border border-violet-500/30 bg-violet-500/5 p-2 space-y-2">
+                    <div className="text-xs font-bold text-violet-200">قرار المدير العام لحسم اختلاف العدّين</div>
+                    <select value={resolutionInputs[key]?.quantity ?? ''} onChange={event => setResolutionInputs(previous => ({ ...previous, [key]: { quantity: event.target.value, reason: previous[key]?.reason ?? '' } }))} className="h-9 w-full rounded-lg bg-surface-2 border border-neutral-700 px-2 text-white text-xs">
+                      <option value="">اختر الكمية النهائية</option>
+                      <option value={item.countedQuantity}>العد الأول: {item.countedQuantity}</option>
+                      <option value={item.recountQuantity}>إعادة العد: {item.recountQuantity}</option>
+                    </select>
+                    <textarea value={resolutionInputs[key]?.reason ?? ''} onChange={event => setResolutionInputs(previous => ({ ...previous, [key]: { quantity: previous[key]?.quantity ?? '', reason: event.target.value } }))} placeholder="سبب قرار المدير العام (إلزامي)" rows={2} className="w-full rounded-lg bg-surface-2 border border-neutral-700 p-2 text-white text-xs"/>
+                    <button disabled={!resolutionInputs[key]?.quantity || !resolutionInputs[key]?.reason?.trim()} onClick={() => onResolveDifference(session.id,item.partId,Number(resolutionInputs[key].quantity),resolutionInputs[key].reason)} className="px-3 py-2 rounded-lg bg-violet-700 text-white disabled:opacity-40 text-xs font-bold">تسجيل قرار الحسم</button>
+                  </div>}
+                </div>}
+              </div>; })}
+            </div>)}
+            {!stocktakeSessions.some(session => (session.assignedEmployeeIds.includes(currentEmployeeId) || canManageStocktake) && ['submitted','in_progress','recount_submitted','reviewed'].includes(session.status)) && <p className="text-xs text-neutral-500">لا توجد جلسات مسندة إليك حالياً.</p>}
+          </section>}
           
           {/* Summary KPIs */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
@@ -261,7 +334,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                       <td className="p-3">
                         <div className="font-bold text-white">{err.partName}</div>
                         <div className="text-[10px] text-neutral-400 font-mono">
-                          {err.partNumber} · الرف: <span className="text-amber-300 font-bold">{err.shelfLocation}</span>
+                          {err.partNumber} · المخزن: <span className="text-sky-300">{err.warehouseName || 'المخزن الرئيسي'}</span> · الرف: <span className="text-amber-300 font-bold">{err.shelfLocation}</span>
                         </div>
                       </td>
                       <td className="p-3">
@@ -273,7 +346,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                           {err.errorType}
                         </span>
                       </td>
-                      <td className="p-3 text-center font-mono font-bold text-neutral-300">{err.systemStock}</td>
+                      <td className="p-3 text-center font-mono font-bold text-neutral-300">{err.snapshotWarehouseStock ?? err.systemStock}</td>
                       <td className="p-3 text-center font-mono font-bold text-white">{err.actualPhysicalStock}</td>
                       <td className="p-3 text-center font-mono font-black">
                         <span className={err.differenceQty < 0 ? 'text-rose-400' : 'text-emerald-400'}>
@@ -287,7 +360,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                         {err.isCorrected ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>مصحح ({err.correctionAction})</span>
+                            <span>مصحح ({err.correctionAction})</span>{err.correctedBy && <span className="block text-[9px] text-neutral-400">بواسطة {err.correctedBy}</span>}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
@@ -300,13 +373,26 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                         <div className="flex items-center justify-center gap-1.5">
                           {/* Correct error button */}
                           {!err.isCorrected ? (
-                            <button
-                              onClick={() => onCorrectError(err.id, 'تعديل رصيد المخزن')}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[#ffffff] text-[10px] font-bold shadow-sm"
-                              title="تصحيح رصيد المخزن فوراً لمطابقة الواقع الفعلي"
-                            >
-                              تصحيح المخزن
-                            </button>
+                            <>
+                              {err.stocktakeSessionId && !err.stocktakeReviewedBy ? (
+                                <button
+                                  onClick={() => onReviewError(err.id)}
+                                  className="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-[10px] font-bold shadow-sm"
+                                  title="تسجيل مراجعة مستقلة قبل الاعتماد"
+                                >
+                                  مراجعة الجرد
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => onCorrectError(err.id, 'تعديل رصيد المخزن')}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[#ffffff] text-[10px] font-bold shadow-sm"
+                                  title="اعتماد تسوية فرق الجرد بعد المراجعة"
+                                >
+                                  {err.stocktakeSessionId ? 'اعتماد التسوية' : 'تصحيح المخزن'}
+                                </button>
+                              )}
+                              {err.stocktakeReviewedBy && <span className="text-[9px] text-sky-300">راجع: {err.stocktakeReviewedBy}</span>}
+                            </>
                           ) : (
                             <button
                               onClick={() => onCorrectError(err.id, 'تسوية جردية أرباح وخسائر')}

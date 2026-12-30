@@ -13,7 +13,7 @@ import {
   clearTenantDemoData,
   updateOwnerPassword
 } from './services/tenantService';
-import { startSync, stopSync, SYNC_EVENT, fetchRegistry, pushRegistry, getAdminToken, setAdminToken, clearAdminToken } from './services/syncService';
+import { startSync, stopSync, SYNC_EVENT, fetchRegistry, pushRegistry } from './services/syncService';
 import * as syncSvc from './services/syncService';
 import { INITIAL_TENANT_LICENSES } from './data/autoPartsData';
 import { SyncBadge } from './components/SyncBadge';
@@ -22,21 +22,26 @@ import {
   AutoPart, 
   CartItem,
   Invoice, 
+  SalesDraft,
   Customer, 
   Supplier, 
   SupplierPaymentSchedule,
+  SupplierPayment,
+  CustomerPayment,
   TreasuryTransaction, 
   Employee, 
   ShopSettings, 
   SalesReturn, 
   PurchaseInvoice, 
-  PurchaseReturn, 
+  PurchaseReturn,
+  PurchaseRequisition, 
   Expense, 
   Partner, 
   TenantLicense, 
   UserSession,
   CarModel,
   InventoryDiscrepancyError,
+  StocktakeSession,
   PaymentMethod,
   ProfitDistributionRecord,
   PartnerWithdrawal,
@@ -46,21 +51,26 @@ import {
   Shift
 } from './types/autoParts';
 import type { OpeningBalanceRecord } from './utils/openingBalanceLogic';
+import { createDefaultChartOfAccounts, ensureAccountingPeriodForDocument, createOpeningBalanceEntry, roundCurrency } from './utils/accountingCore';
+import { summarizeOpeningBalances } from './utils/openingBalanceLogic';
+import type { LedgerAccount, AccountingPeriod, JournalEntry } from './utils/accountingCore';
+import { prepareAccountingDocumentPosting, type AccountingDocumentKind } from './utils/accountingDocumentPosting';
 import type { BankAccount, CardSettlementBatch, BankLedgerEntry } from './utils/bankLedger';
 import { createBankMovementEntry, createBankTransferEntries, createCardSettlementEntries, createChequeBankEntry, createChequeBankReversalEntry, validateBankAccount, summarizeBankAccount } from './utils/bankLedger';
-import { requiresDirectBankAccount, requiresSpecificBankAccount } from './utils/paymentMethods';
+import { paymentAccountOf, requiresDirectBankAccount, requiresSpecificBankAccount } from './utils/paymentMethods';
+import { applySupplierSchedulePayment, getSupplierSchedulePaymentState } from './utils/supplierPaymentScheduleLogic';
 import { getOpenPartnerCurrentAccountOrigins, partnerCurrentAccountCashDirection, PARTNER_CURRENT_ACCOUNT_CATEGORIES } from './utils/partnerCurrentAccount';
 
 import { INITIAL_SHOP_SETTINGS } from './data/autoPartsData';
 import { DEFAULT_CAR_BRANDS, GENERAL_BRAND, normalizeBrand } from './data/brands';
 import { isCreditMethod, summarizeTreasury } from './utils/treasuryAccounts';
-import { findOpenShift, findOpenShifts, summarizeShift, stampNewTreasury, nextShiftNumber, countTotal, round2, varianceOf } from './utils/shiftLogic';
+import { findOpenShift, findOpenShifts, lastClosedShift, summarizeShift, stampNewTreasury, nextShiftNumber, countTotal, round2, varianceOf } from './utils/shiftLogic';
 import { nextSalesInvoiceNumber } from './utils/invoiceNumber';
 import { uniqueTransactionNumber } from './utils/uniqueTransactionNumber';
 import { SaleError, computeVoidPlan, computeTotals, deductStock, isCreditPayment, weightedAverageUnitCost } from './utils/saleLogic';
 import { cairoDateKey } from './utils/reportsLogic';
 import type { AuditEntry, StockMovement, InvoicePayment, Warehouse, StockLevel, StockTransfer } from './types/autoParts';
-import { MAIN_WAREHOUSE_ID, normalizeWarehouseId, availableIn, adjustLevels, validateTransfer, applyTransfer, TransferError } from './utils/warehouseLogic';
+import { MAIN_WAREHOUSE_ID, normalizeWarehouseId, availableIn, adjustLevel, adjustLevels, validateTransfer, applyTransfer, TransferError } from './utils/warehouseLogic';
 import { WarehousesView } from './components/WarehousesView';
 import { hasTabAccess, firstAllowedTab, isSimpleCashier, SIMPLE_MODE_TABS } from './utils/permissions';
 import { resolveLoyalty, earnedPoints, loyaltyAfterReturn, addMonths, availableBalances, pendingExpiryEntries } from './utils/loyaltyLogic';
@@ -94,33 +104,43 @@ const normKey = (v?: string) => (v || '').trim().toLowerCase();
 
 // Components
 import { Navigation, ActiveTab } from './components/Navigation';
-import { HomeDashboard } from './components/HomeDashboard';
-import { QuickPosView } from './components/QuickPosView';
-import { InventoryView } from './components/InventoryView';
-import { InvoicesView } from './components/InvoicesView';
-import { PurchasesView } from './components/PurchasesView';
-import { CustomersView } from './components/CustomersView';
-import { SuppliersView } from './components/SuppliersView';
-import { FinanceView } from './components/FinanceView';
-import { ReportsView } from './components/ReportsView';
-import { SettingsView } from './components/SettingsView';
-import { ShiftsView } from './components/ShiftsView';
 
 // Modals
-import { InventoryErrorsModal } from './components/InventoryErrorsModal';
-import { CarModelsModal } from './components/CarModelsModal';
-import { PhotoSharingModal } from './components/PhotoSharingModal';
-import { ExcelImportExportModal } from './components/ExcelImportExportModal';
-import { SuperAdminPortal } from './components/SuperAdminPortal';
-import { TenantActivationGateway } from './components/TenantActivationGateway';
-import { ShopLoginView } from './components/ShopLoginView';
-import { SystemDeploymentGuideModal } from './components/SystemDeploymentGuideModal';
-import { NotificationsModal } from './components/NotificationsModal';
-import { LowStockView } from './components/LowStockView';
-import { VoiceAssistantModal } from './components/VoiceAssistantModal';
-import { InventoryAuditModal } from './components/InventoryAuditModal';
-import { BarcodeStocktakeModal } from './components/BarcodeStocktakeModal';
-import { InvoiceDetailModal } from './components/InvoiceDetailModal';
+
+const lazyView = <T extends React.ComponentType<any>>(loader: () => Promise<{ default: T }>) => {
+  const Component = React.lazy(loader);
+  return (props: React.ComponentProps<T>) => (
+    <React.Suspense fallback={<div className="p-6 text-center text-slate-400" role="status">جارٍ تحميل الشاشة...</div>}>
+      <Component {...props} />
+    </React.Suspense>
+  );
+};
+
+const HomeDashboard = lazyView(() => import('./components/HomeDashboard').then(module => ({ default: module.HomeDashboard })));
+const QuickPosView = lazyView(() => import('./components/QuickPosView').then(module => ({ default: module.QuickPosView })));
+const InventoryView = lazyView(() => import('./components/InventoryView').then(module => ({ default: module.InventoryView })));
+const InvoicesView = lazyView(() => import('./components/InvoicesView').then(module => ({ default: module.InvoicesView })));
+const PurchasesView = lazyView(() => import('./components/PurchasesView').then(module => ({ default: module.PurchasesView })));
+const CustomersView = lazyView(() => import('./components/CustomersView').then(module => ({ default: module.CustomersView })));
+const SuppliersView = lazyView(() => import('./components/SuppliersView').then(module => ({ default: module.SuppliersView })));
+const FinanceView = lazyView(() => import('./components/FinanceView').then(module => ({ default: module.FinanceView })));
+const ReportsView = lazyView(() => import('./components/ReportsView').then(module => ({ default: module.ReportsView })));
+const SettingsView = lazyView(() => import('./components/SettingsView').then(module => ({ default: module.SettingsView })));
+const ShiftsView = lazyView(() => import('./components/ShiftsView').then(module => ({ default: module.ShiftsView })));
+const InventoryErrorsModal = lazyView(() => import('./components/InventoryErrorsModal').then(module => ({ default: module.InventoryErrorsModal })));
+const CarModelsModal = lazyView(() => import('./components/CarModelsModal').then(module => ({ default: module.CarModelsModal })));
+const PhotoSharingModal = lazyView(() => import('./components/PhotoSharingModal').then(module => ({ default: module.PhotoSharingModal })));
+const ExcelImportExportModal = lazyView(() => import('./components/ExcelImportExportModal').then(module => ({ default: module.ExcelImportExportModal })));
+const SuperAdminPortal = lazyView(() => import('./components/SuperAdminPortal').then(module => ({ default: module.SuperAdminPortal })));
+const TenantActivationGateway = lazyView(() => import('./components/TenantActivationGateway').then(module => ({ default: module.TenantActivationGateway })));
+const ShopLoginView = lazyView(() => import('./components/ShopLoginView').then(module => ({ default: module.ShopLoginView })));
+const SystemDeploymentGuideModal = lazyView(() => import('./components/SystemDeploymentGuideModal').then(module => ({ default: module.SystemDeploymentGuideModal })));
+const NotificationsModal = lazyView(() => import('./components/NotificationsModal').then(module => ({ default: module.NotificationsModal })));
+const LowStockView = lazyView(() => import('./components/LowStockView').then(module => ({ default: module.LowStockView })));
+const VoiceAssistantModal = lazyView(() => import('./components/VoiceAssistantModal').then(module => ({ default: module.VoiceAssistantModal })));
+const InventoryAuditModal = lazyView(() => import('./components/InventoryAuditModal').then(module => ({ default: module.InventoryAuditModal })));
+const BarcodeStocktakeModal = lazyView(() => import('./components/BarcodeStocktakeModal').then(module => ({ default: module.BarcodeStocktakeModal })));
+const InvoiceDetailModal = lazyView(() => import('./components/InvoiceDetailModal').then(module => ({ default: module.InvoiceDetailModal })));
 
 export default function App() {
   // Tenant and License State
@@ -137,6 +157,8 @@ export default function App() {
   // Store data state
   const [parts, setParts] = useState<AutoPart[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [salesDrafts, setSalesDrafts] = useState<SalesDraft[]>([]);
+  const [resumeSalesDraft, setResumeSalesDraft] = useState<SalesDraft | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierPayments, setSupplierPayments] = useState<import('./types/autoParts').SupplierPayment[]>([]);
@@ -147,6 +169,7 @@ export default function App() {
   const [salesReturns, setSalesReturns] = useState<SalesReturn[]>([]);
   const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoice[]>([]);
   const [purchaseReturns, setPurchaseReturns] = useState<PurchaseReturn[]>([]);
+  const [purchaseRequisitions, setPurchaseRequisitions] = useState<PurchaseRequisition[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [partnerWithdrawals, setPartnerWithdrawals] = useState<PartnerWithdrawal[]>([]);
@@ -155,6 +178,7 @@ export default function App() {
   const [partnerSettlementPayments, setPartnerSettlementPayments] = useState<PartnerSettlementPayment[]>([]);
   const [carModels, setCarModels] = useState<CarModel[]>([]);
   const [inventoryErrors, setInventoryErrors] = useState<InventoryDiscrepancyError[]>([]);
+  const [stocktakeSessions, setStocktakeSessions] = useState<StocktakeSession[]>([]);
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
@@ -169,6 +193,9 @@ export default function App() {
   const [openingBalances, setOpeningBalances] = useState<OpeningBalanceRecord[]>([]);
   const [stockBatches, setStockBatches] = useState<StockBatch[]>([]);
   const [serialUnits, setSerialUnits] = useState<SerialUnit[]>([]);
+  const [accountingAccounts, setAccountingAccounts] = useState<LedgerAccount[]>([]);
+  const [accountingPeriods, setAccountingPeriods] = useState<AccountingPeriod[]>([]);
+  const [accountingJournalEntries, setAccountingJournalEntries] = useState<JournalEntry[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   // معرّفات حركات الخزنة المعروفة (المحمّلة) — أي حركة جديدة خارجها تُختم بوقتها ووردية الدرج
   const knownTreasuryIds = useRef<Set<string>>(new Set());
@@ -184,10 +211,15 @@ export default function App() {
   const effectiveRole = liveEmployee?.role ?? currentUser?.role;
   const canManageCapital = effectiveRole === 'مدير عام' || effectiveRole === 'محاسب مالي';
   const effectivePermissions = liveEmployee?.permissions ?? currentUser?.permissions;
+  // صلاحيات الترخيص على مستوى المحل تسبق صلاحيات الموظف؛ القيمة القديمة غير المحددة تظل مفعّلة للتوافق.
+  const canUseInventoryFeature = activeTenant?.allowedFeatures?.canUseInventory !== false;
+  const inventoryTabs = ['inventory', 'lowstock', 'warehouses', 'tracking'];
   const simpleMode = Boolean(currentUser) && isSimpleCashier(effectiveRole, effectivePermissions);
-  const canAccessTab = (tab: string): boolean =>
-    !currentUser || (hasTabAccess(effectiveRole, effectivePermissions, tab) && (!simpleMode || SIMPLE_MODE_TABS.includes(tab)));
-  const canManageInventoryNow = !currentUser || hasTabAccess(effectiveRole, effectivePermissions, 'inventory');
+  const canAccessTab = (tab: string): boolean => {
+    if (inventoryTabs.includes(tab) && !canUseInventoryFeature) return false;
+    return !currentUser || (hasTabAccess(effectiveRole, effectivePermissions, tab) && (!simpleMode || SIMPLE_MODE_TABS.includes(tab)));
+  };
+  const canManageInventoryNow = canUseInventoryFeature && (!currentUser || hasTabAccess(effectiveRole, effectivePermissions, 'inventory'));
   const viewTab: ActiveTab | null = canAccessTab(currentTab) ? currentTab : null;
   useEffect(() => {
     // أي تحويل برمجي (بحث صوتي، أزرار سريعة...) لشاشة ممنوعة يرجع لأول شاشة مسموحة
@@ -210,6 +242,16 @@ export default function App() {
   const [showVoiceAssistant, setShowVoiceAssistant] = useState<boolean>(false);
   const [showInventoryAudit, setShowInventoryAudit] = useState<boolean>(false);
   const [showBarcodeStocktake, setShowBarcodeStocktake] = useState<boolean>(false);
+
+  // إغلاق أي نافذة مخزون مفتوحة فور تعطيل الميزة من لوحة المالك.
+  useEffect(() => {
+    if (!canUseInventoryFeature) {
+      setShowInventoryErrors(false);
+      setShowBarcodeStocktake(false);
+      setShowInventoryAudit(false);
+      setSelectedAuditPart(null);
+    }
+  }, [canUseInventoryFeature]);
   const [selectedAuditPart, setSelectedAuditPart] = useState<AutoPart | null>(null);
   const [selectedInvoiceForDetail, setSelectedInvoiceForDetail] = useState<Invoice | null>(null);
 
@@ -253,6 +295,8 @@ export default function App() {
 
     setParts(partsData);
     setInvoices(data.invoices);
+    setSalesDrafts(data.salesDrafts || []);
+    setResumeSalesDraft(null);
     setCustomers(data.customers);
     setSuppliers(data.suppliers);
     setSupplierPayments(data.supplierPayments || []);
@@ -265,6 +309,7 @@ export default function App() {
     setSalesReturns(data.salesReturns);
     setPurchaseInvoices(data.purchaseInvoices);
     setPurchaseReturns(data.purchaseReturns);
+    setPurchaseRequisitions(data.purchaseRequisitions || []);
     setExpenses(data.expenses);
     setPartners((data.partners || []).map(partner => ({ ...partner, status: partner.status || 'ACTIVE' })));
     setPartnerWithdrawals(data.partnerWithdrawals || []);
@@ -273,6 +318,7 @@ export default function App() {
     setPartnerSettlementPayments(data.partnerSettlementPayments || []);
     setCarModels(modelsData);
     setInventoryErrors(data.inventoryErrors);
+    setStocktakeSessions(data.stocktakeSessions || []);
     setAuditLog(data.auditLog || []);
     setStockMovements(data.stockMovements || []);
     setWarehouses(data.warehouses || []);
@@ -286,6 +332,9 @@ export default function App() {
     setOpeningBalances(data.openingBalances || []);
     setStockBatches(data.stockBatches || []);
     setSerialUnits(data.serialUnits || []);
+    setAccountingAccounts(data.accountingAccounts || []);
+    setAccountingPeriods(data.accountingPeriods || []);
+    setAccountingJournalEntries(data.accountingJournalEntries || []);
   }, []);
 
   useEffect(() => {
@@ -324,29 +373,6 @@ export default function App() {
     return () => window.removeEventListener('malvia-sync-warning', onSyncWarning);
   }, []);
 
-  // لوحة المالك: اقرأ سجل المحلات من السحابة (يتطلب رمز الإدارة)
-  useEffect(() => {
-    if (window.location.pathname.replace(/\/$/, '') !== '/owner') return;
-    (async () => {
-      if (!getAdminToken()) {
-        const t = window.prompt('أدخل رمز الإدارة السحابي (ADMIN_TOKEN) لربط لوحة المالك بالسحابة، أو اتركه فارغاً للعمل محلياً فقط');
-        if (t && t.trim()) setAdminToken(t); else return;
-      }
-      const remote = await fetchRegistry();
-      if (remote && remote.length > 0) {
-        setLicenses(remote as TenantLicense[]); saveTenantLicenses(remote as TenantLicense[]);
-      } else if (remote && remote.length === 0) {
-        const demoKeys = new Set(INITIAL_TENANT_LICENSES.map(l => l.licenseKey.toUpperCase()));
-        const mine = loadTenantLicenses().filter(l => !demoKeys.has(l.licenseKey.toUpperCase()));
-        if (mine.length) pushRegistry(mine);
-      } else {
-        const why = syncSvc.lastRegistryError;
-        if (why === 'bad-token') { clearAdminToken(); window.alert('رمز الإدارة غير صحيح أو غير مضبوط في Vercel (ADMIN_TOKEN). أعد فتح الصفحة لإدخاله من جديد.'); }
-        else window.alert('تعذر الاتصال بسجل السحابة: ' + why);
-      }
-    })();
-  }, []);
-
   // Handle URL Query Parameters (Direct links: admin, store, cashier, specific modules)
   useEffect(() => {
     try {
@@ -379,10 +405,98 @@ export default function App() {
   }, [licenses]);
 
   // Auto-persist changes to active tenant
-  const persistChanges = useCallback((updates: Parameters<typeof saveTenantStoreData>[1]) => {
-    if (!activeTenantId) return;
-    saveTenantStoreData(activeTenantId, updates);
+  const persistChanges = useCallback((updates: Parameters<typeof saveTenantStoreData>[1]): boolean => {
+    if (!activeTenantId) return false;
+    return saveTenantStoreData(activeTenantId, updates);
   }, [activeTenantId]);
+  // يرحّل المستندات المعتمدة إلى الأستاذ العام بمعرّف مصدر ثابت يمنع تكرار القيد.
+  // لا يُرحّل طلب الشراء قبل الاستلام، ولا يُنشأ قيد عند الإلغاء.
+  const postAccountingDocument = (
+    kind: AccountingDocumentKind,
+    document: Invoice | PurchaseInvoice | SalesReturn | PurchaseReturn | Expense | CustomerPayment | SupplierPayment | PartnerCurrentAccountTransaction | CardSettlementBatch | Cheque | { id: string; date: string; sourceBankAccountId: string; destinationBankAccountId: string; amount: number; reference?: string } | { id: string; date: string; amount: number; sourceMethod: string; destinationMethod: string; sourceBankAccountId?: string; destinationBankAccountId?: string; reference?: string },
+    options: { originalInvoice?: Invoice | PurchaseInvoice; voidPlan?: ReturnType<typeof computeVoidPlan>; chequeLifecycle?: { action: 'clear' | 'bounce' | 'cancel'; previousStatus: Cheque['status']; eventId: string; eventDate: string } } = {},
+  ): boolean => {
+    const tenantId = activeTenant?.tenantId || '';
+    if (!tenantId) return false;
+    const context = { tenantId, branchId: 'MAIN', currency: 'EGP' };
+    const documentDate = options.chequeLifecycle?.eventDate
+      || ('voidedAt' in document ? document.voidedAt?.slice(0, 10) || '' : '')
+      || ('receivedAt' in document ? document.receivedAt?.slice(0, 10) || '' : '')
+      || ('paymentDate' in document ? document.paymentDate : '')
+      || ('receivedDate' in document ? document.receivedDate : '')
+      || ('settlementDate' in document ? document.settlementDate : '')
+      || ('date' in document ? document.date : '');
+    const defaults = createDefaultChartOfAccounts(context);
+    let nextAccounts = accountingAccounts.length ? [...accountingAccounts] : defaults;
+    const knownSystemKeys = new Set(nextAccounts.map(account => account.systemKey).filter(Boolean));
+    defaults.forEach(account => {
+      if (account.systemKey && !knownSystemKeys.has(account.systemKey)
+        && !nextAccounts.some(existing => existing.id === account.id)) nextAccounts.push(account);
+    });
+    if (kind === 'finance.account-transfer') {
+      const movement = document as { sourceMethod: string; destinationMethod: string };
+      [movement.sourceMethod, movement.destinationMethod].forEach(method => {
+        const rail = paymentAccountOf(method);
+        if (rail !== 'wallet' && rail !== 'instapay') return;
+        if (rail === 'wallet' && (method === 'فودافون كاش ومحافظ إلكترونية' || method === 'محفظة إلكترونية')) return;
+        const systemKey = rail + ':' + method;
+        if (nextAccounts.some(account => account.systemKey === systemKey)) return;
+        const prefix = rail === 'wallet' ? '1021-' : '1022-';
+        const count = nextAccounts.filter(account => account.systemKey?.startsWith(rail + ':')).length + 1;
+        nextAccounts.push({
+          ...context, currency: 'EGP', id: tenantId + ':MAIN:' + systemKey,
+          code: prefix + String(count).padStart(3, '0'),
+          name: (rail === 'wallet' ? 'محفظة — ' : 'إنستاباي — ') + method,
+          type: 'asset', normalBalance: 'debit', systemKey, active: true,
+        });
+      });
+    }
+    // Each active bank sub-ledger receives its own stable GL control account.
+    bankAccounts.filter(bank => bank.active).forEach((bank, index) => {
+      const systemKey = 'bank:' + bank.id;
+      if (!nextAccounts.some(account => account.systemKey === systemKey)) {
+        nextAccounts.push({
+          ...context, currency: 'EGP', id: tenantId + ':MAIN:' + systemKey,
+          code: '101-' + String(index + 1).padStart(3, '0'),
+          name: 'البنك — ' + bank.name, type: 'asset', normalBalance: 'debit',
+          systemKey, active: true,
+        });
+      }
+    });
+    // لا تدع فترات تخص محلًا/فرعًا/عملة أخرى تمنع إنشاء الفترة الافتراضية لهذا السياق.
+    // إذا كانت هناك فترة لهذا السياق لكنها مغلقة أو لا تغطي التاريخ، نرفض الترحيل ولا نتجاوز الإغلاق.
+    const nextPeriods = ensureAccountingPeriodForDocument(context, documentDate, accountingPeriods);
+    const result = prepareAccountingDocumentPosting({
+      kind, document, context, accounts: nextAccounts, periods: nextPeriods,
+      existingEntries: accountingJournalEntries,
+      actor: currentUser?.employeeName || 'مستخدم النظام',
+      createdAt: new Date().toISOString(),
+      ...(options.originalInvoice ? { originalInvoice: options.originalInvoice } : {}),
+      ...(options.voidPlan ? { voidPlan: options.voidPlan } : {}),
+      ...(options.chequeLifecycle ? { chequeLifecycle: options.chequeLifecycle } : {}),
+    });
+    if (result.status === 'skipped') return true;
+    if (result.status === 'failed') {
+      window.alert('لم يتم اعتماد المستند محاسبياً، لذلك أُوقفت العملية لحماية الأرصدة. سبب الرفض: ' + result.error);
+      return false;
+    }
+    if (result.status === 'already-posted') return true;
+    const nextEntries = [...accountingJournalEntries, result.entry];
+    const saved = persistChanges({
+      ...(!accountingAccounts.length || nextAccounts.length !== accountingAccounts.length ? { accountingAccounts: nextAccounts } : {}),
+      ...(!accountingPeriods.length ? { accountingPeriods: nextPeriods } : {}),
+      accountingJournalEntries: nextEntries,
+    });
+    if (!saved) {
+      window.alert('تعذر حفظ القيد المحاسبي. لم يتم اعتماد المستند.');
+      return false;
+    }
+    setAccountingAccounts(nextAccounts);
+    setAccountingPeriods(nextPeriods);
+    setAccountingJournalEntries(nextEntries);
+    return true;
+  };
+
 
   // سجل التدقيق: من فعل ماذا ومتى (يمنع التلاعب ويكشفه)
   const logAudit = (action: AuditEntry['action'], summary: string, entityId?: string, amount?: number) => {
@@ -449,6 +563,11 @@ export default function App() {
   }, [treasury, openShift?.id, activeTenantId, persistChanges]);
 
   const handleOpenShift = (p: { openingCash: number; denominations?: Record<string, number>; note?: string; carryOverDiff?: number }): boolean => {
+    const pendingHandover = lastClosedShift(shifts);
+    if (pendingHandover?.handoverRequired && !pendingHandover.handoverAcceptedAt) {
+      window.alert('لا يمكن فتح وردية جديدة قبل اعتماد مستلم الوردية السابقة لجرد الدرج.');
+      return false;
+    }
     if (findOpenShift(shifts)) { window.alert('فيه وردية مفتوحة بالفعل. اقفلها الأول قبل فتح وردية جديدة.'); return false; }
     if (!Number.isFinite(p.openingCash) || p.openingCash < 0) { window.alert('كاش الافتتاح غير صالح'); return false; }
     const shift: Shift = {
@@ -536,6 +655,7 @@ export default function App() {
       nonCash: sum.nonCash,
       invoiceCount: sum.invoiceCount,
       breakdown: sum.breakdown,
+      handoverRequired: true,
     };
     setShifts(prev => {
       const updated = prev.map(s => (s.id === shiftId ? closed : s));
@@ -546,6 +666,53 @@ export default function App() {
     if (variance !== 0) {
       logAudit('shift.variance', `${variance < 0 ? 'عجز' : 'زيادة'} درج ${Math.abs(variance)} ج.م في ${shift.shiftNumber} — ${(p.note || '').trim()}`, shift.id, variance);
     }
+    return true;
+  };
+
+  const handleAcceptShiftHandover = (
+    shiftId: string,
+    p: { receivedCash: number; denominations?: Record<string, number>; note?: string }
+  ): boolean => {
+    const shift = shifts.find(s => s.id === shiftId);
+    if (!shift || shift.status !== 'مغلقة' || !shift.handoverRequired || shift.handoverAcceptedAt) {
+      window.alert('تقرير التسليم غير موجود أو تم اعتماده بالفعل.');
+      return false;
+    }
+    if (findOpenShift(shifts)) {
+      window.alert('يوجد وردية مفتوحة بالفعل؛ لا يمكن اعتماد استلام وردية أخرى.');
+      return false;
+    }
+    if (currentUser?.employeeId && shift.closedById && currentUser.employeeId === shift.closedById) {
+      window.alert('اعتماد الاستلام يجب أن يتم بواسطة موظف مختلف عن الموظف الذي أغلق الوردية.');
+      return false;
+    }
+    if (!Number.isFinite(p.receivedCash) || p.receivedCash < 0) {
+      window.alert('المبلغ المستلم غير صالح.');
+      return false;
+    }
+    const received = round2(p.receivedCash);
+    const variance = varianceOf(received, Number(shift.countedCash) || 0);
+    if (variance !== 0 && !(p.note || '').trim()) {
+      window.alert('يوجد اختلاف بين جرد التسليم والمبلغ المستلم؛ اكتب سبب الاختلاف.');
+      return false;
+    }
+    const accepted: Shift = {
+      ...shift,
+      handoverAcceptedAt: new Date().toISOString(),
+      handoverAcceptedBy: currentUser?.employeeName || 'غير معروف',
+      handoverAcceptedById: currentUser?.employeeId,
+      handoverReceivedCash: received,
+      ...(p.denominations ? { handoverReceivedDenominations: p.denominations } : {}),
+      handoverVariance: variance,
+      ...(p.note?.trim() ? { handoverNote: p.note.trim() } : {}),
+    };
+    const updated = shifts.map(s => s.id === shiftId ? accepted : s);
+    if (!persistChanges({ shifts: updated })) {
+      window.alert('تعذر حفظ اعتماد الاستلام؛ لم يتم اعتماد الوردية.');
+      return false;
+    }
+    setShifts(updated);
+    logAudit('shift.handover.accept', `اعتماد استلام درج وردية ${shift.shiftNumber}: المسلّم ${shift.countedCash || 0} / المستلم ${received}`, shift.id, received);
     return true;
   };
 
@@ -590,14 +757,35 @@ export default function App() {
 
   // Handlers for Inventory
   const handleUpdatePart = (updatedPart: AutoPart) => {
+    if (!canUseInventoryFeature) return;
+    const previous = parts.find(p => p.id === updatedPart.id);
+    if (!previous) return;
+    const changed: string[] = [];
+    if (previous.name !== updatedPart.name) changed.push(`الاسم: ${previous.name} ← ${updatedPart.name}`);
+    if (previous.partNumber !== updatedPart.partNumber) changed.push('رقم الصنف / OEM');
+    if (previous.minAlertStock !== updatedPart.minAlertStock) changed.push('حد تنبيه المخزون');
+    if (previous.isScreenOrDisplay !== updatedPart.isScreenOrDisplay) changed.push('تصنيف شاشة / تابلوه');
+    if (previous.brand !== updatedPart.brand) changed.push('ماركة السيارة');
+    if (previous.category !== updatedPart.category) changed.push('تصنيف الصنف');
+    if (previous.compatibleModels !== updatedPart.compatibleModels) changed.push('الموديلات المتوافقة');
+    if (previous.origin !== updatedPart.origin) changed.push('المنشأ');
+    if (previous.shelfLocation !== updatedPart.shelfLocation) changed.push('مكان التخزين');
+    if (previous.unit !== updatedPart.unit) changed.push('وحدة القياس');
+    if (previous.costPrice !== updatedPart.costPrice) changed.push(`التكلفة: ${previous.costPrice} ← ${updatedPart.costPrice}`);
+    if (previous.salePrice !== updatedPart.salePrice) changed.push(`سعر البيع: ${previous.salePrice} ← ${updatedPart.salePrice}`);
+    if (previous.barcode !== updatedPart.barcode) changed.push('الباركود');
+    if (previous.supplierBarcode !== updatedPart.supplierBarcode) changed.push('باركود المورد');
+    const auditedPart = { ...updatedPart, updatedAt: todayISO() };
     setParts(prev => {
-      const updated = prev.map(p => p.id === updatedPart.id ? updatedPart : p);
+      const updated = prev.map(p => p.id === auditedPart.id ? auditedPart : p);
       persistChanges({ parts: updated });
       return updated;
     });
+    if (changed.length) logAudit('part.update', `تعديل بيانات الصنف ${previous.name}: ${changed.join('، ')}`, updatedPart.id);
   };
 
   const handleAddPart = (newPart: AutoPart) => {
+    if (!canUseInventoryFeature) return;
     // إدخال صنف موجود من شاشة المخزون يعني توريد كمية جديدة للصنف نفسه،
     // وليس إنشاء سجل مكرر. التكلفة تُحدّث بمتوسط التكلفة المرجح وسعر البيع بآخر سعر أدخله المستخدم.
     const matches = parts.filter(part => normKey(part.partNumber) === normKey(newPart.partNumber));
@@ -638,6 +826,7 @@ export default function App() {
   // حذف صنف (أُضيف بالخطأ): التحقق من باسورد المدير يتم في الواجهة قبل الاستدعاء.
   // الفواتير القديمة تحتفظ باسم ورقم الصنف داخل سطورها فلا تتأثر.
   const handleDeletePart = (partId: string, approvedBy: string) => {
+    if (!canUseInventoryFeature) return;
     const target = parts.find(p => p.id === partId);
     if (!target) return;
     logAudit('part.delete', `حذف صنف ${target.name} (${target.partNumber}) - رصيد وقت الحذف ${target.stockQuantity} - باعتماد ${approvedBy}`, partId, target.stockQuantity);
@@ -649,6 +838,7 @@ export default function App() {
   };
 
   const handleUpdateStock = (partId: string, addedStock: number) => {
+    if (!canUseInventoryFeature) return;
     const target = parts.find(p => p.id === partId);
     if (target) {
       logStockMovements([{ part: target, qtyDelta: Math.max(-target.stockQuantity, addedStock), type: 'adjustment' }]);
@@ -667,6 +857,7 @@ export default function App() {
   };
 
   const handleUpdatePartPrices = (partId: string, costPrice: number, salePrice: number, barcode?: string) => {
+    if (!canUseInventoryFeature) return;
     setParts(prev => {
       const updated = prev.map(p => {
         if (p.id === partId) {
@@ -1063,6 +1254,7 @@ export default function App() {
       ...applied,
       history: [{ at: nowISO, status: initialStatus(input.direction), by, note: 'تسجيل الشيك' }],
     };
+    if (!postAccountingDocument('cheque.register', cheque)) return { ok: false };
     applyChequeEffectToParty(cheque, effect, true);
     setCheques(prev => {
       const updated = [cheque, ...prev];
@@ -1120,6 +1312,12 @@ export default function App() {
       nextBankEntries = [reversal.entry, ...bankLedgerEntries];
     }
     const updatedCheque = action === 'clear' ? { ...updated, clearedBankAccountId: bankAccountId } : updated;
+    if (action === 'clear' || action === 'bounce' || action === 'cancel') {
+      const eventId = cur.id + ':' + action + ':' + cur.status + ':' + updatedCheque.status;
+      if (!postAccountingDocument('cheque.lifecycle', updatedCheque, {
+        chequeLifecycle: { action, previousStatus: cur.status, eventId, eventDate: todayISO() },
+      })) return { ok: false, message: 'تعذر ترحيل أثر الشيك محاسبياً؛ لم يتم اعتماد الإجراء.' };
+    }
     applyChequeEffectToParty(cur, effect, false);
     if (action === 'clear' || isPostClearBounce) {
       setBankLedgerEntries(nextBankEntries);
@@ -1177,6 +1375,7 @@ export default function App() {
   };
 
   const handleSaveWarehouse = (w: Warehouse) => {
+    if (!canUseInventoryFeature) return;
     setWarehouses(prev => {
       const updated = prev.some(x => x.id === w.id) ? prev.map(x => (x.id === w.id ? w : x)) : [...prev, w];
       persistChanges({ warehouses: updated });
@@ -1187,6 +1386,7 @@ export default function App() {
   const handleCreateTransfer = (input: {
     fromWarehouseId: string; toWarehouseId: string; items: { partId: string; quantity: number }[]; note?: string;
   }): { ok: boolean; message?: string } => {
+    if (!canUseInventoryFeature) return { ok: false, message: 'ميزة المخزون والجرد غير مفعّلة لهذا المحل.' };
     const lines = input.items.map(i => ({ partId: i.partId, qty: i.quantity }));
     try {
       validateTransfer(input.fromWarehouseId, input.toWarehouseId, lines, parts, stockLevels);
@@ -1348,6 +1548,7 @@ export default function App() {
       items: invoice.items.map((it, i) => ({ ...it, partId: lines[i].partId, ...(trackedExtras[i] || {}) })),
       loyaltyEarned: earnedPts > 0 ? earnedPts : undefined,
     };
+    if (!postAccountingDocument('sales.invoice', finalInvoice)) return false;
     appendLoyalty(finalInvoice.customerId, [
       { type: 'redeem', points: -redeemedPts, refId: finalInvoice.id, refNumber: finalInvoice.invoiceNumber },
       { type: 'earn', points: earnedPts, refId: finalInvoice.id, refNumber: finalInvoice.invoiceNumber, expires: true },
@@ -1459,6 +1660,13 @@ export default function App() {
         totalRefundAmount: ret.totalRefundAmount,
       })),
     });
+    const voidedAt = new Date().toISOString();
+    const voidedBy = currentUser?.employeeName || 'غير معروف';
+    const voidedInvoice: Invoice = {
+      ...inv, status: 'ملغاة', voidedAt, voidedBy,
+      voidApprovedBy: approvedBy, voidReason: cleanReason,
+    };
+    if (!postAccountingDocument('sales.invoice-void', voidedInvoice, { voidPlan: plan })) return false;
     const fraction = plan.fraction;
     // عكس الولاء: تُسحب النقاط المتبقية من الفاتورة وتُرد النقاط المستبدلة
     appendLoyalty(inv.customerId, [
@@ -1496,8 +1704,8 @@ export default function App() {
       const updated = prev.map(i => i.id === invoiceId ? {
         ...i,
         status: 'ملغاة' as const,
-        voidedAt: new Date().toISOString(),
-        voidedBy: currentUser?.employeeName || 'غير معروف',
+        voidedAt,
+        voidedBy,
         voidApprovedBy: approvedBy,
         voidReason: cleanReason,
       } : i);
@@ -1577,6 +1785,7 @@ export default function App() {
           }),
         }
       : rawReturn;
+    if (!origInv || !postAccountingDocument('sales.return', salesReturn, { originalInvoice: origInv })) return;
     if (origInv) applyReturnTracking(origInv, salesReturn.items, 1);
     setSalesReturns(prev => {
       const updated = [salesReturn, ...prev];
@@ -1793,6 +2002,47 @@ export default function App() {
     }
   };
 
+  // طلبات التوريد: سجل مستقل لا ينشئ فاتورة أو حركة مخزون/خزينة.
+  const handleCreatePurchaseRequisition = (selectedParts: AutoPart[], quantities: Record<string, number>, supplierId?: string) => {
+    if (!selectedParts.length) return;
+    const supplier = suppliers.find(item => item.id === supplierId);
+    const now = new Date();
+    const stamp = now.toISOString();
+    const suffix = Math.floor(Math.random() * 900 + 100);
+    const items = selectedParts.map(part => {
+      const quantity = Math.max(1, Math.floor(Number(quantities[part.id]) || 1));
+      return {
+        partId: part.id, partNumber: part.partNumber, partName: part.name,
+        brand: part.brand, compatibleModels: part.compatibleModels, unit: part.unit,
+        stockQuantity: part.stockQuantity, minAlertStock: part.minAlertStock,
+        quantity, estimatedUnitCost: Number(part.costPrice) || 0,
+        estimatedTotal: quantity * (Number(part.costPrice) || 0),
+      };
+    });
+    const requisition: PurchaseRequisition = {
+      id: `preq-${now.getTime()}-${suffix}`,
+      requisitionNumber: `PR-${now.toISOString().slice(0,10).replace(/-/g,'')}-${String(now.getTime()).slice(-6)}-${suffix}`,
+      date: now.toISOString().slice(0,10), createdAt: stamp, updatedAt: stamp,
+      supplierId: supplier?.id, supplierName: supplier?.name,
+      status: 'DRAFT', items, estimatedTotal: items.reduce((sum, item) => sum + item.estimatedTotal, 0),
+      createdBy: currentUser?.employeeName || 'مستخدم النظام',
+    };
+    setPurchaseRequisitions(prev => {
+      const updated = [requisition, ...prev];
+      persistChanges({ purchaseRequisitions: updated });
+      return updated;
+    });
+    window.alert(`تم حفظ طلب التوريد ${requisition.requisitionNumber} كمسودة في شاشة المشتريات.`);
+  };
+
+  const handleUpdatePurchaseRequisition = (requisition: PurchaseRequisition) => {
+    setPurchaseRequisitions(prev => {
+      const updated = prev.map(item => item.id === requisition.id ? { ...requisition, updatedAt: new Date().toISOString() } : item);
+      persistChanges({ purchaseRequisitions: updated });
+      return updated;
+    });
+  };
+
   // Handlers for Purchases
   const handleAddPurchaseInvoice = (invoice: PurchaseInvoice): boolean => {
     // Reject invalid quantities/costs and overpayment before any ledger or stock mutation.
@@ -1805,10 +2055,28 @@ export default function App() {
       window.alert('تعذّر حفظ فاتورة المشتريات: راجع المورد والكميات والتكلفة، وتأكد أن المدفوع لا يتجاوز إجمالي الفاتورة.');
       return false;
     }
-    if (purchaseInvoices.some(existing => existing.id === invoice.id || existing.invoiceNumber === invoice.invoiceNumber)) {
+    const sameInvoice = purchaseInvoices.find(existing => existing.id === invoice.id);
+    const duplicateNumber = purchaseInvoices.find(existing => existing.invoiceNumber === invoice.invoiceNumber && existing.id !== invoice.id);
+    const isPendingReceiptTransition = sameInvoice?.receiptStatus === 'pending' && invoice.receiptStatus === 'received';
+    if ((sameInvoice && !isPendingReceiptTransition) || duplicateNumber) {
       window.alert('فاتورة المشتريات مسجلة بالفعل؛ تم إيقاف العملية لمنع التكرار.');
       return false;
     }
+    if (invoice.receiptStatus === 'cancelled') {
+      window.alert('لا يمكن اعتماد فاتورة مشتريات ملغاة.');
+      return false;
+    }
+    if (invoice.receiptStatus === 'pending') {
+      const nextPending = [invoice, ...purchaseInvoices.filter(existing => existing.id !== invoice.id)];
+      if (!persistChanges({ purchaseInvoices: nextPending })) return false;
+      setPurchaseInvoices(nextPending);
+      return true;
+    }
+    const supplierCreditApplied = Math.min(
+      Math.max(0, suppliers.find(supplier => supplier.id === invoice.supplierId)?.storeCredit || 0),
+      Math.max(0, invoice.grandTotal - invoice.amountPaid),
+    );
+    invoice = { ...invoice, supplierCreditApplied };
     if (invoice.amountPaid > 0 && requiresSpecificBankAccount(invoice.paymentMethod)) {
       const posting = createBankMovementEntry({
         id: `purchase:${invoice.id}`, batchId: invoice.id, bankAccountId: invoice.bankAccountId || '',
@@ -1835,8 +2103,9 @@ export default function App() {
       return false;
     }
 
+    if (!postAccountingDocument('purchase.invoice', invoice)) return false;
     setPurchaseInvoices(prev => {
-      const updated = [invoice, ...prev];
+      const updated = [invoice, ...prev.filter(existing => existing.id !== invoice.id)];
       persistChanges({ purchaseInvoices: updated });
       return updated;
     });
@@ -1980,26 +2249,89 @@ export default function App() {
     }
     return true;
   };
+  const handleReceivePurchaseInvoice = (invoiceId: string): boolean => {
+    const canReceive = effectiveRole === 'مدير عام'
+      || Boolean(effectivePermissions?.canReceivePurchases || effectivePermissions?.canManagePurchases);
+    if (!canReceive) return false;
+    const pending = purchaseInvoices.find(invoice => invoice.id === invoiceId);
+    if (!pending || pending.receiptStatus !== 'pending') return false;
+    const receivedAt = new Date().toISOString();
+    return handleAddPurchaseInvoice({
+      ...pending,
+      receiptStatus: 'received',
+      receivedAt,
+      receivedById: currentUser?.employeeId,
+      receivedBy: currentUser?.employeeName || pending.receivedBy,
+    });
+  };
+
+  const handleCancelPendingPurchaseInvoice = (invoiceId: string): boolean => {
+    const canCancel = effectiveRole === 'مدير عام' || Boolean(effectivePermissions?.canManagePurchases);
+    if (!canCancel) return false;
+    const pending = purchaseInvoices.find(invoice => invoice.id === invoiceId);
+    if (!pending || pending.receiptStatus !== 'pending') return false;
+    const cancelled = {
+      ...pending, receiptStatus: 'cancelled' as const,
+      cancelledAt: new Date().toISOString(),
+      cancelledBy: currentUser?.employeeName || 'مستخدم النظام',
+      cancellationReason: 'إلغاء قبل استلام البضاعة',
+      cancellationApprovedBy: currentUser?.employeeName || 'مستخدم النظام',
+    };
+    const updated = purchaseInvoices.map(invoice => invoice.id === invoiceId ? cancelled : invoice);
+    if (!persistChanges({ purchaseInvoices: updated })) {
+      window.alert('تعذر حفظ إلغاء طلب الشراء.');
+      return false;
+    }
+    setPurchaseInvoices(updated);
+    return true;
+  };
+
   const handleAddPurchaseReturn = (purchaseReturn: PurchaseReturn) => {
     const supplier = suppliers.find(s => s.id === purchaseReturn.supplierId);
     const originalInvoice = purchaseInvoices.find(i => i.id === purchaseReturn.purchaseInvoiceId);
 
-    // توزيع قيمة المرتجع: (1) استرداد نقدي إن اختير، (2) تخفيض مديونية المورد، (3) الباقي رصيد دائن للمحل عند المورد
-    const cashRefund = Math.min(Math.max(0, purchaseReturn.cashRefundToTreasury || 0), purchaseReturn.totalReturnAmount);
-    const nonCash = Math.max(0, purchaseReturn.totalReturnAmount - cashRefund);
     const debtBefore = supplier ? (supplier.deferredDebt ?? supplier.balance ?? 0) : 0;
-    const deducted = Math.min(nonCash, debtBefore);
-    const credited = nonCash - deducted;
+    const invoiceDebtBefore = originalInvoice ? Math.max(0, originalInvoice.grandTotal - originalInvoice.amountPaid) : debtBefore;
+    const cashRefund = Math.max(0, Math.min(purchaseReturn.cashRefundToTreasury || 0, purchaseReturn.totalReturnAmount));
+    const bankRefund = Math.max(0, Math.min(purchaseReturn.bankRefundToAccount || 0, purchaseReturn.totalReturnAmount - cashRefund));
+    const hasExplicitBreakdown = purchaseReturn.deductedFromDeferredDebt !== undefined || purchaseReturn.creditedToStoreBalance !== undefined || purchaseReturn.bankRefundToAccount !== undefined;
+    const requestedDebt = hasExplicitBreakdown ? Math.max(0, purchaseReturn.deductedFromDeferredDebt || 0) : 0;
+    const requestedCredit = hasExplicitBreakdown ? Math.max(0, purchaseReturn.creditedToStoreBalance || 0) : 0;
+    const nonCash = Math.max(0, purchaseReturn.totalReturnAmount - cashRefund - bankRefund);
+    const deducted = hasExplicitBreakdown ? requestedDebt : Math.min(nonCash, debtBefore);
+    const credited = hasExplicitBreakdown ? requestedCredit : Math.max(0, nonCash - deducted);
+    const allocated = cashRefund + bankRefund + deducted + credited;
+    if (Math.abs(allocated - purchaseReturn.totalReturnAmount) > 0.01 || deducted > Math.min(debtBefore, invoiceDebtBefore) + 0.01) {
+      window.alert('تعذر حفظ المرتجع: توزيع قيمة التسوية غير متوازن أو يتجاوز مديونية المورد.');
+      return;
+    }
+    let bankRefundEntry: BankLedgerEntry | undefined;
+    if (bankRefund > 0) {
+      const posting = createBankMovementEntry({
+        id: `purchase-return:${purchaseReturn.id}`, batchId: purchaseReturn.id,
+        bankAccountId: purchaseReturn.bankAccountId || '', direction: 'in', amount: bankRefund,
+        date: purchaseReturn.date, reference: purchaseReturn.returnNumber,
+        description: `استرداد بنكي لمرتجع مشتريات ${purchaseReturn.returnNumber} من المورد ${purchaseReturn.supplierName}`,
+      }, bankAccounts, bankLedgerEntries);
+      if (posting.error || !posting.entry) {
+        window.alert('تعذر تسجيل الاسترداد البنكي. اختر حساباً بنكياً نشطاً وتأكد من عدم تكرار حركة المرتجع.');
+        return;
+      }
+      bankRefundEntry = posting.entry;
+    }
 
     const finalReturn: PurchaseReturn = {
       ...purchaseReturn,
       cashRefundToTreasury: cashRefund,
+      bankRefundToAccount: bankRefund,
+      bankAccountId: bankRefund > 0 ? purchaseReturn.bankAccountId : undefined,
       deductedFromDeferredDebt: deducted,
       creditedToStoreBalance: credited,
       unpaidDebtBeforeReturn: debtBefore,
       unpaidDebtAfterReturn: debtBefore - deducted,
       isSettled: true,
     };
+    if (!originalInvoice || !postAccountingDocument('purchase.return', finalReturn, { originalInvoice })) return;
 
     setPurchaseReturns(prev => {
       const updated = [finalReturn, ...prev];
@@ -2034,7 +2366,7 @@ export default function App() {
           const original = inv.originalGrandTotal ?? (inv.grandTotal + (inv.returnedAmount || 0));
           const returnedAmount = (inv.returnedAmount || 0) + purchaseReturn.totalReturnAmount;
           const newGrandTotal = Math.max(0, original - returnedAmount);
-          const newPaid = Math.max(0, inv.amountPaid - cashRefund);
+          const newPaid = Math.max(0, inv.amountPaid - cashRefund - bankRefund);
           const items = inv.items.map(it => {
             const r = purchaseReturn.items.find(i => i.partNumber === it.partNumber && i.partName === it.partName);
             return r ? { ...it, returnedQuantity: (it.returnedQuantity || 0) + r.quantity } : it;
@@ -2072,6 +2404,14 @@ export default function App() {
       purchaseReturn.items.map(i => ({ partNumber: i.partNumber, qty: i.quantity })), -1);
     logAudit('purchase_return.create', `مرتجع مشتريات ${purchaseReturn.returnNumber || purchaseReturn.id} - ${purchaseReturn.supplierName}`, purchaseReturn.id, -purchaseReturn.totalReturnAmount);
 
+    if (bankRefundEntry) {
+      setBankLedgerEntries(prev => {
+        const updated = [bankRefundEntry!, ...prev];
+        persistChanges({ bankLedgerEntries: updated });
+        return updated;
+      });
+    }
+
     // If cash refund received to treasury
     if (cashRefund > 0) {
       const newTx: TreasuryTransaction = {
@@ -2082,7 +2422,7 @@ export default function App() {
         type: 'قبض',
         category: 'مرتجع مشتريات نقدي (توريد للخزنة)',
         amount: cashRefund,
-        paymentMethod: originalInvoice?.paymentMethod || 'نقدي',
+        paymentMethod: 'كاش (نقدي)',
         balanceAfter: treasuryBalance + cashRefund,
         referenceId: purchaseReturn.id,
         description: `استرداد نقدي لمرتجع مشتريات من مورد: ${purchaseReturn.supplierName}`,
@@ -2170,14 +2510,36 @@ export default function App() {
 
   const handleDeletePurchaseReturn = (returnId: string) => {
     const ret = purchaseReturns.find(r => r.id === returnId);
+    if (!ret) return;
+
+    const cashRefund = Math.max(0, ret.cashRefundToTreasury || 0);
+    const bankRefund = Math.max(0, ret.bankRefundToAccount || 0);
+    let bankReversalEntry: BankLedgerEntry | undefined;
+    if (bankRefund > 0) {
+      const originalBankEntry = bankLedgerEntries.find(entry => entry.id === `purchase-return:${ret.id}`);
+      if (!originalBankEntry) {
+        window.alert('لا يمكن حذف المرتجع: حركة الاسترداد البنكي الأصلية غير موجودة في سجل البنك.');
+        return;
+      }
+      const reversal = createBankMovementEntry({
+        id: `purchase-return-reversal:${ret.id}`, batchId: ret.id,
+        bankAccountId: originalBankEntry.bankAccountId || '', direction: 'out', amount: bankRefund,
+        date: todayISO(), reference: ret.returnNumber,
+        description: `عكس استرداد بنكي بسبب حذف مرتجع مشتريات ${ret.returnNumber}`,
+      }, bankAccounts, bankLedgerEntries);
+      if (reversal.error || !reversal.entry) {
+        window.alert('لا يمكن حذف المرتجع الآن: تعذر تسجيل عكس حركة البنك. تحقق من تفعيل الحساب البنكي.');
+        return;
+      }
+      bankReversalEntry = reversal.entry;
+    }
+
     setPurchaseReturns(prev => {
       const updated = prev.filter(r => r.id !== returnId);
       persistChanges({ purchaseReturns: updated });
       return updated;
     });
-    if (!ret) return;
 
-    const cashRefund = Math.max(0, ret.cashRefundToTreasury || 0);
     const deducted = ret.deductedFromDeferredDebt || 0;
     const credited = ret.creditedToStoreBalance || 0;
     const wasApplied = Boolean(ret.isSettled) || deducted > 0 || credited > 0;
@@ -2209,7 +2571,7 @@ export default function App() {
         const returnedAmount = (inv.returnedAmount || 0) - ret.totalReturnAmount;
         const original = inv.originalGrandTotal ?? (inv.grandTotal + (inv.returnedAmount || 0));
         const newGrandTotal = Math.max(0, original - returnedAmount);
-        const newPaid = inv.amountPaid + cashRefund;
+        const newPaid = inv.amountPaid + cashRefund + bankRefund;
         const items = inv.items.map(it => {
           const r = ret.items.find(i => i.partNumber === it.partNumber && i.partName === it.partName);
           return r ? { ...it, returnedQuantity: Math.max(0, (it.returnedQuantity || 0) - r.quantity) } : it;
@@ -2248,6 +2610,15 @@ export default function App() {
     shiftWarehouseStock(purchaseInvoices.find(i => i.id === ret.purchaseInvoiceId)?.warehouseId,
       ret.items.map(i => ({ partNumber: i.partNumber, qty: i.quantity })), 1);
     logAudit('purchase_return.delete', `حذف مرتجع مشتريات ${ret.returnNumber || ret.id}`, ret.id, ret.totalReturnAmount);
+
+    // عكس الاسترداد البنكي بقيد معاكس بدلاً من حذف أثر البنك الأصلي
+    if (bankReversalEntry) {
+      setBankLedgerEntries(prev => {
+        const updated = [bankReversalEntry!, ...prev];
+        persistChanges({ bankLedgerEntries: updated });
+        return updated;
+      });
+    }
 
     // عكس الاسترداد النقدي
     if (cashRefund > 0) {
@@ -2301,6 +2672,7 @@ export default function App() {
 
   // Handlers for Inventory Discrepancy Errors
   const handleAddInventoryError = (error: InventoryDiscrepancyError) => {
+    if (!canUseInventoryFeature) return;
     setInventoryErrors(prev => {
       const updated = [error, ...prev];
       persistChanges({ inventoryErrors: updated });
@@ -2308,7 +2680,160 @@ export default function App() {
     });
   };
 
+  const handleReviewInventoryError = (errorId: string) => {
+    if (!canUseInventoryFeature) return;
+    const errorRecord = inventoryErrors.find(e => e.id === errorId);
+    if (!errorRecord || errorRecord.isCorrected || !errorRecord.stocktakeSessionId) return;
+    const session = stocktakeSessions.find(item => item.id === errorRecord.stocktakeSessionId);
+    const isGeneralManager = effectiveRole === 'مدير عام';
+    const ownerSelfCount = isGeneralManager && session?.createdById === currentUser?.employeeId;
+    if (!session || (session.status !== 'recount_submitted' && !(ownerSelfCount && ['submitted', 'in_progress'].includes(session.status)))) {
+      window.alert('لا يمكن مراجعة الفرق قبل اكتمال إعادة العد، إلا إذا كان المدير العام هو منفذ الجرد الأصلي ويعتمد جرده بنفسه.');
+      return;
+    }
+    const reviewer = currentUser?.employeeName || 'مدير النظام';
+    if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
+      window.alert('مراجعة الجرد متاحة للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
+      return;
+    }
+    // The session creator (manager) may review after the assigned employee
+    // completes the independent recount. Only the recount operator is barred
+    // from reviewing; final stock adjustment remains a separate approval step.
+    const sessionItem = session.items?.find(item => item.partId === errorRecord.partId);
+    const recountEmployeeId = sessionItem?.recountedById;
+    if (!isGeneralManager && recountEmployeeId && recountEmployeeId === currentUser?.employeeId) {
+      window.alert('يجب أن تكون المراجعة بواسطة موظف مختلف عن منفّذ إعادة العد أيضاً.');
+      return;
+    }
+    // A second count that differs from the first is not silently accepted.
+    // Block review/approval until a documented resolution is implemented.
+    if (sessionItem && sessionItem.recountQuantity !== undefined && sessionItem.recountQuantity !== sessionItem.countedQuantity && sessionItem.thirdRecountQuantity === undefined && !(isGeneralManager && sessionItem.resolutionQuantity !== undefined && Boolean(sessionItem.resolutionReason?.trim()) && Boolean(sessionItem.resolvedById) && Boolean(sessionItem.resolvedAt))) {
+      window.alert('يوجد اختلاف بين العد الأول وإعادة العد. يلزم عد ثالث مستقل، أو قرار حسم موثق من المدير العام.');
+      return;
+    }
+    if (sessionItem?.thirdRecountQuantity !== undefined && sessionItem.thirdRecountQuantity !== sessionItem.countedQuantity && sessionItem.thirdRecountQuantity !== sessionItem.recountQuantity && (sessionItem.resolutionQuantity === undefined || !sessionItem.resolutionReason?.trim() || !sessionItem.resolvedById || !sessionItem.resolvedAt)) {
+      window.alert('العد الثالث لا يطابق أياً من القراءتين. يلزم قرار حسم موثق من المدير قبل المراجعة.');
+      return;
+    }
+    const updated = inventoryErrors.map(e => e.id === errorId
+      ? { ...e, stocktakeReviewedBy: reviewer }
+      : e);
+    const relatedErrors = updated.filter(e => e.stocktakeSessionId === session.id);
+    const allReviewed = relatedErrors.length > 0 && relatedErrors.every(e => Boolean(e.stocktakeReviewedBy));
+    const updatedSessions = allReviewed
+      ? stocktakeSessions.map(item => item.id === session.id ? { ...item, status: 'reviewed' as const, reviewedById: currentUser?.employeeId, reviewedByName: reviewer } : item)
+      : stocktakeSessions;
+    if (!persistChanges({ inventoryErrors: updated, ...(allReviewed ? { stocktakeSessions: updatedSessions } : {}) })) {
+      window.alert('تعذر حفظ مراجعة الجرد. لم يتم تغيير حالة السجل.');
+      return;
+    }
+    setInventoryErrors(updated);
+    if (allReviewed) setStocktakeSessions(updatedSessions);
+  };
+
+  const handleRecordStocktakeRecount = (sessionId: string, partId: string, quantity: number) => {
+    if (!canUseInventoryFeature) return;
+    const employeeId = currentUser?.employeeId || '';
+    const employeeName = currentUser?.employeeName || '';
+    const session = stocktakeSessions.find(item => item.id === sessionId);
+    const isGeneralManager = effectiveRole === 'مدير عام';
+    if (!session || !employeeId || (!isGeneralManager && !session.assignedEmployeeIds.includes(employeeId))) {
+      window.alert('هذه الجلسة غير مسندة إلى حساب الموظف الحالي، ويمكن للمدير العام استلام تنفيذها عند غياب الموظف المسند إليه.');
+      return;
+    }
+    if (!isGeneralManager && session.createdById === employeeId) {
+      window.alert('إعادة العد يجب أن ينفذها موظف مختلف عن منفذ العد الأول. يمكن للمدير العام تنفيذها استثنائياً مع تسجيل هويته.');
+      return;
+    }
+    if (!Number.isFinite(quantity) || quantity < 0) return;
+    const target = session.items?.find(item => item.partId === partId);
+    if (!target || target.recountQuantity !== undefined) return;
+    const now = new Date().toISOString();
+    const items = (session.items || []).map(item => item.partId === partId
+      ? { ...item, recountQuantity: quantity, recountedById: employeeId, recountedByName: employeeName, recountedAt: now }
+      : item);
+    const complete = items.length > 0 && items.every(item => item.recountQuantity !== undefined);
+    const updatedSession: StocktakeSession = {
+      ...session,
+      ...(isGeneralManager && !session.assignedEmployeeIds.includes(employeeId) ? {
+        recountOverrideById: employeeId,
+        recountOverrideByName: employeeName,
+        recountOverrideForEmployeeIds: session.assignedEmployeeIds,
+      } : {}),
+      items,
+      status: complete ? 'recount_submitted' : 'in_progress',
+      recountSubmittedAt: complete ? now : undefined,
+      recounts: [...(session.recounts || []), { partId, employeeId, employeeName, quantity, countedAt: now }],
+    };
+    const updatedSessions = stocktakeSessions.map(item => item.id === sessionId ? updatedSession : item);
+    if (!persistChanges({ stocktakeSessions: updatedSessions })) {
+      window.alert('تعذر حفظ إعادة العد؛ لم يتم اعتماد الكمية.');
+      return;
+    }
+    setStocktakeSessions(updatedSessions);
+  };
+
+  const handleRecordThirdStocktakeCount = (sessionId: string, partId: string, quantity: number) => {
+    if (!canUseInventoryFeature) return;
+    const employeeId = currentUser?.employeeId || '';
+    const employeeName = currentUser?.employeeName || '';
+    const session = stocktakeSessions.find(item => item.id === sessionId);
+    const target = session?.items?.find(item => item.partId === partId);
+    if (!session || !target || !employeeId || !effectivePermissions?.canManageInventory && effectiveRole !== 'مدير عام') {
+      window.alert('العد الثالث متاح لمسؤول مخزون مخوّل فقط.'); return;
+    }
+    if (employeeId === session.createdById || employeeId === target.recountedById || target.thirdRecountQuantity !== undefined) {
+      window.alert('يجب أن ينفذ العد الثالث شخص مستقل عن منفذ العد الأول وإعادة العد، ولم يسبق له تسجيل عد ثالث.'); return;
+    }
+    if (!Number.isFinite(quantity) || quantity < 0 || target.recountQuantity === undefined) return;
+    const now = new Date().toISOString();
+    const items = (session.items || []).map(item => item.partId === partId ? { ...item, thirdRecountQuantity: quantity, thirdRecountedById: employeeId, thirdRecountedByName: employeeName, thirdRecountedAt: now } : item);
+    const next = stocktakeSessions.map(item => item.id === sessionId ? { ...session, items } : item);
+    if (!persistChanges({ stocktakeSessions: next })) { window.alert('تعذر حفظ العد الثالث.'); return; }
+    setStocktakeSessions(next);
+  };
+
+  const handleResolveStocktakeDifference = (sessionId: string, partId: string, quantity: number, reason: string) => {
+    if (!canUseInventoryFeature) return;
+    const employeeId = currentUser?.employeeId || '';
+    const employeeName = currentUser?.employeeName || 'مدير النظام';
+    const session = stocktakeSessions.find(item => item.id === sessionId);
+    const target = session?.items?.find(item => item.partId === partId);
+    const cleanReason = reason.trim();
+    if (!session || !target || !employeeId || (effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory)) {
+      window.alert('حسم اختلاف الجرد متاح للمدير أو لمسؤول مخزون مخوّل فقط.'); return;
+    }
+    const isGeneralManager = effectiveRole === 'مدير عام';
+    const twoCountMismatch = target.recountQuantity !== undefined && target.countedQuantity !== target.recountQuantity;
+    const threeCountMismatch = target.thirdRecountQuantity !== undefined && target.countedQuantity !== target.recountQuantity && target.thirdRecountQuantity !== target.countedQuantity && target.thirdRecountQuantity !== target.recountQuantity;
+    if (!(threeCountMismatch || (isGeneralManager && twoCountMismatch && target.thirdRecountQuantity === undefined))) {
+      window.alert('يلزم اختلاف موثق بين القراءات، أو قرار المدير العام عند اختلاف العد الأول وإعادة العد.'); return;
+    }
+    const availableReadings = [target.countedQuantity, target.recountQuantity, target.thirdRecountQuantity].filter((value): value is number => value !== undefined);
+    if (!availableReadings.includes(quantity) || !cleanReason) {
+      window.alert('اختر كمية من القراءات المسجلة واكتب سبباً واضحاً للحسم.'); return;
+    }
+    if (!isGeneralManager && employeeId === target.recountedById) {
+      window.alert('لا يجوز لمنفذ إعادة العد إصدار قرار الحسم.'); return;
+    }
+    if (target.resolutionQuantity !== undefined) { window.alert('تم تسجيل قرار حسم لهذا الصنف بالفعل.'); return; }
+    const at = new Date().toISOString();
+    const items = (session.items || []).map(item => item.partId === partId ? { ...item, resolutionQuantity: quantity, resolutionReason: cleanReason, resolvedById: employeeId, resolvedByName: employeeName, resolvedAt: at } : item);
+    const nextSessions = stocktakeSessions.map(item => item.id === sessionId ? { ...session, items } : item);
+    const audit: AuditEntry = {
+      id: `AUD-STOCKTAKE-RESOLVE-${sessionId}-${partId}`, at, userId: employeeId, userName: employeeName,
+      userRole: effectiveRole, action: 'stocktake.resolve', entityId: sessionId,
+      summary: `حسم اختلاف جرد ${target.partName}: العد الأول ${target.countedQuantity}، إعادة العد ${target.recountQuantity ?? 'لم ينفذ'}، العد الثالث ${target.thirdRecountQuantity ?? 'لم ينفذ'}، الكمية المختارة ${quantity}. السبب: ${cleanReason}`,
+      amount: quantity,
+    };
+    const nextAudit = [audit, ...auditLog].slice(0, MAX_LOG_ENTRIES);
+    if (!persistChanges({ stocktakeSessions: nextSessions, auditLog: nextAudit })) { window.alert('تعذر حفظ قرار الحسم وسجل التدقيق. لم يتم تغيير حالة الجرد.'); return; }
+    setStocktakeSessions(nextSessions);
+    setAuditLog(nextAudit);
+  };
+
   const handleDeleteInventoryError = (errorId: string) => {
+    if (!canUseInventoryFeature) return;
     setInventoryErrors(prev => {
       const updated = prev.filter(e => e.id !== errorId);
       persistChanges({ inventoryErrors: updated });
@@ -2317,58 +2842,141 @@ export default function App() {
   };
 
   const handleCorrectInventoryError = (
-    errorId: string, 
+    errorId: string,
     action: InventoryDiscrepancyError['correctionAction']
   ) => {
+    if (!canUseInventoryFeature) return;
     const errorRecord = inventoryErrors.find(e => e.id === errorId);
-    if (!errorRecord) return;
-
-    // 1. Update the error record
-    const updatedRecord: InventoryDiscrepancyError = {
-      ...errorRecord,
-      isCorrected: true,
-      correctionAction: action,
-      correctedDate: new Date().toISOString().split('T')[0]
-    };
-
-    setInventoryErrors(prev => {
-      const updated = prev.map(e => e.id === errorId ? updatedRecord : e);
-      persistChanges({ inventoryErrors: updated });
-      return updated;
-    });
-
-    // 2. Adjust stock if required
-    if (action === 'تعديل رصيد المخزن' || action === 'تسوية جردية أرباح وخسائر') {
-      const targetPart = parts.find(p => p.id === errorRecord.partId);
-      if (targetPart) {
-        const adjustedStock = Math.max(0, targetPart.stockQuantity + errorRecord.differenceQty);
-        logStockMovements([{ part: targetPart, qtyDelta: adjustedStock - targetPart.stockQuantity, type: 'adjustment' }]);
-        logAudit('stock.adjust', `تسوية جرد ${targetPart.name}: ${targetPart.stockQuantity} ← ${adjustedStock}`, targetPart.id, adjustedStock - targetPart.stockQuantity);
-        handleUpdatePart({ ...targetPart, stockQuantity: adjustedStock, updatedAt: todayISO() });
+    if (!errorRecord || errorRecord.isCorrected) return;
+    const stocktakeSession = errorRecord.stocktakeSessionId
+      ? stocktakeSessions.find(item => item.id === errorRecord.stocktakeSessionId)
+      : undefined;
+    const verifiedRecountItem = stocktakeSession?.items?.find(item => item.partId === errorRecord.partId);
+    const ownerSelfCount = Boolean(stocktakeSession && effectiveRole === 'مدير عام' && stocktakeSession.createdById === currentUser?.employeeId && verifiedRecountItem?.recountQuantity === undefined);
+    if (errorRecord.stocktakeSessionId && (!stocktakeSession || stocktakeSession.status !== 'reviewed' || !errorRecord.stocktakeReviewedBy)) {
+      window.alert('لا يمكن اعتماد فرق الجرد قبل اكتمال إعادة العد ومراجعة جميع فروقات الجلسة.');
+      return;
+    }
+    if (stocktakeSession) {
+      const recountOperatorId = verifiedRecountItem?.recountedById;
+      const reviewerId = stocktakeSession.reviewedById;
+      const approverId = currentUser?.employeeId;
+      // Small-shop workflow: the manager may review and approve the same
+      // stocktake. Only the employee who performed the recount is barred
+      // from approving the resulting adjustment.
+      const isGeneralManager = effectiveRole === 'مدير عام';
+      if (!approverId || (!recountOperatorId && !ownerSelfCount) || !reviewerId) {
+        window.alert('لا يمكن اعتماد التسوية قبل اكتمال بيانات العد والمراجع والمعتمد، أو تحقق حالة اعتماد المدير العام لجرده بنفسه. لم يتم تعديل المخزون.');
+        return;
+      }
+      if (!isGeneralManager && approverId === recountOperatorId) {
+        window.alert('لا يمكن لمنفذ إعادة العد اعتماد تسوية الجرد بنفسه. يجب أن يعتمدها المدير أو مسؤول آخر.');
+        return;
+      }
+      if (!isGeneralManager && reviewerId === recountOperatorId) {
+        window.alert('بيانات الجرد غير صحيحة: منفذ إعادة العد لا يمكنه مراجعة الجرد واعتماده.');
+        return;
       }
     }
-
-    // 3. Financial adjustment if applicable
-    if (action === 'خصم من أمين المخزن') {
-      const tx: TreasuryTransaction = {
-        id: `TX-ERR-${Date.now()}`,
-        txNumber: uniqueTransactionNumber('TX-E'),
-        date: new Date().toISOString().split('T')[0],
-        time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
-        type: 'قبض',
-        category: 'تسوية خطأ مخزني',
-        amount: Math.abs(errorRecord.estimatedFinancialImpact),
-        paymentMethod: 'نقدي',
-        balanceAfter: treasuryBalance + Math.abs(errorRecord.estimatedFinancialImpact),
-        description: `تسوية خطأ مخزني [خصم من أمين المخزن]: صنف ${errorRecord.partName}`,
-        recordedBy: currentUser?.employeeName || 'مدير النظام'
-      };
-      setTreasury(prev => {
-        const updated = [tx, ...prev];
-        persistChanges({ treasuryTransactions: updated });
-        return updated;
-      });
+    if (stocktakeSession && verifiedRecountItem?.recountQuantity !== undefined && verifiedRecountItem.recountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity === undefined && !(effectiveRole === 'مدير عام' && verifiedRecountItem.resolutionQuantity !== undefined && Boolean(verifiedRecountItem.resolutionReason?.trim()) && verifiedRecountItem.resolvedById && verifiedRecountItem.resolvedAt)) {
+      window.alert('يوجد اختلاف بين العد الأول وإعادة العد. لا يمكن اعتماد التسوية قبل تسجيل عد ثالث مستقل أو قرار حسم موثق من المدير العام.'); return;
     }
+    if (verifiedRecountItem?.thirdRecountQuantity !== undefined && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.countedQuantity && verifiedRecountItem.thirdRecountQuantity !== verifiedRecountItem.recountQuantity && (verifiedRecountItem.resolutionQuantity === undefined || !verifiedRecountItem.resolutionReason?.trim() || !verifiedRecountItem.resolvedById || !verifiedRecountItem.resolvedAt)) {
+      window.alert('العد الثالث لا يحسم الاختلاف؛ يلزم قرار مدير موثق قبل التسوية.'); return;
+    }
+    if (stocktakeSession && !ownerSelfCount && (verifiedRecountItem?.recountQuantity === undefined || !verifiedRecountItem.recountedById)) {
+      window.alert('لا يمكن اعتماد الفرق دون كمية إعادة عد محفوظة ومعرّف منفذها، إلا في حالة اعتماد المدير العام لجرده بنفسه. لم يتم تعديل المخزون.');
+      return;
+    }
+    const approvedPhysicalQuantity = stocktakeSession ? (verifiedRecountItem!.resolutionQuantity ?? verifiedRecountItem!.thirdRecountQuantity ?? verifiedRecountItem!.recountQuantity ?? (ownerSelfCount ? verifiedRecountItem!.countedQuantity : undefined)!) : errorRecord.actualPhysicalStock;
+    if (currentUser && effectiveRole !== 'مدير عام' && !effectivePermissions?.canManageInventory) {
+      window.alert('اعتماد فروقات الجرد متاح للمالك أو الموظف الممنوح صلاحية إدارة المخزون.');
+      return;
+    }
+
+    // Financial and employee-liability settlements must be posted through the
+    // accounting/payroll source workflow; never disguise them as cash receipts.
+    if (action !== 'تعديل رصيد المخزن') {
+      window.alert('التسوية المالية أو تحميل أمين المخزن غير متاحين قبل ربطهما بقيد محاسبي ومستند اعتماد. لم يتم تسجيل أي حركة مالية.');
+      return;
+    }
+
+    const targetPart = parts.find(p => p.id === errorRecord.partId);
+    if (!targetPart) {
+      window.alert('الصنف غير موجود. لم يتم اعتماد فرق الجرد.');
+      return;
+    }
+    // Compare the selected warehouse snapshot, not the global item total.
+    // Any intervening movement in that warehouse invalidates this count.
+    const targetWarehouseId = normalizeWarehouseId(errorRecord.warehouseId);
+    const currentWarehouseStock = availableIn(targetPart.stockQuantity, stockLevels, targetPart.id, targetWarehouseId);
+    const snapshotWarehouseStock = errorRecord.snapshotWarehouseStock ?? errorRecord.systemStock;
+    if (currentWarehouseStock !== snapshotWarehouseStock) {
+      window.alert('رصيد المخزن تغيّر بعد تسجيل الجرد. أعد الجرد قبل اعتماد الفرق؛ لم يتم تعديل أي رصيد.');
+      return;
+    }
+    // For a session-based stocktake, the independently saved recount is the
+    // authoritative physical quantity. Never post the first count by mistake.
+    const approvedDifference = approvedPhysicalQuantity - snapshotWarehouseStock;
+    const adjustedWarehouseStock = currentWarehouseStock + approvedDifference;
+    const adjustedStock = targetPart.stockQuantity + approvedDifference;
+    if (!Number.isFinite(approvedPhysicalQuantity) || approvedPhysicalQuantity < 0
+      || !Number.isFinite(adjustedWarehouseStock) || adjustedWarehouseStock < 0
+      || adjustedWarehouseStock !== approvedPhysicalQuantity
+      || !Number.isFinite(adjustedStock) || adjustedStock < 0) {
+      window.alert('فرق الجرد لا ينتج رصيداً صحيحاً. لم يتم اعتماد التسوية.');
+      return;
+    }
+
+    const now = new Date();
+    const at = now.toISOString();
+    const date = at.slice(0, 10);
+    const updatedPart = { ...targetPart, stockQuantity: adjustedStock, updatedAt: date };
+    const updatedRecord: InventoryDiscrepancyError = {
+      ...errorRecord, actualPhysicalStock: approvedPhysicalQuantity, differenceQty: approvedDifference, estimatedFinancialImpact: Math.abs(approvedDifference) * (targetPart.costPrice || 0), isCorrected: true, correctionAction: action, correctedDate: date, correctedBy: currentUser?.employeeName || 'مدير النظام', stocktakeApprovedBy: currentUser?.employeeName || 'مدير النظام',
+    };
+    const nextParts = parts.map(p => p.id === targetPart.id ? updatedPart : p);
+    const nextErrors = inventoryErrors.map(e => e.id === errorId ? updatedRecord : e);
+    const nextStockLevels = adjustLevel(stockLevels, targetPart.id, targetWarehouseId, approvedDifference);
+    const delta = adjustedStock - targetPart.stockQuantity;
+    const movement: StockMovement = {
+      id: `MOV-STOCKTAKE-${errorRecord.id}`, at, partId: targetPart.id,
+      partNumber: targetPart.partNumber, partName: targetPart.name, type: 'adjustment',
+      qtyDelta: delta, balanceAfter: adjustedStock, refId: errorRecord.id,
+      refNumber: errorRecord.errorNumber, userName: currentUser?.employeeName || 'مدير النظام',
+    };
+    const audit: AuditEntry = {
+      id: `AUD-STOCKTAKE-${errorRecord.id}`, at,
+      userId: currentUser?.employeeId, userName: currentUser?.employeeName || 'مدير النظام',
+      userRole: currentUser?.role, action: 'stock.adjust',
+      entityId: errorRecord.id,
+      summary: `اعتماد فرق جرد ${targetPart.name}: قبل التسوية ${targetPart.stockQuantity}، بعد التسوية ${adjustedStock}، الكمية الفعلية ${approvedPhysicalQuantity}. سبب الحسم: ${verifiedRecountItem?.resolutionReason || errorRecord.notes || 'اعتماد الجرد'}`,
+      amount: delta,
+    };
+    const nextMovements = [movement, ...stockMovements].slice(0, MAX_LOG_ENTRIES);
+    const nextAudit = [audit, ...auditLog].slice(0, MAX_LOG_ENTRIES);
+
+    const relatedErrors = nextErrors.filter(e => e.stocktakeSessionId === errorRecord.stocktakeSessionId);
+    const sessionFullyApproved = Boolean(stocktakeSession && relatedErrors.length > 0 && relatedErrors.every(e => e.isCorrected));
+    const nextSessions = sessionFullyApproved
+      ? stocktakeSessions.map(item => item.id === stocktakeSession!.id ? { ...item, status: 'approved' as const, approvedById: currentUser?.employeeId, approvedByName: currentUser?.employeeName || 'مدير النظام' } : item)
+      : stocktakeSessions;
+    // Persist all stocktake effects together so a partial local write cannot
+    // leave the discrepancy marked corrected while stock remains unchanged.
+    if (!persistChanges({
+      parts: nextParts, inventoryErrors: nextErrors, stockLevels: nextStockLevels,
+      stockMovements: nextMovements, auditLog: nextAudit,
+      ...(sessionFullyApproved ? { stocktakeSessions: nextSessions } : {}),
+    })) {
+      window.alert('تعذر حفظ تسوية الجرد. لم يتم اعتمادها؛ راجع مساحة التخزين وخذ نسخة احتياطية.');
+      return;
+    }
+    setParts(nextParts);
+    setInventoryErrors(nextErrors);
+    setStockLevels(nextStockLevels);
+    setStockMovements(nextMovements);
+    setAuditLog(nextAudit);
+    if (sessionFullyApproved) setStocktakeSessions(nextSessions);
   };
 
   // Add Expense
@@ -2389,6 +2997,7 @@ export default function App() {
       bankLedgerEntryId: requiresSpecificBankAccount(newExp.paymentMethod) ? `expense:${newExp.id}` : undefined,
       recordedBy: currentUser?.employeeName || newExp.recordedBy || 'المحاسب',
     };
+    if (!postAccountingDocument('expense', expense)) return;
     const tx: TreasuryTransaction = {
       id: `TX-EXP-${Date.now()}`,
       txNumber: uniqueTransactionNumber('TX-EX'),
@@ -2563,10 +3172,109 @@ export default function App() {
       };
       return { ok: false, message: messages[result.error] || 'بيانات التحويل غير صالحة.' };
     }
+    if (!postAccountingDocument('bank.transfer', input)) return { ok: false, message: 'تعذر ترحيل التحويل البنكي محاسبياً.' };
     const nextEntries = [...result.entries, ...bankLedgerEntries];
     setBankLedgerEntries(nextEntries);
     persistChanges({ bankLedgerEntries: nextEntries });
     logAudit('bank.transfer', `تحويل بنكي بقيمة ${input.amount} ج.م من ${bankAccounts.find(a => a.id === input.sourceBankAccountId)?.name || ''} إلى ${bankAccounts.find(a => a.id === input.destinationBankAccountId)?.name || ''}`, input.id, input.amount);
+    return { ok: true };
+  };
+
+  const handleTransferFunds = (input: {
+    id: string; date: string; amount: number; sourceMethod: string; destinationMethod: string;
+    sourceBankAccountId?: string; destinationBankAccountId?: string; reference?: string;
+  }): { ok: boolean; message?: string } => {
+    if (!input.id || !Number.isFinite(input.amount) || input.amount <= 0) return { ok: false, message: 'أدخل مبلغاً صحيحاً ورقم حركة صالحاً.' };
+    if (!input.date || !input.sourceMethod || !input.destinationMethod) return { ok: false, message: 'حدد الحساب المصدر والمستلم والتاريخ.' };
+    let sourceRail: ReturnType<typeof paymentAccountOf>, destinationRail: ReturnType<typeof paymentAccountOf>;
+    try {
+      sourceRail = paymentAccountOf(input.sourceMethod);
+      destinationRail = paymentAccountOf(input.destinationMethod);
+    } catch (error) { return { ok: false, message: error instanceof Error ? error.message : 'نوع الحساب غير معروف.' }; }
+    if (sourceRail === 'credit' || destinationRail === 'credit') return { ok: false, message: 'لا يمكن التحويل إلى حساب آجل؛ اختر حساب سيولة.' };
+    if (input.sourceMethod === input.destinationMethod
+      && (sourceRail !== 'bank' || input.sourceBankAccountId === input.destinationBankAccountId)) {
+      return { ok: false, message: 'اختر حسابين مختلفين.' };
+    }
+    const activeBank = (id?: string) => bankAccounts.find(account => account.id === id && account.active);
+    if (sourceRail === 'bank' && !activeBank(input.sourceBankAccountId)) return { ok: false, message: 'اختر حساب البنك المصدر النشط.' };
+    if (destinationRail === 'bank' && !activeBank(input.destinationBankAccountId)) return { ok: false, message: 'اختر حساب البنك المستلم النشط.' };
+    if (treasury.some(tx => tx.referenceId === input.id)
+      || bankLedgerEntries.some(entry => entry.batchId === input.id || entry.id.includes(input.id))) {
+      return { ok: false, message: 'رقم الحركة مسجل من قبل؛ لم يتم تكرار التحويل.' };
+    }
+    const amount = round2(input.amount);
+    const railBalance = (method: string, rail: ReturnType<typeof paymentAccountOf>, bankId?: string): number => {
+      if (rail === 'bank') {
+        const account = activeBank(bankId);
+        return account ? summarizeBankAccount(account, bankLedgerEntries) : 0;
+      }
+      return treasury.reduce((sum, tx) => {
+        let same = false;
+        try {
+          same = paymentAccountOf(tx.paymentMethod) === rail
+            && (rail === 'cash' || (rail === 'wallet' && (method === 'فودافون كاش ومحافظ إلكترونية' || method === 'محفظة إلكترونية')) || tx.paymentMethod === method);
+        } catch { same = false; }
+        return same ? sum + (tx.type === 'قبض' ? tx.amount : -tx.amount) : sum;
+      }, 0);
+    };
+    const sourceBalance = railBalance(input.sourceMethod, sourceRail, input.sourceBankAccountId);
+    if (sourceBalance + 0.005 < amount) {
+      return { ok: false, message: 'الرصيد المتاح في الحساب المصدر غير كافٍ. الرصيد الحالي: ' + sourceBalance.toLocaleString('ar-EG') + ' ج.م' };
+    }
+    const now = new Date();
+    const by = currentUser?.employeeName || 'غير معروف';
+    const nextTreasury: TreasuryTransaction[] = [];
+    const nextBank: BankLedgerEntry[] = [];
+    const makeTreasuryMovement = (method: string, type: 'قبض' | 'صرف', balanceAfter: number, suffix: string): TreasuryTransaction => ({
+      id: 'FIN-TRF:' + input.id + ':' + suffix,
+      txNumber: uniqueTransactionNumber('TX-TRF'),
+      date: input.date,
+      time: now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      type, category: 'تحويل بين الحسابات المالية', amount,
+      paymentMethod: method, balanceAfter: round2(balanceAfter),
+      referenceId: input.id,
+      description: 'تحويل داخلي ' + (type === 'صرف' ? 'صادر إلى ' + input.destinationMethod : 'وارد من ' + input.sourceMethod)
+        + (input.reference ? ' — مرجع: ' + input.reference : ''),
+      recordedBy: by, at: now.toISOString(),
+    });
+    if (sourceRail === 'bank') {
+      const created = createBankMovementEntry({
+        id: 'finance-transfer:' + input.id + ':out', batchId: input.id,
+        bankAccountId: input.sourceBankAccountId!, direction: 'out', amount,
+        date: input.date, reference: input.reference || input.id, description: 'تحويل إلى ' + input.destinationMethod,
+      }, bankAccounts, bankLedgerEntries);
+      if (created.error || !created.entry) return { ok: false, message: 'تعذر إنشاء حركة الصرف من البنك المصدر.' };
+      nextBank.push(created.entry);
+    } else {
+      nextTreasury.push(makeTreasuryMovement(input.sourceMethod, 'صرف', sourceBalance - amount, 'out'));
+    }
+    const destinationBalance = railBalance(input.destinationMethod, destinationRail, input.destinationBankAccountId);
+    if (destinationRail === 'bank') {
+      const created = createBankMovementEntry({
+        id: 'finance-transfer:' + input.id + ':in', batchId: input.id,
+        bankAccountId: input.destinationBankAccountId!, direction: 'in', amount,
+        date: input.date, reference: input.reference || input.id, description: 'تحويل وارد من ' + input.sourceMethod,
+      }, bankAccounts, [...bankLedgerEntries, ...nextBank]);
+      if (created.error || !created.entry) return { ok: false, message: 'تعذر إنشاء حركة الإيداع في البنك المستلم.' };
+      nextBank.push(created.entry);
+    } else {
+      nextTreasury.push(makeTreasuryMovement(input.destinationMethod, 'قبض', destinationBalance + amount, 'in'));
+    }
+    const document = { ...input, amount };
+    if (!postAccountingDocument('finance.account-transfer', document)) return { ok: false, message: 'تم إيقاف التحويل لأن القيد المحاسبي لم يُعتمد.' };
+    const saved = persistChanges({
+      ...(nextTreasury.length ? { treasuryTransactions: [...nextTreasury, ...treasury] } : {}),
+      ...(nextBank.length ? { bankLedgerEntries: [...nextBank, ...bankLedgerEntries] } : {}),
+    });
+    if (!saved) return { ok: false, message: 'تعذر حفظ دفاتر الحركة؛ راجع سجل الأستاذ قبل إعادة المحاولة.' };
+    if (nextTreasury.length) {
+      const updated = [...nextTreasury, ...treasury];
+      setTreasury(updated);
+      nextTreasury.forEach(tx => knownTreasuryIds.current.add(tx.id));
+    }
+    if (nextBank.length) setBankLedgerEntries([...nextBank, ...bankLedgerEntries]);
+    logAudit('bank.transfer', 'تحويل داخلي ' + amount + ' ج.م من ' + input.sourceMethod + ' إلى ' + input.destinationMethod, input.id, amount);
     return { ok: true };
   };
 
@@ -2576,6 +3284,7 @@ export default function App() {
     if (batch.grossAmount > outstanding + 0.005) return { ok: false, message: 'قيمة التسوية أكبر من مستحقات الفيزا غير المسوّاة.' };
     const result = createCardSettlementEntries(batch, bankAccounts, cardSettlements);
     if (result.error) return { ok: false, message: result.error === 'SETTLEMENT_DUPLICATE' ? 'رقم التسوية مسجل من قبل.' : 'بيانات التسوية أو الحساب البنكي غير صالحة.' };
+    if (!postAccountingDocument('bank.card-settlement', batch)) return { ok: false, message: 'تعذر ترحيل تسوية الفيزا محاسبياً.' };
     const nextSettlements = [batch, ...cardSettlements];
     const nextEntries = [...result.entries, ...bankLedgerEntries];
     const nextExpenses: Expense[] = batch.feeAmount > 0 ? [{
@@ -2699,12 +3408,28 @@ export default function App() {
     return (
       <SuperAdminPortal
         isOpen={true}
-        onClose={() => { window.location.replace('/'); }}
+        onClose={() => { fetch('/api/registry?auth=owner', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) }).catch(() => {}).finally(() => window.location.replace('/')); }}
         licenses={licenses}
         activeTenantId={activeTenantId}
-        onUpdateLicenses={(newLicenses) => {
-          setLicenses(newLicenses); saveTenantLicenses(newLicenses);
-          if (getAdminToken()) pushRegistry(newLicenses).then(r => { if (!r.ok) window.alert('تعذر حفظ التراخيص في السحابة: ' + (r.error || '')); });
+        onAuthenticated={async () => {
+          const remote = await fetchRegistry();
+          if (remote && remote.length > 0) { setLicenses(remote as TenantLicense[]); saveTenantLicenses(remote as TenantLicense[]); }
+          else if (remote && remote.length === 0) {
+            const demoKeys = new Set(INITIAL_TENANT_LICENSES.map(l => l.licenseKey.toUpperCase()));
+            const mine = loadTenantLicenses().filter(l => !demoKeys.has(l.licenseKey.toUpperCase()));
+            if (mine.length) { const result = await pushRegistry(mine); if (result.ok) { setLicenses(mine); saveTenantLicenses(mine); } }
+          } else { window.alert('تعذر تحميل سجل المحلات: ' + syncSvc.lastRegistryError); }
+        }}
+        onUpdateLicenses={async (newLicenses) => {
+          // Never report a renewal as successful until the central registry confirms it.
+          const result = await pushRegistry(newLicenses);
+          if (!result.ok) {
+            window.alert('لم يتم حفظ التجديد في سجل التراخيص المركزي: ' + (result.error || 'خطأ غير معروف') + '. لم يتم اعتماد التغيير محلياً.');
+            return;
+          }
+          setLicenses(newLicenses);
+          saveTenantLicenses(newLicenses);
+          window.alert('تم حفظ تحديث الترخيص في السجل المركزي بنجاح.');
         }}
         onSelectTenant={(tenantId) => { setActiveTenantId(tenantId); setActiveTenantIdState(tenantId); window.location.replace('/'); }}
       />
@@ -2776,8 +3501,8 @@ export default function App() {
         onOpenNotifications={() => setShowNotifications(true)}
         onOpenVoiceAssistant={() => setShowVoiceAssistant(true)}
         onOpenDeploymentGuide={() => setShowDeploymentGuide(true)}
-        onOpenInventoryAudit={() => setShowBarcodeStocktake(true)}
-        onOpenInventoryErrors={() => setShowInventoryErrors(true)}
+        onOpenInventoryAudit={() => { if (canUseInventoryFeature) setShowBarcodeStocktake(true); }}
+        onOpenInventoryErrors={() => { if (canUseInventoryFeature) setShowInventoryErrors(true); }}
         onOpenCarModels={() => setShowCarModels(true)}
         onOpenPhotoSharing={() => setShowPhotoSharing(true)}
         onOpenExcelModal={() => setShowExcelModal(true)}
@@ -2831,6 +3556,28 @@ export default function App() {
             onRemoveFromCart={handleRemoveFromCart}
             onClearCart={handleClearCart}
             onCheckoutComplete={handleCreateInvoice}
+            salesDrafts={salesDrafts}
+            resumeSalesDraft={resumeSalesDraft}
+            onSaveSalesDraft={(draft) => {
+              setSalesDrafts(prev => {
+                const updated = [draft, ...prev.filter(item => item.id !== draft.id)];
+                persistChanges({ salesDrafts: updated });
+                return updated;
+              });
+            }}
+            onResumeSalesDraft={(draft) => {
+              setCart(draft.items.map(item => ({ ...item, part: parts.find(part => part.id === item.part.id) || item.part })));
+              setResumeSalesDraft(draft);
+              setCurrentTab('pos');
+            }}
+            onResumeSalesDraftApplied={() => setResumeSalesDraft(null)}
+            onDeleteSalesDraft={(draftId) => {
+              setSalesDrafts(prev => {
+                const updated = prev.filter(item => item.id !== draftId);
+                persistChanges({ salesDrafts: updated });
+                return updated;
+              });
+            }}
             bankAccounts={bankAccounts}
             vatRate={settings.vatRate}
             taxRegistered={settings.taxRegistered}
@@ -2912,6 +3659,8 @@ export default function App() {
             openShiftsCount={openShiftsCount}
             onOpenShift={handleOpenShift}
             onCloseShift={handleCloseShift}
+            onAcceptHandover={handleAcceptShiftHandover}
+            currentUserId={currentUser?.employeeId || ''}
             onToggleRequireShift={handleToggleRequireShift}
           />
         )}
@@ -2931,14 +3680,16 @@ export default function App() {
             employees={employees}
             onDeletePart={handleDeletePart}
             onUpdatePartPrices={handleUpdatePartPrices}
+            onUpdatePart={handleUpdatePart}
+            ownerLicenseKey={activeTenant?.licenseKey || ''}
             onQuickSalePart={(part) => {
               handleAddToCart(part);
               setCurrentTab('pos');
             }}
             onOpenPhotoSharing={() => setShowPhotoSharing(true)}
             onOpenExcelModal={() => setShowExcelModal(true)}
-            onOpenInventoryErrors={() => setShowInventoryErrors(true)}
-            onOpenBarcodeStocktake={() => setShowBarcodeStocktake(true)}
+            onOpenInventoryErrors={() => { if (canUseInventoryFeature) setShowInventoryErrors(true); }}
+            onOpenBarcodeStocktake={() => { if (canUseInventoryFeature) setShowBarcodeStocktake(true); }}
           />
         )}
 
@@ -2961,12 +3712,16 @@ export default function App() {
             carBrands={carBrands.filter(b => b !== GENERAL_BRAND)}
             purchaseInvoices={purchaseInvoices}
             purchaseReturns={purchaseReturns}
+            purchaseRequisitions={purchaseRequisitions}
+            onUpdatePurchaseRequisition={handleUpdatePurchaseRequisition}
             suppliers={suppliers}
             warehouses={warehouses}
             serialUnits={serialUnits}
             parts={parts}
             treasuryBalance={treasuryBalance}
             onAddPurchaseInvoice={handleAddPurchaseInvoice}
+            onReceivePurchaseInvoice={handleReceivePurchaseInvoice}
+            onCancelPendingPurchaseInvoice={handleCancelPendingPurchaseInvoice}
             bankAccounts={bankAccounts}
             onPurchaseReturn={handleAddPurchaseReturn}
             onDeletePurchaseReturn={handleDeletePurchaseReturn}
@@ -2991,6 +3746,31 @@ export default function App() {
             canAdjustLoyalty={effectiveRole === 'مدير عام'}
             loyaltyEntries={loyaltyLedger}
             onAdjustLoyalty={handleAdjustLoyalty}
+            onUpdateCustomer={(updatedCustomer: Customer) => {
+              const previous = customers.find(c => c.id === updatedCustomer.id);
+              if (!previous) return;
+              logAudit('customer.update', `تعديل بيانات العميل/الورشة: ${previous.name} ← ${updatedCustomer.name}`, updatedCustomer.id);
+              setCustomers(prev => {
+                const updated = prev.map(c => c.id === updatedCustomer.id ? { ...c, name: updatedCustomer.name, phone: updatedCustomer.phone, type: updatedCustomer.type, creditLimit: updatedCustomer.creditLimit } : c);
+                persistChanges({ customers: updated });
+                return updated;
+              });
+            }}
+            onArchiveCustomer={(customerId: string) => {
+              const customer = customers.find(c => c.id === customerId);
+              if (!customer) return;
+              if (customer.balance > 0.005 || (customer.chequesPending ?? 0) > 0.005) {
+                window.alert('لا يمكن حذف الحساب لوجود مديونية أو شيكات تحت التحصيل. قم بتسوية الرصيد أولاً.');
+                return;
+              }
+              if (!window.confirm(`تأكيد حذف/أرشفة «${customer.name}»؟ سيتم إخفاء الحساب من البيع مع الاحتفاظ بالفواتير والسجلات السابقة.`)) return;
+              logAudit('customer.archive', `أرشفة حساب العميل/الورشة: ${customer.name}`, customerId);
+              setCustomers(prev => {
+                const updated = prev.map(c => c.id === customerId ? { ...c, isArchived: true } : c);
+                persistChanges({ customers: updated });
+                return updated;
+              });
+            }}
             onUpdateCreditLimit={(customerId: string, limit: number) => {
               const cust = customers.find(c => c.id === customerId);
               logAudit('customer.credit_limit', `حد ائتمان ${cust?.name || customerId}: ${limit > 0 ? limit + ' ج.م' : 'غير محدود'}`, customerId, limit);
@@ -3013,6 +3793,12 @@ export default function App() {
               const collectedAt = new Date();
               const collectedDate = todayISO();
               const collectedTime = collectedAt.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+              const customerReceipt: CustomerPayment = {
+                id: receiptNumber, receiptNumber, customerId, customerName: cust.name,
+                amount, paymentDate: collectedDate, paymentMethod,
+                treasuryTarget: bankAccountId || 'cash', recordedBy: currentUser?.employeeName || 'الكاشير',
+              };
+              if (!postAccountingDocument('customer.receipt', customerReceipt)) return;
               // Allocate collections to this customer's oldest open credit invoices (FIFO).
               setInvoices(prev => {
                 let remaining = amount;
@@ -3113,59 +3899,76 @@ export default function App() {
               });
             }}
             onSettleSupplierPayment={(supplierId, amount, paymentDate, paymentMethod, _treasurySource, notes, scheduleId, bankAccountId) => {
+              const reject = (message: string) => { window.alert(message); return false; };
               const supplier = suppliers.find(s => s.id === supplierId);
               const schedule = scheduleId ? supplierPaymentSchedules.find(x => x.id === scheduleId) : undefined;
-              if (scheduleId && (!schedule || schedule.status !== 'scheduled' || supplierPayments.some(p => p.scheduleId === scheduleId && p.amount >= schedule.amount - schedule.amountPaid))) return;
-              if (!supplier || !Number.isFinite(amount) || amount <= 0 || (schedule && amount > schedule.amount - schedule.amountPaid)) return;
+              if (!supplier || !Number.isFinite(amount) || amount <= 0) return reject('بيانات السداد غير صحيحة.');
+              const scheduleState = schedule ? getSupplierSchedulePaymentState(schedule, supplierPayments) : undefined;
+              if (scheduleId && (!schedule || !scheduleState || scheduleState.status === 'cancelled' || scheduleState.status === 'paid')) {
+                return reject('هذا القسط ملغى أو تم سداده بالفعل.');
+              }
+              // Accept an amount above this installment: close the installment and
+              // let the supplier's remaining debt/store-credit calculation absorb the excess.
+
               const stamp = Date.now();
-              const paymentId = `SP-${stamp}-${Math.random().toString(36).slice(2,7)}`;
-              const txId = `TX-SUPP-${stamp}-${Math.random().toString(36).slice(2,7)}`;
+              const paymentId = 'SP-' + stamp + '-' + Math.random().toString(36).slice(2,7);
+              const txId = 'TX-SUPP-' + stamp + '-' + Math.random().toString(36).slice(2,7);
+              let bankPostingEntry: (typeof bankLedgerEntries)[number] | undefined;
               if (requiresSpecificBankAccount(paymentMethod)) {
                 const posting = createBankMovementEntry({
-                  id: `supplier-payment:${paymentId}`, batchId: paymentId, bankAccountId: bankAccountId || '',
+                  id: 'supplier-payment:' + paymentId, batchId: paymentId, bankAccountId: bankAccountId || '',
                   direction: 'out', amount, date: paymentDate, reference: paymentId,
-                  description: `سداد مورد ${supplier.name}`,
+                  description: 'سداد مورد ' + supplier.name,
                 }, bankAccounts, bankLedgerEntries);
-                if (posting.error || !posting.entry) { window.alert('اختر حساباً بنكياً نشطاً قبل اعتماد السداد.'); return; }
+                if (posting.error || !posting.entry) return reject('اختر حساباً بنكياً نشطاً قبل اعتماد السداد.');
+                bankPostingEntry = posting.entry;
               }
+
               const debt = supplier.deferredDebt ?? supplier.balance ?? 0;
               const newDebt = Math.max(0, debt - amount);
               const overpaid = Math.max(0, amount - debt);
-              const updatedSuppliers = suppliers.map(s => s.id === supplierId ? { ...s, balance: newDebt, deferredDebt: newDebt, storeCredit: (s.storeCredit || 0) + overpaid, totalPaid: (s.totalPaid || 0) + amount, lastPaymentDate: paymentDate } : s);
-              const paymentRecord: import('./types/autoParts').SupplierPayment = { id: paymentId, paymentNumber: paymentId.slice(-6), supplierId, supplierName: supplier.name, amount, paymentDate, paymentMethod, treasurySource: _treasurySource, bankAccountId, notes, recordedBy: currentUser?.employeeName || 'مسؤول المشتريات', scheduleId };
-              const tx: TreasuryTransaction = { id: txId, txNumber: uniqueTransactionNumber('TX-S'), date: paymentDate, time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), type: 'صرف', category: 'سداد دفعة لمورد', amount, paymentMethod: paymentMethod as PaymentMethod, balanceAfter: treasuryBalance - amount, referenceId: paymentId, bankAccountId, description: `سداد مورد #${supplierId}: ${notes}`, recordedBy: currentUser?.employeeName || 'مسؤول المشتريات' };
+              const updatedSuppliers = suppliers.map(s => s.id === supplierId
+                ? { ...s, balance: newDebt, deferredDebt: newDebt, storeCredit: (s.storeCredit || 0) + overpaid, totalPaid: (s.totalPaid || 0) + amount, lastPaymentDate: paymentDate }
+                : s);
+              const payableApplied = Math.min(amount, Math.max(0, debt));
+              const paymentRecord: SupplierPayment = {
+                id: paymentId, paymentNumber: paymentId.slice(-6), supplierId, supplierName: supplier.name,
+                amount, payableApplied, paymentDate, paymentMethod, treasurySource: _treasurySource, bankAccountId, notes,
+                recordedBy: currentUser?.employeeName || 'مسؤول المشتريات', scheduleId,
+              };
+              if (!postAccountingDocument('supplier.payment', paymentRecord)) return reject('تعذر ترحيل سداد المورد محاسبياً؛ لم يتم اعتماد السداد.');
+              const tx: TreasuryTransaction = {
+                id: txId, txNumber: uniqueTransactionNumber('TX-S'), date: paymentDate,
+                time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+                type: 'صرف', category: 'سداد دفعة لمورد', amount, paymentMethod: paymentMethod as PaymentMethod,
+                balanceAfter: treasuryBalance - amount, referenceId: paymentId,
+                bankAccountId, description: 'سداد مورد #' + supplierId + ': ' + notes,
+                recordedBy: currentUser?.employeeName || 'مسؤول المشتريات',
+              };
               const updatedPayments = [paymentRecord, ...supplierPayments];
               const updatedTreasury = [tx, ...treasury];
-              setSuppliers(updatedSuppliers); persistChanges({ suppliers: updatedSuppliers });
-              setSupplierPayments(updatedPayments); persistChanges({ supplierPayments: updatedPayments });
-              setTreasury(updatedTreasury); persistChanges({ treasuryTransactions: updatedTreasury });
-              if (requiresSpecificBankAccount(paymentMethod)) {
-                const posting = createBankMovementEntry({
-                  id: `supplier-payment:${paymentId}`, batchId: paymentId, bankAccountId: bankAccountId || '',
-                  direction: 'out', amount, date: paymentDate, reference: paymentId,
-                  description: `سداد مورد ${supplier.name}`,
-                }, bankAccounts, bankLedgerEntries);
-                if (posting.entry) {
-                  const nextBankEntries = [posting.entry, ...bankLedgerEntries];
-                  setBankLedgerEntries(nextBankEntries); persistChanges({ bankLedgerEntries: nextBankEntries });
-                }
-              }
-              if (schedule) {
-                const paid = Math.min(schedule.amount, schedule.amountPaid + amount);
-                const nextStatus: import('./types/autoParts').SupplierPaymentSchedule['status'] = paid >= schedule.amount ? 'paid' : 'scheduled';
-                const updatedSchedules = supplierPaymentSchedules.map(item =>
-                  item.id === schedule.id
-                    ? Object.assign({}, item, {
-                        amountPaid: paid,
-                        status: nextStatus,
-                        paymentId,
-                        treasuryTransactionId: txId,
-                        updatedAt: new Date().toISOString(),
-                      })
-                    : item
-                );
-                setSupplierPaymentSchedules(updatedSchedules); persistChanges({ supplierPaymentSchedules: updatedSchedules });
-              }
+              const updatedBankEntries = bankPostingEntry ? [bankPostingEntry, ...bankLedgerEntries] : bankLedgerEntries;
+              const updatedSchedules = schedule
+                ? supplierPaymentSchedules.map(item => item.id === schedule.id
+                    ? (applySupplierSchedulePayment(item, supplierPayments, amount, paymentId, txId, new Date().toISOString()) || item)
+                    : item)
+                : supplierPaymentSchedules;
+
+              const saved = persistChanges({
+                suppliers: updatedSuppliers,
+                supplierPayments: updatedPayments,
+                treasuryTransactions: updatedTreasury,
+                ...(schedule ? { supplierPaymentSchedules: updatedSchedules } : {}),
+                ...(bankPostingEntry ? { bankLedgerEntries: updatedBankEntries } : {}),
+              });
+              if (!saved) return reject('تعذّر حفظ السداد محلياً. لم يتم اعتماد العملية؛ حاول مرة أخرى بعد التأكد من مساحة الجهاز.');
+
+              setSuppliers(updatedSuppliers);
+              setSupplierPayments(updatedPayments);
+              setTreasury(updatedTreasury);
+              if (schedule) setSupplierPaymentSchedules(updatedSchedules);
+              if (bankPostingEntry) setBankLedgerEntries(updatedBankEntries);
+              return true;
             }}
           />
         )}
@@ -3197,9 +4000,77 @@ export default function App() {
             bankLedgerEntries={bankLedgerEntries}
             openingBalances={openingBalances}
             canManageOpeningBalances={canManageCapital}
+            accountingTenantId={activeTenant?.tenantId || ''}
+            accountingLicenseKey={activeTenant?.licenseKey || ''}
+            accountingBranchId="MAIN"
+            accountingAccounts={accountingAccounts}
+            accountingPeriods={accountingPeriods}
+            accountingJournalEntries={accountingJournalEntries}
+            canManageAccounting={effectiveRole === 'مدير عام' || Boolean(effectivePermissions?.canPostAccountingJournal)}
+            onSaveAccounting={(updates) => {
+              if (!activeTenant?.tenantId) return false;
+              const saved = persistChanges({
+                ...(updates.accounts ? { accountingAccounts: updates.accounts } : {}),
+                ...(updates.periods ? { accountingPeriods: updates.periods } : {}),
+                ...(updates.entries ? { accountingJournalEntries: updates.entries } : {}),
+              });
+              if (!saved) return false;
+              if (updates.accounts) setAccountingAccounts(updates.accounts);
+              if (updates.periods) setAccountingPeriods(updates.periods);
+              if (updates.entries) setAccountingJournalEntries(updates.entries);
+              return true;
+            }}
             currentUserName={currentUser?.employeeName || 'المدير العام'}
             onApproveOpeningBalances={(record: OpeningBalanceRecord) => {
-              if (!canManageCapital || openingBalances.length) return false;
+              if (!canManageCapital) return false;
+              const alreadyApproved = openingBalances.find(item => item.status === 'approved');
+              if (alreadyApproved) {
+                if (alreadyApproved.id !== record.id) { window.alert('يوجد سجل افتتاحي معتمد مختلف. تم إيقاف الإصلاح لحماية البيانات.'); return false; }
+                const accountingContext = { tenantId: activeTenant.tenantId, branchId: 'MAIN', currency: 'EGP' };
+                const defaults = createDefaultChartOfAccounts(accountingContext);
+                const accounts = [...accountingAccounts];
+                const ensure = (systemKey: string, code: string, name: string, type: 'asset' | 'liability' | 'equity', normalBalance: 'debit' | 'credit') => {
+                  const found = accounts.find(x => x.tenantId === accountingContext.tenantId && x.branchId === accountingContext.branchId && x.currency.toUpperCase() === 'EGP' && x.systemKey === systemKey)
+                    || defaults.find(x => x.systemKey === systemKey);
+                  if (found) { if (!accounts.some(x => x.id === found.id)) accounts.push(found); return found.id; }
+                  const created = { ...accountingContext, id: accountingContext.tenantId + ':MAIN:' + systemKey, code, name, type, normalBalance, systemKey, active: true };
+                  accounts.push(created); return created.id;
+                };
+                const summary = summarizeOpeningBalances(record);
+                const lines: Array<{accountId:string;debit:number;credit:number;description?:string}> = [];
+                const add = (id:string, amount:number, side:'debit'|'credit', description:string) => { const value=roundCurrency(amount); if(value>0) lines.push({accountId:id,debit:side==='debit'?value:0,credit:side==='credit'?value:0,description}); };
+                const mappings: Record<string,{key:string;code:string;name:string;type:'asset'|'liability'}> = {
+                  inventory:{key:'inventory',code:'1200',name:'المخزون',type:'asset'}, cash:{key:'cash',code:'1000',name:'الخزينة',type:'asset'},
+                  wallet:{key:'wallet',code:'1021',name:'المحافظ الإلكترونية',type:'asset'}, fixed_asset:{key:'fixed-assets',code:'1301',name:'الأصول الثابتة',type:'asset'},
+                  prepaid:{key:'prepaid-expenses',code:'1401',name:'مصروفات وتأمينات مقدمة',type:'asset'}, customer_receivable:{key:'receivables',code:'1100',name:'العملاء',type:'asset'},
+                  other_asset:{key:'other-opening-assets',code:'1450',name:'أصول افتتاحية أخرى',type:'asset'}, supplier_payable:{key:'payables',code:'2000',name:'الموردون',type:'liability'},
+                  loan:{key:'opening-loans',code:'2101',name:'قروض والتزامات تمويلية',type:'liability'}, other_liability:{key:'other-opening-liabilities',code:'2201',name:'التزامات افتتاحية أخرى',type:'liability'}
+                };
+                for (const [category, config] of Object.entries(mappings)) {
+                  const amount=record.lines.filter(line=>line.category===category).reduce((sum,line)=>sum+line.amount,0);
+                  add(ensure(config.key,config.code,config.name,config.type,config.type==='asset'?'debit':'credit'),amount,config.type==='asset'?'debit':'credit','رصيد افتتاحي: '+config.name);
+                }
+                const bankTotals=new Map<string,number>();
+                record.lines.filter(line=>line.category==='bank'&&line.bankAccountId).forEach(line=>bankTotals.set(line.bankAccountId!, (bankTotals.get(line.bankAccountId!)||0)+line.amount));
+                for(const [bankId,amount] of bankTotals){const bank=bankAccounts.find(x=>x.id===bankId);if(!bank){window.alert('حساب بنكي غير موجود؛ لم يتم الإصلاح.');return false;}add(ensure('bank:'+bankId,'101-'+String(bankAccounts.indexOf(bank)+1).padStart(3,'0'),'البنك — '+bank.name,'asset','debit'),amount,'debit','رصيد افتتاحي بالبنك — '+bank.name);}
+                add(ensure('partner-current-receivable','1150','جاري الشركاء - مستحق للشركة','asset','debit'),summary.partnerCurrentAccountReceivable,'debit','جاري الشركاء المدين افتتاحيًا');
+                add(ensure('partner-current-account','2010','جاري الشركاء - مستحق للشركاء','liability','credit'),summary.partnerCurrentAccountPayable,'credit','جاري الشركاء الدائن افتتاحيًا');
+                add(ensure('capital','3000','رأس المال','equity','credit'),summary.partnerCapital,'credit','رأس المال التاريخي للشركاء');
+                const retained=ensure('retained-earnings','3100','أرباح وخسائر متراكمة افتتاحية غير مفصلة','equity','credit');
+                if(summary.openingEquityAdjustment>=0)add(retained,summary.openingEquityAdjustment,'credit','فائض افتتاحي غير مفصل');
+                else add(retained,Math.abs(summary.openingEquityAdjustment),'debit','عجز افتتاحي غير مفصل');
+                const periods=ensureAccountingPeriodForDocument(accountingContext,record.cutoverDate,accountingPeriods);
+                const period=periods.find(x=>x.tenantId===accountingContext.tenantId&&x.branchId==='MAIN'&&x.currency.toUpperCase()==='EGP'&&x.startDate<=record.cutoverDate&&x.endDate>=record.cutoverDate&&x.status==='open');
+                if(!period){window.alert('لا توجد فترة محاسبية مفتوحة بتاريخ القطع. لم يتم الإصلاح.');return false;}
+                const journal=createOpeningBalanceEntry({...accountingContext,batchId:record.id,activationDate:record.cutoverDate,date:record.cutoverDate,periodId:period.id,memo:'قيد افتتاحي مستدرك للسجل المعتمد — '+record.cutoverDate,lines,reconciliation:(['cash','banks','inventory','receivables','payables','partnerCurrentAccounts','equity'] as const).map(category=>({category,status:'matched' as const,evidenceRef:record.id+':'+category})),createdAt:new Date().toISOString(),createdBy:currentUser.employeeName},accounts,periods,accountingJournalEntries);
+                if(!journal.entry){window.alert(journal.error==='DUPLICATE_POSTING'?'يوجد قيد افتتاحي بالفعل؛ لم يتم إنشاء نسخة أخرى.':'تعذر إنشاء القيد الافتتاحي: '+journal.error);return false;}
+                const entries=[...accountingJournalEntries,journal.entry];
+                if(!persistChanges({accountingAccounts:accounts,accountingPeriods:periods,accountingJournalEntries:entries,auditLog:[{id:record.id+':JOURNAL-REPAIR:'+Date.now(),at:new Date().toISOString(),userId:currentUser.employeeId,userName:currentUser.employeeName,userRole:currentUser.role,action:'capital.opening.create',entityId:record.id,summary:'استدراك قيد افتتاحي مفقود دون إعادة اعتماد الأرصدة',amount:summary.assets},...auditLog]})){window.alert('فشل حفظ القيد المستدرك؛ لم يتم اعتماد الإصلاح.');return false;}
+                setAccountingAccounts(accounts);setAccountingPeriods(periods);setAccountingJournalEntries(entries);
+                setAuditLog([{id:record.id+':JOURNAL-REPAIR:'+Date.now(),at:new Date().toISOString(),userId:currentUser.employeeId,userName:currentUser.employeeName,userRole:currentUser.role,action:'capital.opening.create',entityId:record.id,summary:'استدراك قيد افتتاحي مفقود دون إعادة اعتماد الأرصدة',amount:summary.assets},...auditLog]);
+                window.alert('تم استدراك القيد الافتتاحي مرة واحدة دون إعادة تحميل المخزون أو الخزينة أو أرصدة العملاء والموردين.');
+                return true;
+              }
               const nextParts = parts.map(part => {
                 const rows = record.lines.filter(line => line.category === 'inventory' && line.partId === part.id);
                 if (!rows.length) return part;
@@ -3234,14 +4105,85 @@ export default function App() {
               const nextMovements = [...movements, ...stockMovements];
               const audit: AuditEntry = { id: record.id + ':AUDIT', at: record.approvedAt || new Date().toISOString(), userId: currentUser.employeeId, userName: currentUser.employeeName, userRole: currentUser.role, action: 'capital.opening.create', entityId: record.id, summary: 'اعتماد الأرصدة الافتتاحية بتاريخ ' + record.cutoverDate, amount: record.originalCapital };
               const nextAudit = [audit, ...auditLog];
+              // Create one immutable, idempotent opening journal in the same approval transaction.
+              const accountingContext = { tenantId: activeTenant.tenantId, branchId: 'MAIN', currency: 'EGP' };
+              const defaultAccounts = createDefaultChartOfAccounts(accountingContext);
+              const mergedAccounts = [...accountingAccounts];
+              const ensureAccount = (systemKey: string, code: string, name: string, type: 'asset' | 'liability' | 'equity', normalBalance: 'debit' | 'credit') => {
+                const found = mergedAccounts.find(account => account.tenantId === accountingContext.tenantId && account.branchId === accountingContext.branchId && account.systemKey === systemKey)
+                  || defaultAccounts.find(account => account.systemKey === systemKey);
+                if (found) {
+                  if (!mergedAccounts.some(account => account.id === found.id)) mergedAccounts.push(found);
+                  return found.id;
+                }
+                const account = { ...accountingContext, id: accountingContext.tenantId + ':' + accountingContext.branchId + ':' + systemKey,
+                  code, name, type, normalBalance, systemKey, active: true };
+                mergedAccounts.push(account);
+                return account.id;
+              };
+              const systemKeys: Record<string, { key: string; code: string; name: string; type: 'asset' | 'liability'; normal: 'debit' | 'credit' }> = {
+                inventory: { key: 'inventory', code: '1200', name: 'المخزون', type: 'asset', normal: 'debit' },
+                cash: { key: 'cash', code: '1000', name: 'الخزينة', type: 'asset', normal: 'debit' },
+                wallet: { key: 'wallet', code: '1021', name: 'المحافظ الإلكترونية', type: 'asset', normal: 'debit' },
+                fixed_asset: { key: 'fixed-assets', code: '1300', name: 'الأصول الثابتة', type: 'asset', normal: 'debit' },
+                prepaid: { key: 'prepaid-expenses', code: '1400', name: 'مصروفات وتأمينات مقدمة', type: 'asset', normal: 'debit' },
+                customer_receivable: { key: 'receivables', code: '1100', name: 'العملاء', type: 'asset', normal: 'debit' },
+                other_asset: { key: 'other-opening-assets', code: '1450', name: 'أصول افتتاحية أخرى', type: 'asset', normal: 'debit' },
+                supplier_payable: { key: 'payables', code: '2000', name: 'الموردون', type: 'liability', normal: 'credit' },
+                loan: { key: 'opening-loans', code: '2100', name: 'قروض والتزامات تمويلية', type: 'liability', normal: 'credit' },
+                other_liability: { key: 'other-opening-liabilities', code: '2200', name: 'التزامات افتتاحية أخرى', type: 'liability', normal: 'credit' },
+              };
+              const summary = summarizeOpeningBalances(record);
+              const journalLines: Array<{ accountId: string; debit: number; credit: number; description?: string }> = [];
+              const addLine = (accountId: string, amount: number, side: 'debit' | 'credit', description: string) => {
+                const value = roundCurrency(amount);
+                if (value > 0) journalLines.push({ accountId, debit: side === 'debit' ? value : 0, credit: side === 'credit' ? value : 0, description });
+              };
+              for (const [category, config] of Object.entries(systemKeys)) {
+                const amount = record.lines.filter(line => line.category === category).reduce((sum, line) => sum + line.amount, 0);
+                if (config.type === 'asset') addLine(ensureAccount(config.key, config.code, config.name, 'asset', 'debit'), amount, 'debit', 'رصيد افتتاحي: ' + config.name);
+                else addLine(ensureAccount(config.key, config.code, config.name, 'liability', 'credit'), amount, 'credit', 'رصيد افتتاحي: ' + config.name);
+              }
+              const openingBankTotals = new Map<string, number>();
+              record.lines.filter(line => line.category === 'bank' && line.bankAccountId).forEach(line => openingBankTotals.set(line.bankAccountId!, (openingBankTotals.get(line.bankAccountId!) || 0) + line.amount));
+              for (const [bankId, amount] of openingBankTotals) {
+                const bank = bankAccounts.find(item => item.id === bankId);
+                if (!bank) { window.alert('تعذر اعتماد القيد: الحساب البنكي المرتبط بالرصيد الافتتاحي غير موجود.'); return false; }
+                const bankAccountId = ensureAccount('bank:' + bankId, '101-' + String(Math.max(1, bankAccounts.indexOf(bank) + 1)).padStart(3, '0'), 'البنك — ' + bank.name, 'asset', 'debit');
+                addLine(bankAccountId, amount, 'debit', 'رصيد افتتاحي بالبنك — ' + bank.name);
+              }
+              const partnerCurrentAsset = ensureAccount('partner-current-receivable', '1150', 'جاري الشركاء - مستحق للشركة', 'asset', 'debit');
+              const partnerCurrentLiability = ensureAccount('partner-current-account', '2010', 'جاري الشركاء - مستحق للشركاء', 'liability', 'credit');
+              addLine(partnerCurrentAsset, summary.partnerCurrentAccountReceivable, 'debit', 'جاري الشركاء المدين افتتاحيًا');
+              addLine(partnerCurrentLiability, summary.partnerCurrentAccountPayable, 'credit', 'جاري الشركاء الدائن افتتاحيًا');
+              const capitalAccount = ensureAccount('capital', '3000', 'رأس المال', 'equity', 'credit');
+              const retainedAccount = ensureAccount('retained-earnings', '3100', 'أرباح وخسائر متراكمة افتتاحية غير مفصلة', 'equity', 'credit');
+              addLine(capitalAccount, summary.partnerCapital, 'credit', 'رأس المال التاريخي للشركاء');
+              if (summary.openingEquityAdjustment >= 0) addLine(retainedAccount, summary.openingEquityAdjustment, 'credit', 'فائض افتتاحي غير مفصل');
+              else addLine(retainedAccount, Math.abs(summary.openingEquityAdjustment), 'debit', 'عجز افتتاحي غير مفصل');
+              const openingPeriods = ensureAccountingPeriodForDocument(accountingContext, record.cutoverDate, accountingPeriods);
+              const openingPeriod = openingPeriods.find(period => period.tenantId === accountingContext.tenantId && period.branchId === accountingContext.branchId && period.currency.toUpperCase() === 'EGP' && period.startDate <= record.cutoverDate && period.endDate >= record.cutoverDate && period.status === 'open');
+              if (!openingPeriod) { window.alert('تعذر اعتماد القيد الافتتاحي: لا توجد فترة محاسبية مفتوحة بتاريخ بداية MALVIA.'); return false; }
+              const openingJournal = createOpeningBalanceEntry({
+                ...accountingContext, batchId: record.id, activationDate: record.cutoverDate, date: record.cutoverDate,
+                periodId: openingPeriod.id, memo: 'القيد الافتتاحي عند بدء MALVIA — ' + record.cutoverDate,
+                lines: journalLines,
+                reconciliation: (['cash','banks','inventory','receivables','payables','partnerCurrentAccounts','equity'] as const).map(category => ({ category, status: 'matched' as const, evidenceRef: record.id + ':' + category })),
+                createdAt: record.approvedAt || new Date().toISOString(), createdBy: currentUser.employeeName,
+              }, mergedAccounts, openingPeriods, accountingJournalEntries);
+              if (!openingJournal.entry) { window.alert('تعذر إنشاء القيد الافتتاحي: ' + openingJournal.error); return false; }
+              const nextJournalEntries = [...accountingJournalEntries, openingJournal.entry];
+              const persistOpening = persistChanges({ parts: nextParts, stockMovements: nextMovements, treasuryTransactions: nextTreasury, bankAccounts: nextBanks, partners: nextPartners, customers: nextCustomers, suppliers: nextSuppliers, openingBalances: [record], auditLog: nextAudit, accountingAccounts: mergedAccounts, accountingPeriods: openingPeriods, accountingJournalEntries: nextJournalEntries });
+              if (!persistOpening) { window.alert('فشل حفظ اعتماد الأرصدة والقيد الافتتاحي. لم يتم اعتماد العملية.'); return false; }
+              setAccountingAccounts(mergedAccounts); setAccountingPeriods(openingPeriods); setAccountingJournalEntries(nextJournalEntries);
               setParts(nextParts); setStockMovements(nextMovements); setTreasury(nextTreasury); setBankAccounts(nextBanks); setPartners(nextPartners); setCustomers(nextCustomers); setSuppliers(nextSuppliers); setOpeningBalances([record]); setAuditLog(nextAudit);
-              persistChanges({ parts: nextParts, stockMovements: nextMovements, treasuryTransactions: nextTreasury, bankAccounts: nextBanks, partners: nextPartners, customers: nextCustomers, suppliers: nextSuppliers, openingBalances: [record], auditLog: nextAudit });
               return true;
             }}
             outstandingVisaBalance={Math.max(0, summarizeTreasury(treasury).accounts.find(a => a.key === 'visa')?.balance || 0)}
             onAddBankAccount={handleAddBankAccount}
             onSettleVisa={handleSettleVisa}
             onTransferBank={handleBankTransfer}
+            onTransferFunds={handleTransferFunds}
             canManageExpenses={currentUser?.role === 'مدير عام' || Boolean(effectivePermissions?.canManageExpenses || effectivePermissions?.canManageTreasury)}
             canManageTreasury={effectiveRole === 'مدير عام' || effectiveRole === 'محاسب مالي' || Boolean(effectivePermissions?.canManageTreasury)}
             canManagePartners={canManageCapital}
@@ -3333,6 +4275,7 @@ export default function App() {
               };
               // Persist the same canonical optional bank-account value used by the paired treasury entry.
               const normalizedRecord = { ...record, partnerName: target.name, bankAccountId: isBank ? record.bankAccountId : undefined };
+              if (!postAccountingDocument('partner.current-account', normalizedRecord)) return false;
               const nextCurrentAccount = [normalizedRecord, ...partnerCurrentAccountTransactions];
               const nextTreasury = [tx, ...treasury];
               const nextBankEntries = bankEntry ? [bankEntry, ...bankLedgerEntries] : bankLedgerEntries;
@@ -3591,6 +4534,7 @@ export default function App() {
               invoices,
               salesReturns,
               purchaseInvoices,
+              purchaseReturns,
               parts,
               customers,
               suppliers,
@@ -3625,6 +4569,15 @@ export default function App() {
             settings={settings}
             employees={employees}
             activeLicense={activeTenant}
+            isGeneralManager={effectiveRole === 'مدير عام'}
+            canAccessDataIntegrity={effectiveRole === 'مدير عام' || Boolean(effectivePermissions?.canPostAccountingJournal)}
+            integrityData={{
+              invoices, purchaseInvoices, salesReturns, purchaseReturns, treasury,
+              bankAccounts, bankLedgerEntries, accountingJournalEntries, stockMovements,
+              parts, supplierPayments, expenses, cheques, openingBalances,
+              accountingAccounts, accountingPeriods,
+              accountingContext: { tenantId: activeTenant?.tenantId || '', branchId: 'MAIN', currency: 'EGP' },
+            }}
             onUpdateSettings={(newSettings: ShopSettings) => {
               const merged = { ...newSettings, carBrands: settings.carBrands ?? newSettings.carBrands };
               setSettings(merged);
@@ -3669,25 +4622,40 @@ export default function App() {
       {/* ===================== MODALS ===================== */}
 
       {/* 1. Inventory Errors & Discrepancies Modal */}
-      {showInventoryErrors && (
+      {canUseInventoryFeature && showInventoryErrors && (
         <InventoryErrorsModal
           isOpen={showInventoryErrors}
           onClose={() => setShowInventoryErrors(false)}
           parts={parts}
           errors={inventoryErrors}
+          stocktakeSessions={stocktakeSessions}
+          currentEmployeeId={currentUser?.employeeId || ''}
+          currentEmployeeName={currentUser?.employeeName || 'المستخدم الحالي'}
+          onRecordRecount={handleRecordStocktakeRecount}
+          onRecordThirdRecount={handleRecordThirdStocktakeCount}
+          onResolveDifference={handleResolveStocktakeDifference}
+          canManageStocktake={effectiveRole === 'مدير عام' || Boolean(effectivePermissions?.canManageInventory)}
+          isGeneralManager={effectiveRole === 'مدير عام'}
           onAddError={handleAddInventoryError}
           onCorrectError={handleCorrectInventoryError}
+          onReviewError={handleReviewInventoryError}
           onDeleteError={handleDeleteInventoryError}
         />
       )}
 
       {/* 1b. جرد بالباركود */}
-      {showBarcodeStocktake && (
+      {canUseInventoryFeature && showBarcodeStocktake && (
         <BarcodeStocktakeModal
           isOpen={showBarcodeStocktake}
           onClose={() => setShowBarcodeStocktake(false)}
           parts={parts}
+          warehouses={warehouses}
+          stockLevels={stockLevels}
+          auditorName={currentUser?.employeeName || 'مدير النظام'}
+          auditorId={currentUser?.employeeId || 'owner'}
           onAddError={handleAddInventoryError}
+          employees={employees}
+          onCreateSession={(session) => { const next = [session, ...stocktakeSessions]; if (!persistChanges({ stocktakeSessions: next })) { window.alert('تعذر حفظ جلسة الجرد؛ لم يتم تأكيد إنشائها.'); return false; } setStocktakeSessions(next); return true; }}
         />
       )}
 
@@ -3754,6 +4722,8 @@ export default function App() {
           isOpen={showNotifications}
           onClose={() => setShowNotifications(false)}
           parts={parts}
+          suppliers={suppliers}
+          onCreatePurchaseRequisition={handleCreatePurchaseRequisition}
           onUpdateStock={handleUpdateStock}
           onQuickSalePart={(part: AutoPart) => {
             handleAddToCart(part);
@@ -3879,7 +4849,7 @@ export default function App() {
       )}
 
       {/* 10. Inventory Audit Modal */}
-      {showInventoryAudit && (
+      {canUseInventoryFeature && showInventoryAudit && (
         <InventoryAuditModal
           part={selectedAuditPart}
           isOpen={showInventoryAudit}
