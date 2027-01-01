@@ -443,7 +443,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       { name: 'فيزا ومدى (الحساب البنكي)', amount: counts['فيزا / بطاقة'].total, count: counts['فيزا / بطاقة'].count, key: 'فيزا / بطاقة' },
       { name: 'انستاباي InstaPay', amount: counts['انستاباي / InstaPay'].total, count: counts['انستاباي / InstaPay'].count, key: 'انستاباي / InstaPay' },
       { name: 'محافظ إلكترونية كاش', amount: counts['محفظة إلكترونية'].total, count: counts['محفظة إلكترونية'].count, key: 'محفظة إلكترونية' },
-      { name: 'ذمم مدينة (آجل ورش)', amount: counts['آجل / حساب ورشة'].total, count: counts['آجل / حساب ورشة'].count, key: 'آجل / حساب ورشة' },
+      { name: 'ذمم مدينة (آجل)', amount: counts['آجل / حساب ورشة'].total, count: counts['آجل / حساب ورشة'].count, key: 'آجل / حساب ورشة' },
     ];
   }, [invoices]);
 

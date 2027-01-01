@@ -624,7 +624,7 @@ export const PAYMENT_METHODS_LIST: { id: PaymentMethod; label: string; icon: str
   { id: 'InstaPay - حساب بنكي', label: 'InstaPay إلى حساب بنكي', icon: 'Landmark', desc: 'يُسجل مباشرة ضمن حساب البنك' },
   { id: 'InstaPay - محفظة', label: 'InstaPay إلى محفظة', icon: 'Smartphone', desc: 'يُسجل ضمن رصيد المحفظة الإلكترونية' },
   { id: 'محفظة إلكترونية', label: 'محفظة إلكترونية', icon: 'Smartphone', desc: 'Vodafone / STC Pay / Waffar' },
-  { id: 'آجل / حساب ورشة', label: 'آجل (حساب ورشة)', icon: 'Clock', desc: 'ذمم مدينة تسدد لاحقاً' },
+  { id: 'آجل / حساب ورشة', label: 'آجل (حساب عميل)', icon: 'Clock', desc: 'ذمم مدينة تسدد لاحقاً' },
 ];
 
 export const INITIAL_EXPENSES: Expense[] = [
