@@ -852,6 +852,10 @@ export interface TenantLicense {
   startDate: string;
   expiryDate: string;
   maxEmployees: number;
+  /** حد الفروع في الترخيص (الفروع وحدات عمل، غير المخازن). غيابه = فرع واحد. */
+  branchLimit?: number;
+  /** حد المستخدمين في الترخيص. غيابه = maxEmployees. */
+  userLimit?: number;
   status: TenantStatus;
   allowedFeatures: {
     canUsePos: boolean;

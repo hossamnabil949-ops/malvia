@@ -41,6 +41,7 @@ import {
   Link as LinkIcon
 } from 'lucide-react';
 import { ROLE_PRESETS } from '../utils/permissions';
+import { canAddUser } from '../utils/licenseLimits';
 import { resolveLoyalty } from '../utils/loyaltyLogic';
 import { ShopSettings, Employee, EmployeePermissions, TenantLicense } from '../types/autoParts';
 import { AppTheme, getAppTheme, setAppTheme } from '../services/tenantService';
@@ -263,6 +264,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
+    // حد المستخدمين مربوط بالترخيص: مفيش إضافة فوق الحد.
+    const userGate = canAddUser(activeLicense, employees.length);
+    if (!userGate.allowed) { window.alert(userGate.reason); return; }
     if (!empName.trim() || !empPhone.trim()) return;
     if (!empPassword.trim()) return;
     const passwordHash = await hashPassword(empPassword.trim());
