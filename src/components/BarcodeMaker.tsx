@@ -68,7 +68,7 @@ export const BarcodeMaker: React.FC<Props> = ({ parts, onUpdatePartPrices, onClo
     if (!generated) return;
     const labelItems = selectedParts.flatMap(part => Array.from({ length: Math.max(1, Math.min(100, copies)) }, () => {
       const code = generated[part.id] || part.internalBarcode || part.barcode || '';
-      return `<article class="label"><b>${escapeHtml(part.name)}</b><small>${escapeHtml(part.partNumber)}</small>${code ? code128Svg(code) : '<small>لا يوجد باركود</small>'}<strong>${Number(part.salePrice || 0).toLocaleString('ar-EG')} ج.م</strong></article>`;
+      return `<article class="label"><b>${escapeHtml(part.name)}</b><small>${escapeHtml(part.partNumber)}</small>${code ? code128Svg(code) : '<small>لا يوجد باركود</small>'}<strong>${Number(part.salePrice || 0).toLocaleString('en-US')} ج.م</strong></article>`;
     }));
     const labels = printFormat === 'a4'
       ? Array.from({ length: Math.ceil(labelItems.length / 24) }, (_, page) =>

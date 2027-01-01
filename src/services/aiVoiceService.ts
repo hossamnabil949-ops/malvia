@@ -111,11 +111,11 @@ function answerInternalShopQuery(command: string, parts: AutoPart[], customers: 
     if (!pending.length) return answer(selected ? 'لا توجد دفعات مجدولة متبقية للمورد ' + selected.name + '.' : 'لا توجد دفعات مجدولة متبقية.');
     const overdue = pending.filter(x => x.dueDate < today);
     if (/(متاخره|المتأخره)/.test(q)) {
-      const list = overdue.slice(0,8).map(x => x.supplierName + ': ' + (x.amount-x.amountPaid).toLocaleString('ar-EG') + ' جنيه، ' + x.dueDate).join('؛ ');
+      const list = overdue.slice(0,8).map(x => x.supplierName + ': ' + (x.amount-x.amountPaid).toLocaleString('en-US') + ' جنيه، ' + x.dueDate).join('؛ ');
       return answer(list || 'لا توجد دفعات متأخرة.');
     }
     const next = pending[0];
-    return answer('الدفعة القادمة للمورد ' + next.supplierName + ': ' + (next.amount-next.amountPaid).toLocaleString('ar-EG') + ' جنيه، وموعدها ' + next.dueDate + (next.dueDate < today ? ' (متأخرة)' : '') + '.');
+    return answer('الدفعة القادمة للمورد ' + next.supplierName + ': ' + (next.amount-next.amountPaid).toLocaleString('en-US') + ' جنيه، وموعدها ' + next.dueDate + (next.dueDate < today ? ' (متأخرة)' : '') + '.');
   }
 
   // Local inventory lookup: no network or model call.
@@ -157,8 +157,8 @@ function answerInternalShopQuery(command: string, parts: AutoPart[], customers: 
     if (customerMatch) {
       const balance = Number(customerMatch.balance);
       return answer(lang === 'ar'
-        ? `رصيد العميل ${customerMatch.name}: ${Number.isFinite(balance) ? balance.toLocaleString('ar-EG') : 'غير متاح'} جنيه.`
-        : `Customer ${customerMatch.name} balance: ${Number.isFinite(balance) ? balance.toLocaleString() : 'unavailable'}.`);
+        ? `رصيد العميل ${customerMatch.name}: ${Number.isFinite(balance) ? balance.toLocaleString('en-US') : 'غير متاح'} جنيه.`
+        : `Customer ${customerMatch.name} balance: ${Number.isFinite(balance) ? balance.toLocaleString('en-US') : 'unavailable'}.`);
     }
     const requestedName = q
       .replace(/رصيد|مديون|عليه|حساب|باقي|مستحق|العميل|للعميل|عميل/g, ' ')
@@ -175,28 +175,28 @@ function answerInternalShopQuery(command: string, parts: AutoPart[], customers: 
   });
   if (supplierMatch && /(رصيد|مديون|عليه|حساب|باقي|مستحق|للمورد)/.test(q)) {
     return answer(lang === 'ar'
-      ? `المستحق للمورد ${supplierMatch.name}: ${Number(supplierMatch.balance || 0).toLocaleString('ar-EG')} جنيه.`
-      : `Amount payable to ${supplierMatch.name}: ${Number(supplierMatch.balance || 0).toLocaleString()}.`);
+      ? `المستحق للمورد ${supplierMatch.name}: ${Number(supplierMatch.balance || 0).toLocaleString('en-US')} جنيه.`
+      : `Amount payable to ${supplierMatch.name}: ${Number(supplierMatch.balance || 0).toLocaleString('en-US')}.`);
   }
   if (/(اجمالي مديونيه العملاء|مديونيات العملاء|ارصده العملاء|مستحقات العملاء|customer receivables)/.test(q)) {
     return answer(lang === 'ar'
-      ? `إجمالي مديونيات العملاء ${customers.reduce((total, customer) => total + Math.max(0, Number(customer.balance) || 0), 0).toLocaleString('ar-EG')} جنيه، وعدد العملاء أصحاب الأرصدة ${customers.filter((customer) => Number(customer.balance) > 0).length}.`
-      : `Customer receivables total ${Number(summary.customerReceivables || 0).toLocaleString()} across ${Number(summary.customersWithBalances || 0)} customers.`);
+      ? `إجمالي مديونيات العملاء ${customers.reduce((total, customer) => total + Math.max(0, Number(customer.balance) || 0), 0).toLocaleString('en-US')} جنيه، وعدد العملاء أصحاب الأرصدة ${customers.filter((customer) => Number(customer.balance) > 0).length}.`
+      : `Customer receivables total ${Number(summary.customerReceivables || 0).toLocaleString('en-US')} across ${Number(summary.customersWithBalances || 0)} customers.`);
   }
   if (/(اجمالي مديونيه الموردين|مستحقات الموردين|حسابات الموردين|supplier payables)/.test(q)) {
     return answer(lang === 'ar'
-      ? `إجمالي المستحق للموردين ${suppliers.reduce((total, supplier) => total + Math.max(0, Number(supplier.balance) || 0), 0).toLocaleString('ar-EG')} جنيه، وعدد الموردين أصحاب الأرصدة ${suppliers.filter((supplier) => Number(supplier.balance) > 0).length}.`
-      : `Supplier payables total ${Number(summary.supplierPayables || 0).toLocaleString()} across ${Number(summary.suppliersWithBalances || 0)} suppliers.`);
+      ? `إجمالي المستحق للموردين ${suppliers.reduce((total, supplier) => total + Math.max(0, Number(supplier.balance) || 0), 0).toLocaleString('en-US')} جنيه، وعدد الموردين أصحاب الأرصدة ${suppliers.filter((supplier) => Number(supplier.balance) > 0).length}.`
+      : `Supplier payables total ${Number(summary.supplierPayables || 0).toLocaleString('en-US')} across ${Number(summary.suppliersWithBalances || 0)} suppliers.`);
   }
   if (/(مبيعات اليوم|بيع اليوم|حصيله اليوم|اجمالي اليوم|today sales)/.test(q) && Number.isFinite(Number(summary.todaySales))) {
     return answer(lang === 'ar'
-      ? `إجمالي مبيعات اليوم ${Number(summary.todaySales).toLocaleString('ar-EG')} جنيه من ${Number(summary.todayInvoices || 0)} فاتورة.`
-      : `Today's sales are ${Number(summary.todaySales).toLocaleString()} across ${Number(summary.todayInvoices || 0)} invoices.`);
+      ? `إجمالي مبيعات اليوم ${Number(summary.todaySales).toLocaleString('en-US')} جنيه من ${Number(summary.todayInvoices || 0)} فاتورة.`
+      : `Today's sales are ${Number(summary.todaySales).toLocaleString('en-US')} across ${Number(summary.todayInvoices || 0)} invoices.`);
   }
   if (/(مبيعات الشهر|بيع الشهر|اجمالي الشهر|الشهر الحالي|month sales)/.test(q) && Number.isFinite(Number(summary.monthSales))) {
     return answer(lang === 'ar'
-      ? `إجمالي مبيعات الشهر ${Number(summary.monthSales).toLocaleString('ar-EG')} جنيه من ${Number(summary.monthInvoices || 0)} فاتورة.`
-      : `This month's sales are ${Number(summary.monthSales).toLocaleString()} across ${Number(summary.monthInvoices || 0)} invoices.`);
+      ? `إجمالي مبيعات الشهر ${Number(summary.monthSales).toLocaleString('en-US')} جنيه من ${Number(summary.monthInvoices || 0)} فاتورة.`
+      : `This month's sales are ${Number(summary.monthSales).toLocaleString('en-US')} across ${Number(summary.monthInvoices || 0)} invoices.`);
   }
   if (/(اصناف ناقصه|الاصناف الناقصه|نواقص المخزون|المخزون الناقص|out of stock)/.test(q)) {
     const names = Array.isArray(summary.outOfStock) ? summary.outOfStock : [];
@@ -304,8 +304,8 @@ export function answerCustomerBalanceLookup(
 
   const balance = Number(top.record.balance);
   return answer(lang === 'ar'
-    ? (kindIsSupplier ? 'المستحق للمورد ' : 'رصيد العميل ') + top.record.name + ': ' + (Number.isFinite(balance) ? balance.toLocaleString('ar-EG') : 'غير متاح') + ' جنيه.'
-    : (kindIsSupplier ? 'Amount payable to ' : 'Customer balance for ') + top.record.name + ': ' + (Number.isFinite(balance) ? balance.toLocaleString() : 'unavailable') + '.');
+    ? (kindIsSupplier ? 'المستحق للمورد ' : 'رصيد العميل ') + top.record.name + ': ' + (Number.isFinite(balance) ? balance.toLocaleString('en-US') : 'غير متاح') + ' جنيه.'
+    : (kindIsSupplier ? 'Amount payable to ' : 'Customer balance for ') + top.record.name + ': ' + (Number.isFinite(balance) ? balance.toLocaleString('en-US') : 'unavailable') + '.');
 }
 
 export async function sendVoiceCommandToServer(
@@ -627,7 +627,7 @@ export function verifyCommandResult(
 
 function getClientFallbackResult(command: string, parts: AutoPart[], customers: Customer[]): AICommandResult {
   const cmd = normalizeArabic(command);
-  const time = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const time = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const amount = firstAmount(command);
 
   // ---- money operations: no guessing of names or amounts ----

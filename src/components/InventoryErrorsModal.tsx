@@ -122,7 +122,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
       `الرصيد الفعلي المعدود: ${err.actualPhysicalStock}\n` +
       `الفارق: ${err.differenceQty > 0 ? `+${err.differenceQty} فائض` : `${err.differenceQty} عجز`}\n` +
       `نوع الخطأ: ${err.errorType}\n` +
-      `الأثر المالي المقدر: ${err.estimatedFinancialImpact.toLocaleString()} ج.م\n` +
+      `الأثر المالي المقدر: ${err.estimatedFinancialImpact.toLocaleString('en-US')} ج.م\n` +
       `الحالة: ${err.isCorrected ? 'تم التصحيح والتسوية ✓' : 'قيد الانتظار والمعالجة'}\n` +
       `الملاحظات: ${err.notes}`
     );
@@ -226,7 +226,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                     </> : <div className="text-xs text-violet-200 space-y-1">
                       <div>الكمية النهائية المعتمدة: <b>{item.resolutionQuantity}</b></div>
                       <div>قرار المدير: {item.resolutionReason}</div>
-                      <div>بواسطة {item.resolvedByName} • {item.resolvedAt ? new Date(item.resolvedAt).toLocaleString('ar-EG') : ''}</div>
+                      <div>بواسطة {item.resolvedByName} • {item.resolvedAt ? new Date(item.resolvedAt).toLocaleString('en-US') : ''}</div>
                     </div>}
                   </div>}
                   {isGeneralManager && item.recountQuantity !== undefined && item.recountQuantity !== item.countedQuantity && item.thirdRecountQuantity === undefined && item.resolutionQuantity === undefined && <div className="col-span-4 rounded-lg border border-violet-500/30 bg-violet-500/5 p-2 space-y-2">
@@ -255,7 +255,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
 
             <div className="p-3.5 rounded-2xl bg-surface-2 border border-rose-500/30 space-y-1">
               <span className="text-rose-400 block font-bold">إجمالي الأثر المالي المقدر للعجز والتلف</span>
-              <span className="text-xl font-black font-mono text-rose-300 block">{totalDeficitCost.toLocaleString()} ج.م</span>
+              <span className="text-xl font-black font-mono text-rose-300 block">{totalDeficitCost.toLocaleString('en-US')} ج.م</span>
               <span className="text-[10px] text-neutral-400">قيمة القطع المفقودة بسعر التكلفة</span>
             </div>
 
@@ -354,7 +354,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                         </span>
                       </td>
                       <td className="p-3 font-mono font-bold text-amber-400">
-                        {err.estimatedFinancialImpact.toLocaleString()} ج.م
+                        {err.estimatedFinancialImpact.toLocaleString('en-US')} ج.م
                       </td>
                       <td className="p-3">
                         {err.isCorrected ? (
@@ -521,7 +521,7 @@ export const InventoryErrorsModal: React.FC<InventoryErrorsModalProps> = ({
                   difference < 0 ? 'bg-rose-950/20 border-rose-500/40 text-rose-300' : 'bg-amber-950/20 border-amber-500/40 text-amber-300'
                 }`}>
                   <span>الفارق المحسوب: {difference > 0 ? `فائض +${difference}` : `عجز ${difference}`} قطعة</span>
-                  <span className="font-mono text-sm">الأثر المالي: {estimatedImpact.toLocaleString()} ج.م</span>
+                  <span className="font-mono text-sm">الأثر المالي: {estimatedImpact.toLocaleString('en-US')} ج.م</span>
                 </div>
 
                 {/* Photo upload / Camera */}

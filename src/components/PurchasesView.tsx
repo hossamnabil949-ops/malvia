@@ -355,7 +355,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
       warehouseId: receiveWarehouseId !== 'main' && activeWarehouses.some((w) => w.id === receiveWarehouseId) ? receiveWarehouseId : undefined,
       supplierInvoiceNumber: supplierInvoiceNumber.trim() || undefined,
       date: invoiceDate,
-      time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
       supplierId: selectedSupplier.id,
       supplierName: selectedSupplier.name,
       items: validItems,
@@ -479,7 +479,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
       supplierId: returnPurchaseInvoice.supplierId,
       supplierName: returnPurchaseInvoice.supplierName,
       date: new Date().toISOString().split('T')[0],
-      time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
       items: returnedItemsList,
       totalReturnAmount: returnCalculation.totalReturnAmount,
       unpaidDebtBeforeReturn: returnCalculation.unpaidBefore,
@@ -667,7 +667,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
           </div>
           <div className="mt-3 flex items-baseline gap-1.5">
             <span className="text-2xl font-black text-amber-400 font-mono">
-              {totalPurchasesAmount.toLocaleString()}
+              {totalPurchasesAmount.toLocaleString('en-US')}
             </span>
             <span className="text-xs font-bold text-neutral-400">ج.م</span>
           </div>
@@ -683,7 +683,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
           </div>
           <div className="mt-3 flex items-baseline gap-1.5">
             <span className="text-2xl font-black text-emerald-400 font-mono">
-              {totalCashPaidFromTreasury.toLocaleString()}
+              {totalCashPaidFromTreasury.toLocaleString('en-US')}
             </span>
             <span className="text-xs font-bold text-neutral-400">ج.م</span>
           </div>
@@ -699,7 +699,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
           </div>
           <div className="mt-3 flex items-baseline gap-1.5">
             <span className="text-2xl font-black text-amber-400 font-mono">
-              {totalCreditRemaining.toLocaleString()}
+              {totalCreditRemaining.toLocaleString('en-US')}
             </span>
             <span className="text-xs font-bold text-neutral-400">ج.م</span>
           </div>
@@ -715,7 +715,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
           </div>
           <div className="mt-3 flex items-baseline gap-1.5">
             <span className="text-2xl font-black text-rose-400 font-mono">
-              {totalPurchaseReturnsAmount.toLocaleString()}
+              {totalPurchaseReturnsAmount.toLocaleString('en-US')}
             </span>
             <span className="text-xs font-bold text-neutral-400">ج.م</span>
           </div>
@@ -779,7 +779,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                       <div className="font-mono font-black text-white">{req.requisitionNumber}</div>
                       <div className="text-[11px] text-neutral-400">{req.date} · {req.createdBy}</div>
                     </div>
-                    <div className="font-mono font-bold text-emerald-300">{req.estimatedTotal.toLocaleString()} ج.م تقديري</div>
+                    <div className="font-mono font-bold text-emerald-300">{req.estimatedTotal.toLocaleString('en-US')} ج.م تقديري</div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <label className="text-xs text-neutral-400">المورد
@@ -811,7 +811,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                           <td className="p-2 text-white">{item.partName}<div className="text-[10px] text-neutral-500">{item.partNumber} · {item.brand || ''}</div></td>
                           <td className="p-2 text-neutral-300">{item.stockQuantity} {item.unit}</td>
                           <td className="p-2 text-amber-300">{item.quantity} {item.unit}</td>
-                          <td className="p-2 text-neutral-300">{item.estimatedTotal.toLocaleString()} ج.م</td>
+                          <td className="p-2 text-neutral-300">{item.estimatedTotal.toLocaleString('en-US')} ج.م</td>
                         </tr>)}
                       </tbody>
                     </table>
@@ -872,20 +872,20 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                           {inv.items.length} أصناف ({inv.items.reduce((s, it) => s + it.quantity, 0)} قطعة)
                         </td>
                         <td className="p-3.5 font-mono font-black text-white text-sm">
-                          {inv.grandTotal.toLocaleString()} ج.م
+                          {inv.grandTotal.toLocaleString('en-US')} ج.م
                           {hasReturn && (
                             <span className="text-[10px] text-rose-400 block font-normal">
-                              (مرتجع: -{inv.returnedAmount?.toLocaleString()} ج.م)
+                              (مرتجع: -{inv.returnedAmount?.toLocaleString('en-US')} ج.م)
                             </span>
                           )}
                         </td>
                         <td className="p-3.5 font-mono text-emerald-400 font-bold">
-                          {inv.amountPaid.toLocaleString()} ج.م
+                          {inv.amountPaid.toLocaleString('en-US')} ج.م
                         </td>
                         <td className="p-3.5 font-mono">
                           {remainingDebt > 0 ? (
                             <span className="text-amber-400 font-bold">
-                              {remainingDebt.toLocaleString()} ج.م
+                              {remainingDebt.toLocaleString('en-US')} ج.م
                             </span>
                           ) : (
                             <span className="text-neutral-500 font-normal">0 (خالص)</span>
@@ -977,7 +977,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
             <div className="text-right">
               <span className="text-[11px] text-neutral-400 block">إجمالي قيمة المرتجعات</span>
               <span className="text-lg font-black text-rose-400 font-mono">
-                {totalPurchaseReturnsAmount.toLocaleString()} ج.م
+                {totalPurchaseReturnsAmount.toLocaleString('en-US')} ج.م
               </span>
             </div>
           </div>
@@ -1029,13 +1029,13 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                         </div>
                       </td>
                       <td className="p-3.5 font-mono font-black text-rose-400 text-sm">
-                        -{ret.totalReturnAmount.toLocaleString()} ج.م
+                        -{ret.totalReturnAmount.toLocaleString('en-US')} ج.م
                       </td>
                       <td className="p-3.5 font-mono text-amber-400 font-bold">
                         {(ret.rescheduledDebtReduction ?? 0) > 0 ? (
                           <span className="flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
-                            <span>تخفيض {(ret.rescheduledDebtReduction ?? 0).toLocaleString()} ج.م</span>
+                            <span>تخفيض {(ret.rescheduledDebtReduction ?? 0).toLocaleString('en-US')} ج.م</span>
                           </span>
                         ) : (
                           <span className="text-neutral-500">—</span>
@@ -1045,7 +1045,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                         {ret.cashRefundToTreasury > 0 ? (
                           <span className="flex items-center gap-1">
                             <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>+{ret.cashRefundToTreasury.toLocaleString()} ج.م</span>
+                            <span>+{ret.cashRefundToTreasury.toLocaleString('en-US')} ج.م</span>
                           </span>
                         ) : (
                           <span className="text-neutral-500">—</span>
@@ -1125,7 +1125,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                     {suppliers.length === 0 && <option value="">— لا يوجد موردين، أضف مورداً —</option>}
                     {suppliers.map(s => (
                       <option key={s.id} value={s.id}>
-                        {s.name} (رصيده: {s.balance.toLocaleString()} ج.م)
+                        {s.name} (رصيده: {s.balance.toLocaleString('en-US')} ج.م)
                       </option>
                     ))}
                   </select>
@@ -1378,7 +1378,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                           </td>
 
                           <td className="p-2.5 text-left font-mono font-black text-white">
-                            {item.total.toLocaleString()} ج.م
+                            {item.total.toLocaleString('en-US')} ج.م
                           </td>
 
                           <td className="p-2.5 text-center">
@@ -1529,7 +1529,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
               <div className="p-4 rounded-2xl bg-surface-1 border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-4 text-xs text-neutral-400">
-                    <span>المجموع: <strong className="text-white font-mono">{subtotal.toLocaleString()} ج.م</strong></span>
+                    <span>المجموع: <strong className="text-white font-mono">{subtotal.toLocaleString('en-US')} ج.م</strong></span>
                     <span>·</span>
                     <label className="flex items-center gap-1.5 cursor-pointer select-none">
                       <input
@@ -1551,7 +1551,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                           className="w-14 h-6 px-1.5 rounded bg-surface-2 border border-neutral-600 text-white font-mono text-xs"
                         />
                         <span>% =</span>
-                        <strong className="text-white font-mono">{taxAmount.toLocaleString()} ج.م</strong>
+                        <strong className="text-white font-mono">{taxAmount.toLocaleString('en-US')} ج.م</strong>
                       </span>
                     ) : (
                       <span className="text-neutral-500">بدون ضريبة</span>
@@ -1559,10 +1559,10 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                   </div>
                   <div className="flex items-baseline gap-2">
                     <span className="text-xs text-neutral-400 font-bold">إجمالي الفاتورة النهائي:</span>
-                    <span className="text-2xl font-black text-amber-400 font-mono">{grandTotal.toLocaleString()} ج.م</span>
+                    <span className="text-2xl font-black text-amber-400 font-mono">{grandTotal.toLocaleString('en-US')} ج.م</span>
                     {paymentStatus !== 'مدفوعة نقداً' && (
                       <span className="text-xs text-rose-400 font-bold font-mono">
-                        (المتبقي آجل للمورد: {Math.max(0, grandTotal - amountPaid).toLocaleString()} ج.م)
+                        (المتبقي آجل للمورد: {Math.max(0, grandTotal - amountPaid).toLocaleString('en-US')} ج.م)
                       </span>
                     )}
                   </div>
@@ -1624,16 +1624,16 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-surface-1 p-3.5 rounded-2xl border border-neutral-800 text-xs">
               <div>
                 <span className="text-neutral-400 block">إجمالي الفاتورة قبل المرتجع:</span>
-                <span className="text-sm font-bold font-mono text-white">{returnPurchaseInvoice.grandTotal.toLocaleString()} ج.م</span>
+                <span className="text-sm font-bold font-mono text-white">{returnPurchaseInvoice.grandTotal.toLocaleString('en-US')} ج.م</span>
               </div>
               <div>
                 <span className="text-neutral-400 block">المسدد نقداً من الخزنة:</span>
-                <span className="text-sm font-bold font-mono text-emerald-400">{returnPurchaseInvoice.amountPaid.toLocaleString()} ج.م</span>
+                <span className="text-sm font-bold font-mono text-emerald-400">{returnPurchaseInvoice.amountPaid.toLocaleString('en-US')} ج.م</span>
               </div>
               <div>
                 <span className="text-neutral-400 block">الدفعات غير المسددة (الآجل):</span>
                 <span className="text-sm font-bold font-mono text-amber-400">
-                  {returnCalculation.unpaidBefore.toLocaleString()} ج.م
+                  {returnCalculation.unpaidBefore.toLocaleString('en-US')} ج.م
                 </span>
               </div>
             </div>
@@ -1710,7 +1710,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                               </div>
                             </td>
                             <td className="p-2.5 text-left font-mono font-black text-rose-400">
-                              {rowReturnTotal.toLocaleString()} ج.م
+                              {rowReturnTotal.toLocaleString('en-US')} ج.م
                             </td>
                           </tr>
                         );
@@ -1727,27 +1727,27 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                     <span>أثر المرتجع التلقائي على الفاتورة وجدولة الدفعات غير المسددة:</span>
                   </span>
                   <span className="font-mono font-black text-rose-400 text-sm">
-                    إجمالي المرتجع: {returnCalculation.totalReturnAmount.toLocaleString()} ج.م
+                    إجمالي المرتجع: {returnCalculation.totalReturnAmount.toLocaleString('en-US')} ج.م
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-neutral-300 pt-1">
                   <div>
                     <span className="text-neutral-400 block">قيمة الفاتورة الجديدة بعد التعديل:</span>
-                    <strong className="text-white font-mono text-sm">{returnCalculation.newGrandTotal.toLocaleString()} ج.م</strong>
+                    <strong className="text-white font-mono text-sm">{returnCalculation.newGrandTotal.toLocaleString('en-US')} ج.م</strong>
                   </div>
 
                   <div>
                     <span className="text-neutral-400 block">المبلغ المخصوم من الدفعات غير المسددة:</span>
                     <strong className="text-emerald-400 font-mono text-sm">
-                      {returnSettlement.supplierDebt.toLocaleString()} ج.م (تخفيض فوري للآجل)
+                      {returnSettlement.supplierDebt.toLocaleString('en-US')} ج.م (تخفيض فوري للآجل)
                     </strong>
                   </div>
 
                   <div>
                     <span className="text-neutral-400 block">الدفعات غير المسددة المتبقية بعد الجدولة:</span>
                     <strong className="text-amber-400 font-mono text-sm">
-                      {Math.max(0, returnCalculation.unpaidBefore - returnSettlement.supplierDebt).toLocaleString()} ج.م
+                      {Math.max(0, returnCalculation.unpaidBefore - returnSettlement.supplierDebt).toLocaleString('en-US')} ج.م
                     </strong>
                   </div>
                 </div>
@@ -1758,7 +1758,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                       <h4 className="text-sm font-black text-white">طريقة تسوية قيمة المرتجع</h4>
                       <p className="text-[11px] text-neutral-400">وزّع المبلغ على طريقة واحدة أو أكثر. يجب أن يساوي الإجمالي قيمة المرتجع.</p>
                     </div>
-                    <strong className="text-rose-400 font-mono text-base">{returnCalculation.totalReturnAmount.toLocaleString()} ج.م</strong>
+                    <strong className="text-rose-400 font-mono text-base">{returnCalculation.totalReturnAmount.toLocaleString('en-US')} ج.م</strong>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label className="block min-w-0">
@@ -1797,9 +1797,9 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                     </label>
                   )}
                   <div className={`rounded-xl p-3 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${returnSettlementValid ? 'bg-emerald-500/10 border border-emerald-500/30' : 'bg-rose-500/10 border border-rose-500/30'}`}>
-                    <span className="text-neutral-300">إجمالي التسوية: <strong className="font-mono">{returnSettlementTotal.toLocaleString()} ج.م</strong></span>
+                    <span className="text-neutral-300">إجمالي التسوية: <strong className="font-mono">{returnSettlementTotal.toLocaleString('en-US')} ج.م</strong></span>
                     <span className={returnSettlementValid ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                      {returnSettlementValid ? 'التوزيع متوازن وجاهز للحفظ' : `المتبقي للتوزيع: ${(returnCalculation.totalReturnAmount - returnSettlementTotal).toLocaleString()} ج.م أو راجع المبالغ والحساب البنكي`}
+                      {returnSettlementValid ? 'التوزيع متوازن وجاهز للحفظ' : `المتبقي للتوزيع: ${(returnCalculation.totalReturnAmount - returnSettlementTotal).toLocaleString('en-US')} ج.م أو راجع المبالغ والحساب البنكي`}
                     </span>
                   </div>
                 </div>
@@ -1836,7 +1836,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
                 <div>
                   <span className="text-xs text-neutral-400 block">إجمالي قيمة المرتجع المحسوم:</span>
                   <span className="text-2xl font-black text-rose-400 font-mono">
-                    {returnCalculation.totalReturnAmount.toLocaleString()} ج.م
+                    {returnCalculation.totalReturnAmount.toLocaleString('en-US')} ج.م
                   </span>
                 </div>
 
@@ -1872,7 +1872,7 @@ export const PurchasesView: React.FC<PurchasesViewProps> = ({
         const overpaid = Math.max(0, inv.amountPaid - inv.grandTotal);
         const totalQty = inv.items.reduce((s, it) => s + it.quantity, 0);
         const totalReturnedQty = inv.items.reduce((s, it) => s + (it.returnedQuantity || 0), 0);
-        const fmt = (n: number) => n.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+        const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
         return (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto overscroll-contain"

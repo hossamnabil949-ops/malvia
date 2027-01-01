@@ -508,7 +508,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
     const record: ProfitDistributionRecord = {
       id: `dist-${Date.now()}`,
-      period: `دورة ${new Date().toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' })}`,
+      period: `دورة ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' })}`,
       date: new Date().toISOString().split('T')[0],
       totalSales: totalSalesRevenue,
       costOfGoodsSold: estimatedCOGS,
@@ -582,7 +582,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       partnerRole: selectedTargetPartner.role,
       sharePercentage: selectedTargetPartner.sharePercentage,
       amount: injectAmount,
-      date: new Date().toLocaleDateString('ar-EG'),
+      date: new Date().toLocaleDateString('ar-EG-u-nu-latn'),
       paymentMethod: injectPaymentMethod,
       periodOrReason: injectNotes || 'ضخ سيولة رأسمالية لزيادة حصة الشريك',
       capitalBefore: currentCap,
@@ -612,7 +612,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       partnerRole: selectedTargetPartner.role,
       sharePercentage: selectedTargetPartner.sharePercentage,
       amount: reinvestAmount,
-      date: new Date().toLocaleDateString('ar-EG'),
+      date: new Date().toLocaleDateString('ar-EG-u-nu-latn'),
       paymentMethod: 'حساب الأرباح المحتجزة / رأس المال',
       periodOrReason: reinvestNotes || 'رسملة الأرباح الدورية وضخها بحصة رأس المال',
       capitalBefore: currentCap,
@@ -786,8 +786,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 <h4 className="text-sm font-black text-white">حساب جاري الشركاء</h4>
                 <p className="text-[11px] text-neutral-400 mt-1">رصيد مستقل عن رأس المال والأرباح والمسحوبات الشخصية</p>
                 <div className="flex flex-wrap gap-4 mt-2 text-xs">
-                  <span className="text-emerald-400">مستحق للشركاء: <b className="font-mono">{partners.reduce((sum, p) => sum + Math.max(0, getPartnerCurrentAccountBalance(p.id, partnerCurrentAccountTransactions, openingBalances)), 0).toLocaleString()} ج.م</b></span>
-                  <span className="text-rose-400">مستحق على الشركاء: <b className="font-mono">{partners.reduce((sum, p) => sum + Math.max(0, -getPartnerCurrentAccountBalance(p.id, partnerCurrentAccountTransactions, openingBalances)), 0).toLocaleString()} ج.م</b></span>
+                  <span className="text-emerald-400">مستحق للشركاء: <b className="font-mono">{partners.reduce((sum, p) => sum + Math.max(0, getPartnerCurrentAccountBalance(p.id, partnerCurrentAccountTransactions, openingBalances)), 0).toLocaleString('en-US')} ج.م</b></span>
+                  <span className="text-rose-400">مستحق على الشركاء: <b className="font-mono">{partners.reduce((sum, p) => sum + Math.max(0, -getPartnerCurrentAccountBalance(p.id, partnerCurrentAccountTransactions, openingBalances)), 0).toLocaleString('en-US')} ج.م</b></span>
                 </div>
               </div>
               <button type="button" onClick={() => setActiveFinanceTab('partnerCurrentAccount')} className="rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-black text-xs px-4 py-3 min-h-[44px]">فتح دفتر جاري الشركاء</button>
@@ -800,7 +800,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 <Building2 className="w-4 h-4 text-amber-400" />
               </div>
               <span className="text-xl md:text-2xl font-black text-amber-400 font-mono mt-1.5 block">
-                {totalInitialCapital.toLocaleString()} ج.م
+                {totalInitialCapital.toLocaleString('en-US')} ج.م
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block">
                 مجموع الحصص الأصلية المودعة عند التأسيس
@@ -813,7 +813,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 <ArrowUpRight className="w-4 h-4 text-amber-400" />
               </div>
               <span className="text-xl md:text-2xl font-black text-amber-400 font-mono mt-1.5 block">
-                +{totalAddedCapital.toLocaleString()} ج.م
+                +{totalAddedCapital.toLocaleString('en-US')} ج.م
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block">
                 سيولة نقدية ضخها الشركاء لزيادة الحصص
@@ -826,7 +826,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 <PiggyBank className="w-4 h-4 text-emerald-400" />
               </div>
               <span className="text-xl md:text-2xl font-black text-emerald-400 font-mono mt-1.5 block">
-                +{totalReinvestedProfits.toLocaleString()} ج.م
+                +{totalReinvestedProfits.toLocaleString('en-US')} ج.م
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block">
                 أرباح دخلت برأس المال بدلاً من سحبها
@@ -839,10 +839,10 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
               </div>
               <span className="text-xl md:text-2xl font-black text-emerald-400 font-mono mt-1.5 block">
-                {totalEquity.toLocaleString()} ج.م
+                {totalEquity.toLocaleString('en-US')} ج.م
               </span>
               <span className="text-[10px] text-emerald-500/80 mt-1 block">
-                رأس المال الفعلي ({totalCurrentCapital.toLocaleString()}) + أرباح الدورة
+                رأس المال الفعلي ({totalCurrentCapital.toLocaleString('en-US')}) + أرباح الدورة
               </span>
             </div>
           </div>
@@ -940,7 +940,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                   <span className="text-[10px] text-neutral-400">رأس المال الفعلي</span>
-                  <span className="font-mono font-black text-amber-400 text-sm">{totalCurrentCapital.toLocaleString()}</span>
+                  <span className="font-mono font-black text-amber-400 text-sm">{totalCurrentCapital.toLocaleString('en-US')}</span>
                   <span className="text-[9px] text-neutral-500">ج.م</span>
                 </div>
               </div>
@@ -953,7 +953,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       <span className="text-neutral-300 font-semibold">{item.name}</span>
                     </div>
                     <div className="flex items-center gap-2 font-mono">
-                      <span className="text-neutral-400 text-[11px]">{item.capital.toLocaleString()} ج.م</span>
+                      <span className="text-neutral-400 text-[11px]">{item.capital.toLocaleString('en-US')} ج.م</span>
                       <span className="font-bold text-white">%{item.value}</span>
                     </div>
                   </div>
@@ -968,7 +968,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   <span>تفاصيل حسابات الشركاء ورؤوس أموالهم الحالية</span>
                 </h4>
                 <span className="text-xs text-neutral-400">
-                  صافي الربح القابل للتوزيع حالياً: <strong className="text-emerald-400 font-mono">{netDistributableProfit.toLocaleString()} ج.م</strong>
+                  صافي الربح القابل للتوزيع حالياً: <strong className="text-emerald-400 font-mono">{netDistributableProfit.toLocaleString('en-US')} ج.م</strong>
                 </span>
               </div>
 
@@ -1005,35 +1005,35 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                           <div className="flex justify-between items-center pb-2 border-b border-neutral-800 font-bold">
                             <span className="text-amber-300">إجمالي رأس مال الشريك الحالي:</span>
                             <span className="font-mono text-base text-amber-400 font-black">
-                              {currentCapital.toLocaleString()} ج.م
+                              {currentCapital.toLocaleString('en-US')} ج.م
                             </span>
                           </div>
 
                           <div className="flex justify-between text-neutral-400 text-[11px]">
                             <span>• رأس المال التأسيسي الأول:</span>
-                            <span className="font-mono text-neutral-200">{partner.initialCapital.toLocaleString()} ج.م</span>
+                            <span className="font-mono text-neutral-200">{partner.initialCapital.toLocaleString('en-US')} ج.م</span>
                           </div>
 
                           <div className="flex justify-between text-neutral-400 text-[11px]">
                             <span>• رأس المال الإضافي المجرى ضخه:</span>
-                            <span className="font-mono text-amber-400">+{((partner.addedCapital || 0)).toLocaleString()} ج.م</span>
+                            <span className="font-mono text-amber-400">+{((partner.addedCapital || 0)).toLocaleString('en-US')} ج.م</span>
                           </div>
 
                           <div className="flex justify-between text-neutral-400 text-[11px]">
                             <span>• الأرباح المعادة رسملتها بالحصة:</span>
-                            <span className="font-mono text-emerald-400">+{((partner.reinvestedProfits || 0)).toLocaleString()} ج.م</span>
+                            <span className="font-mono text-emerald-400">+{((partner.reinvestedProfits || 0)).toLocaleString('en-US')} ج.م</span>
                           </div>
 
                           <div className="pt-2 border-t border-neutral-800/60 flex justify-between items-center text-xs">
                             <span className="text-emerald-400 font-bold">الأرباح المستحقة للدورة الحالية:</span>
                             <span className="font-mono font-black text-emerald-400 text-sm">
-                              {partnerShareAmount.toLocaleString()} ج.م
+                              {partnerShareAmount.toLocaleString('en-US')} ج.م
                             </span>
                           </div>
 
                           <div className="flex justify-between text-neutral-500 text-[10px]">
                             <span>إجمالي المسحوبات النقدية السابقة:</span>
-                            <span className="font-mono text-neutral-400">{partner.totalWithdrawn.toLocaleString()} ج.م</span>
+                            <span className="font-mono text-neutral-400">{partner.totalWithdrawn.toLocaleString('en-US')} ج.م</span>
                           </div>
                         </div>
                       </div>
@@ -1074,7 +1074,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                               partnerRole: partner.role,
                               sharePercentage: partner.sharePercentage,
                               amount: partnerShareAmount,
-                              date: new Date().toLocaleDateString('ar-EG'),
+                              date: new Date().toLocaleDateString('ar-EG-u-nu-latn'),
                               paymentMethod: 'تحويل بنكي فوري (سريع / آيبان)',
                               periodOrReason: 'أرباح دورة المبيعات الحالية (بعد خصم التكاليف)',
                               capitalBefore: currentCapital,
@@ -1110,7 +1110,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             const paid = partnerSettlementPayments.filter(p => p.settlementId === settlement.id).reduce((sum,p) => sum + p.amount, 0);
             const remaining = Math.max(0, settlement.netPayable - paid);
             return <div key={settlement.id} className="p-3 rounded-2xl bg-surface-1 border border-neutral-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="text-xs space-y-1"><strong className="text-white">{settlement.partnerName}</strong><p className="text-neutral-400">تاريخ التخارج: {settlement.exitDate} · صافي المستحق: {settlement.netPayable.toLocaleString()} ج.م</p><p className="text-neutral-400">مدفوع: {paid.toLocaleString()} · متبقي: <b className="text-amber-300">{remaining.toLocaleString()} ج.م</b></p><span className="text-[10px] text-neutral-500">الحالة: {settlement.status === 'draft' ? 'مسودة — لم يعتمد التخارج' : settlement.status === 'approved' ? 'معتمد' : settlement.status === 'partially_paid' ? 'مسدد جزئياً' : settlement.status === 'paid' ? 'مسدد بالكامل' : 'ملغي'}</span></div>
+              <div className="text-xs space-y-1"><strong className="text-white">{settlement.partnerName}</strong><p className="text-neutral-400">تاريخ التخارج: {settlement.exitDate} · صافي المستحق: {settlement.netPayable.toLocaleString('en-US')} ج.م</p><p className="text-neutral-400">مدفوع: {paid.toLocaleString('en-US')} · متبقي: <b className="text-amber-300">{remaining.toLocaleString('en-US')} ج.م</b></p><span className="text-[10px] text-neutral-500">الحالة: {settlement.status === 'draft' ? 'مسودة — لم يعتمد التخارج' : settlement.status === 'approved' ? 'معتمد' : settlement.status === 'partially_paid' ? 'مسدد جزئياً' : settlement.status === 'paid' ? 'مسدد بالكامل' : 'ملغي'}</span></div>
               <div className="flex gap-2">{settlement.status === 'draft' && <button onClick={() => { if (window.confirm('اعتماد التخارج وإيقاف استحقاق الأرباح من تاريخ التخارج؟')) onApprovePartnerExitSettlement?.(settlement.id); }} className="px-3 py-2 rounded-xl bg-amber-500 text-neutral-950 text-xs font-bold">اعتماد التخارج</button>}{['approved','partially_paid'].includes(settlement.status) && remaining > 0 && <button onClick={() => { setActionSettlementId(settlement.id); setActionPartnerId(settlement.partnerId); setPartnerAction('payment'); setPartnerActionAmount(remaining); setPartnerActionMethod('نقدي'); setPartnerActionBankId(''); setPaymentTransferReference(''); }} className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">تسجيل دفعة / قسط</button>}</div>
             </div>;
           })}
@@ -1123,7 +1123,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <div className="p-4 rounded-2xl bg-surface-2 border border-neutral-800">
               <span className="text-neutral-400 text-xs block">إجمالي الإيرادات (المبيعات)</span>
               <span className="text-xl font-black text-amber-400 font-mono mt-1 block">
-                {totalSalesRevenue.toLocaleString()} ج.م
+                {totalSalesRevenue.toLocaleString('en-US')} ج.م
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block">صافي بعد المرتجعات، شامل الفواتير النقدية والآجلة ({invoices.length} فاتورة)</span>
             </div>
@@ -1131,7 +1131,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <div className="p-4 rounded-2xl bg-surface-2 border border-neutral-800">
               <span className="text-neutral-400 text-xs block">تكلفة البضاعة المباعة (COGS)</span>
               <span className="text-xl font-black text-neutral-300 font-mono mt-1 block">
-                {estimatedCOGS.toLocaleString()} ج.م
+                {estimatedCOGS.toLocaleString('en-US')} ج.م
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block">
                 محسوبة من تكلفة كل صنف مباع
@@ -1142,7 +1142,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <div className="p-4 rounded-2xl bg-surface-2 border border-neutral-800">
               <span className="text-neutral-400 text-xs block">المصروفات التشغيلية</span>
               <span className="text-xl font-black text-rose-400 font-mono mt-1 block">
-                {totalOperatingExpenses.toLocaleString()} ج.م
+                {totalOperatingExpenses.toLocaleString('en-US')} ج.م
               </span>
               <span className="text-[10px] text-neutral-500 mt-1 block">إيجار، رواتب، شحن، كهرباء</span>
             </div>
@@ -1150,7 +1150,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <div className="p-4 rounded-2xl bg-surface-2 border border-emerald-500/40 bg-gradient-to-br from-emerald-950/40 to-surface-2">
               <span className="text-emerald-400 text-xs font-bold block">صافي الربح القابل للتوزيع</span>
               <span className="text-xl font-black text-emerald-400 font-mono mt-1 block">
-                {netDistributableProfit.toLocaleString()} ج.م
+                {netDistributableProfit.toLocaleString('en-US')} ج.م
               </span>
               <span className="text-[10px] text-emerald-500/80 mt-1 block">هامش ربح صافي: %{netProfitMargin}</span>
             </div>
@@ -1231,7 +1231,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   </div>
                   <h4 className="text-xs font-bold text-neutral-300 line-clamp-1">{pb.name}</h4>
                   <span className="text-lg font-black font-mono block text-white">
-                    {pb.amount.toLocaleString()} ج.م
+                    {pb.amount.toLocaleString('en-US')} ج.م
                   </span>
                   <div className="w-full bg-neutral-800 h-1.5 rounded-full overflow-hidden">
                     <div 
@@ -1257,7 +1257,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 <div>
                   <span className="text-neutral-400 text-xs block">صافي السيولة التراكمية بعد المصروفات:</span>
                   <span className="text-2xl font-black text-emerald-400 font-mono mt-1 block">
-                    {totalLiquidFunds.toLocaleString()} ج.م
+                    {totalLiquidFunds.toLocaleString('en-US')} ج.م
                   </span>
                   <span className="text-[10px] text-neutral-500 mt-0.5 block">
                     مجموع الأرصدة النقدية والبنكية مستثنى منها المبالغ الآجلة تحت التحصيل
@@ -1280,7 +1280,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 <div>
                   <span className="text-neutral-400 text-xs block">الرصيد النقدي المتوفر بالخزينة الآن:</span>
                   <span className="text-2xl font-black text-amber-400 font-mono mt-1 block">
-                    {(treasuryBalance !== undefined ? treasuryBalance : totalLiquidFunds).toLocaleString()} ج.م
+                    {(treasuryBalance !== undefined ? treasuryBalance : totalLiquidFunds).toLocaleString('en-US')} ج.م
                   </span>
                   <span className="text-[10px] text-neutral-500 mt-0.5 block">
                     يتأثر فورياً بالمبيعات النقدية، المصروفات، سداد الموردين، وتخصيم مرتجعات المبيعات
@@ -1331,7 +1331,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       </span>
                     </td>
                     <td className="p-3 text-[11px]">{exp.paymentMethod}</td>
-                    <td className="p-3 font-mono font-black text-rose-400">{exp.amount.toLocaleString()} ج.م</td>
+                    <td className="p-3 font-mono font-black text-rose-400">{exp.amount.toLocaleString('en-US')} ج.م</td>
                     <td className="p-3 text-neutral-400 text-[11px]">{exp.recordedBy}</td>
                     <td className="p-3">{!exp.id.startsWith('EXP-') && !exp.id.includes('-FEE') && <div className="flex gap-1"><button type="button" onClick={() => openExpenseEditor(exp)} className="px-2 py-1 rounded-lg bg-sky-900/50 text-sky-300 text-[10px]">تعديل</button><button type="button" onClick={() => { if (window.confirm('سيتم إنشاء قيد عكسي مع الاحتفاظ بسند الصرف الأصلي وسجل البنك. هل تريد المتابعة؟')) onDeleteExpense?.(exp.id); }} className="px-2 py-1 rounded-lg bg-rose-900/50 text-rose-300 text-[10px]">حذف</button></div>}</td>
                   </tr>
@@ -1791,7 +1791,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <div className="flex justify-between">
                 <span className="text-neutral-400">صافي الأرباح القابلة للتوزيع:</span>
                 <span className="font-mono font-bold text-emerald-400 text-sm">
-                  {netDistributableProfit.toLocaleString()} ج.م
+                  {netDistributableProfit.toLocaleString('en-US')} ج.م
                 </span>
               </div>
             </div>
@@ -1829,7 +1829,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                         <span className="text-[10px] text-neutral-400">{p.role} (%{p.sharePercentage})</span>
                       </div>
                       <span className="font-mono font-black text-emerald-400">
-                        {Number(amt).toLocaleString()} ج.م
+                        {Number(amt).toLocaleString('en-US')} ج.م
                       </span>
                     </div>
                   );
@@ -1853,7 +1853,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <div className="flex items-center justify-between border-b border-neutral-700 pb-3"><h3 className="font-black text-base">{partnerAction === 'edit' ? 'تعديل بيانات الشريك' : partnerAction === 'withdrawal' ? 'تسجيل مسحوبات شخصية للشريك' : partnerAction === 'exit' ? 'إعداد تسوية تخارج الشريك' : 'تسجيل دفعة فعلية من مستحقات التخارج'}</h3><button type="button" onClick={() => setPartnerAction(null)} className="text-neutral-400"><X className="w-5 h-5"/></button></div>
             {partnerAction === 'edit' && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label className="text-xs text-neutral-300">اسم الشريك<input required value={profileName} onChange={e=>setProfileName(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3 text-white"/></label><label className="text-xs text-neutral-300">الصفة / الدور<input value={profileRole} onChange={e=>setProfileRole(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3 text-white"/></label><label className="text-xs text-neutral-300 sm:col-span-2">رقم الهاتف<input required value={profilePhone} onChange={e=>setProfilePhone(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3 text-white"/></label></div>}
             {partnerAction === 'withdrawal' && <div className="space-y-3"><div className="p-3 rounded-xl bg-amber-950/30 border border-amber-700/40 text-xs text-amber-200">المسحوبات الشخصية تخصم من حصة الشريك ولا تعتبر مصروفاً تشغيلياً. أي سلفة أو تمويل متبادل يُسجل من دفتر جاري الشركاء.</div><div className="grid grid-cols-2 gap-3"><div className="text-xs text-neutral-400">النوع: مسحوبات شخصية فقط — السلف والتمويل المتبادل من دفتر جاري الشركاء.</div><label className="text-xs text-neutral-300">المبلغ ج.م<input type="number" min="0.01" step="0.01" required value={partnerActionAmount || ''} onChange={e=>setPartnerActionAmount(Number(e.target.value))} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label></div><label className="block text-xs text-neutral-300">طريقة الصرف<select value={partnerActionMethod} onChange={e=>{setPartnerActionMethod(e.target.value);setPartnerActionBankId('')}} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"><option value="نقدي">نقدي من الخزينة</option><option value="تحويل بنكي">تحويل بنكي</option></select></label>{requiresSpecificBankAccount(partnerActionMethod) && <label className="block text-xs text-neutral-300">الحساب البنكي<select required value={partnerActionBankId} onChange={e=>setPartnerActionBankId(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"><option value="">اختر الحساب</option>{bankAccounts.filter(a=>a.active).map(a=><option key={a.id} value={a.id}>{a.bankName} — {a.name}</option>)}</select></label>}</div>}
-            {partnerAction === 'exit' && <div className="space-y-3"><p className="text-xs text-neutral-400">أدخل الحقوق والخصومات المعتمدة حتى تاريخ التخارج. لن يتم خصم أي مبلغ من الخزينة أو البنك عند إنشاء التسوية.</p><p className="text-xs text-amber-300 bg-amber-950/20 border border-amber-700/30 rounded-lg p-2">رصيد جاري الشريك حساب مستقل عن رأس المال؛ يظل ظاهرًا ويمكن تسويته من دفتر جاري الشركاء بعد التخارج، ولا يُكرر ضمن المسحوبات الشخصية هنا.</p><label className="block text-xs text-neutral-300">تاريخ سريان التخارج<input type="date" required value={exitDate} onChange={e=>setExitDate(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label><div className="grid grid-cols-2 gap-3">{[['رأس المال المستحق',exitCapital,setExitCapital],['أرباح مستحقة حتى تاريخ التخارج',exitProfit,setExitProfit],['استحقاقات أخرى',exitOtherEntitlements,setExitOtherEntitlements],['مسحوبات واجبة الخصم',exitWithdrawals,setExitWithdrawals],['سلف / مديونيات على الشريك',exitAdvances,setExitAdvances],['خصومات أخرى',exitDeductions,setExitDeductions]].map(([label,value,setter]: any)=><label key={label} className="text-xs text-neutral-300">{label}<input type="number" min="0" step="0.01" value={value} onChange={e=>setter(Number(e.target.value))} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label>)}</div><div className="p-3 rounded-xl bg-surface-1 border border-neutral-700 flex justify-between text-sm"><b>صافي المستحق للشريك</b><strong className="text-emerald-300">{(exitCapital+exitProfit+exitOtherEntitlements-exitWithdrawals-exitAdvances-exitDeductions).toLocaleString()} ج.م</strong></div><div className="grid grid-cols-2 gap-3"><label className="text-xs text-neutral-300">تاريخ الاستحقاق / القسط الأول<input type="date" value={exitDueDate} onChange={e=>setExitDueDate(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label><label className="text-xs text-neutral-300">ملاحظات<input value={exitNotes} onChange={e=>setExitNotes(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label></div></div>}
+            {partnerAction === 'exit' && <div className="space-y-3"><p className="text-xs text-neutral-400">أدخل الحقوق والخصومات المعتمدة حتى تاريخ التخارج. لن يتم خصم أي مبلغ من الخزينة أو البنك عند إنشاء التسوية.</p><p className="text-xs text-amber-300 bg-amber-950/20 border border-amber-700/30 rounded-lg p-2">رصيد جاري الشريك حساب مستقل عن رأس المال؛ يظل ظاهرًا ويمكن تسويته من دفتر جاري الشركاء بعد التخارج، ولا يُكرر ضمن المسحوبات الشخصية هنا.</p><label className="block text-xs text-neutral-300">تاريخ سريان التخارج<input type="date" required value={exitDate} onChange={e=>setExitDate(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label><div className="grid grid-cols-2 gap-3">{[['رأس المال المستحق',exitCapital,setExitCapital],['أرباح مستحقة حتى تاريخ التخارج',exitProfit,setExitProfit],['استحقاقات أخرى',exitOtherEntitlements,setExitOtherEntitlements],['مسحوبات واجبة الخصم',exitWithdrawals,setExitWithdrawals],['سلف / مديونيات على الشريك',exitAdvances,setExitAdvances],['خصومات أخرى',exitDeductions,setExitDeductions]].map(([label,value,setter]: any)=><label key={label} className="text-xs text-neutral-300">{label}<input type="number" min="0" step="0.01" value={value} onChange={e=>setter(Number(e.target.value))} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label>)}</div><div className="p-3 rounded-xl bg-surface-1 border border-neutral-700 flex justify-between text-sm"><b>صافي المستحق للشريك</b><strong className="text-emerald-300">{(exitCapital+exitProfit+exitOtherEntitlements-exitWithdrawals-exitAdvances-exitDeductions).toLocaleString('en-US')} ج.م</strong></div><div className="grid grid-cols-2 gap-3"><label className="text-xs text-neutral-300">تاريخ الاستحقاق / القسط الأول<input type="date" value={exitDueDate} onChange={e=>setExitDueDate(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label><label className="text-xs text-neutral-300">ملاحظات<input value={exitNotes} onChange={e=>setExitNotes(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label></div></div>}
             {partnerAction === 'payment' && <div className="space-y-3"><p className="text-xs text-neutral-400">كل تسجيل هنا يمثل دفعة تم سدادها فعلياً، ويمكن تكرار العملية للأقساط. لا تسجل الدفعة قبل تنفيذ التحويل أو الدفع.</p><label className="block text-xs text-neutral-300">المبلغ المدفوع<input type="number" min="0.01" step="0.01" required value={partnerActionAmount || ''} onChange={e=>setPartnerActionAmount(Number(e.target.value))} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label><label className="block text-xs text-neutral-300">طريقة السداد<select value={partnerActionMethod} onChange={e=>{setPartnerActionMethod(e.target.value);setPartnerActionBankId('')}} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"><option value="نقدي">نقدي من الخزينة</option><option value="تحويل بنكي">تحويل بنكي</option></select></label>{requiresSpecificBankAccount(partnerActionMethod) && <label className="block text-xs text-neutral-300">الحساب البنكي<select required value={partnerActionBankId} onChange={e=>setPartnerActionBankId(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"><option value="">اختر الحساب</option>{bankAccounts.filter(a=>a.active).map(a=><option key={a.id} value={a.id}>{a.bankName} — {a.name}</option>)}</select></label>}<label className="block text-xs text-neutral-300">مرجع التحويل / رقم العملية<input value={paymentTransferReference} onChange={e=>setPaymentTransferReference(e.target.value)} className="mt-1 w-full h-10 rounded-xl bg-surface-1 border border-neutral-700 px-3"/></label></div>}
             <div className="flex gap-2"><button type="button" onClick={()=>setPartnerAction(null)} className="flex-1 py-3 rounded-xl bg-surface-3 text-neutral-300 text-xs font-bold">إلغاء</button><button type="submit" className="flex-1 py-3 rounded-xl bg-amber-500 text-neutral-950 text-xs font-black">حفظ ومتابعة</button></div>
           </form>
@@ -1926,11 +1926,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                         <tr key={p.id}>
                           <td className="p-3 font-bold text-white">{p.name}</td>
                           <td className="p-3 font-mono font-bold text-amber-400">%{p.sharePercentage}</td>
-                          <td className="p-3 font-mono">{p.initialCapital.toLocaleString()} ج.م</td>
-                          <td className="p-3 font-mono text-amber-400">+{(p.addedCapital || 0).toLocaleString()} ج.م</td>
-                          <td className="p-3 font-mono text-emerald-400">+{(p.reinvestedProfits || 0).toLocaleString()} ج.م</td>
-                          <td className="p-3 font-mono font-black text-amber-400">{curCap.toLocaleString()} ج.م</td>
-                          <td className="p-3 font-mono font-bold text-emerald-400">{Number(shareAmt).toLocaleString()} ج.م</td>
+                          <td className="p-3 font-mono">{p.initialCapital.toLocaleString('en-US')} ج.م</td>
+                          <td className="p-3 font-mono text-amber-400">+{(p.addedCapital || 0).toLocaleString('en-US')} ج.م</td>
+                          <td className="p-3 font-mono text-emerald-400">+{(p.reinvestedProfits || 0).toLocaleString('en-US')} ج.م</td>
+                          <td className="p-3 font-mono font-black text-amber-400">{curCap.toLocaleString('en-US')} ج.م</td>
+                          <td className="p-3 font-mono font-bold text-emerald-400">{Number(shareAmt).toLocaleString('en-US')} ج.م</td>
                         </tr>
                       );
                     })}
@@ -1950,7 +1950,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   return <div key={partner.id} className="rounded-xl border border-neutral-800 bg-surface-2 p-3 flex items-center justify-between gap-3">
                     <span className="text-xs text-white font-bold">{partner.name}</span>
                     <span className={`text-xs font-mono font-black ${balance >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {balance >= 0 ? 'له ' : 'عليه '}{Math.abs(balance).toLocaleString()} ج.م
+                      {balance >= 0 ? 'له ' : 'عليه '}{Math.abs(balance).toLocaleString('en-US')} ج.م
                     </span>
                   </div>;
                 })}
@@ -2029,7 +2029,7 @@ const LiquidAccountTransferPanel: React.FC<{
     if (!result.ok) { setError(result.message || 'تعذر تسجيل التحويل.'); return; }
     setAmount(''); setReference(''); setNotice('تم تسجيل التحويل وتحديث دفتر الحسابات الطرفية والقيد المحاسبي.');
   };
-  const money = (value: number) => value.toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ج.م';
+  const money = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م';
   const bankSelect = (value: string, setValue: (next: string) => void, label: string) => (
     <label className="block text-[11px] text-neutral-400">{label}
       <select className="w-full h-10 mt-1 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white text-xs" value={value} onChange={e => setValue(e.target.value)}>

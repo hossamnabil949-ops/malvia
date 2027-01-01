@@ -70,7 +70,7 @@ export function getOpenPartnerCurrentAccountOrigins(
         .reduce((sum, candidate) => sum + candidate.amount, 0);
       return {
         id: item.id,
-        label: `${item.type === 'partner_withdrawal' ? 'سحب شريك' : 'إيداع شريك'} — ${item.date} — ${item.amount.toLocaleString()} ج.م`,
+        label: `${item.type === 'partner_withdrawal' ? 'سحب شريك' : 'إيداع شريك'} — ${item.date} — ${item.amount.toLocaleString('en-US')} ج.م`,
         amount: item.amount,
         remainingAmount: Math.max(0, Number((item.amount - settled).toFixed(2))),
         date: item.date,
@@ -90,7 +90,7 @@ export function getOpenPartnerCurrentAccountOrigins(
     const remainingAmount = Math.max(0, Number((amount - settled).toFixed(2)));
     if (remainingAmount > 0.005) origins.unshift({
       id,
-      label: `رصيد جاري افتتاحي — ${amount.toLocaleString()} ج.م`,
+      label: `رصيد جاري افتتاحي — ${amount.toLocaleString('en-US')} ج.م`,
       amount,
       remainingAmount,
       date: openingBalances.find(item => item.status === 'approved')?.cutoverDate || '',

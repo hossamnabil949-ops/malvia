@@ -414,7 +414,7 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
   const cancelPending = () => {
     setPending(null);
     const msg = pending?.result.lang === 'en' ? 'Cancelled. Nothing was executed.' : 'تم إلغاء الأمر ولم يتم تنفيذ شيء.';
-    setLastResult({ action: 'GENERAL_ANSWER', spokenFeedback: msg, timestamp: new Date().toLocaleTimeString('ar-EG') });
+    setLastResult({ action: 'GENERAL_ANSWER', spokenFeedback: msg, timestamp: new Date().toLocaleTimeString('ar-EG-u-nu-latn') });
     if (speechEnabled) speakArabic(msg, () => { if (continuousModeRef.current && isOpen) startListening(); });
     else if (continuousModeRef.current && isOpen) startListening();
   };
@@ -487,7 +487,7 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
       updateSupplierPlanDraft(draft);
       const balance = Number(draft.supplierBalance || 0);
       const msg = balance > 0
-        ? 'حساب المورد ' + draft.supplierName + ' عليه مستحقات قدرها ' + balance.toLocaleString('ar-EG') + ' جنيه. هستخدم المبلغ ده مبدئياً لجدول الدفعات، وتقدر تحدد مبلغ مختلف. ' + (!draft.startDate ? 'ما تاريخ أول دفعة؟' : !draft.installmentCount ? 'هتقسم المبلغ على كام دفعة؟' : 'نكمل إعداد الجدول.')
+        ? 'حساب المورد ' + draft.supplierName + ' عليه مستحقات قدرها ' + balance.toLocaleString('en-US') + ' جنيه. هستخدم المبلغ ده مبدئياً لجدول الدفعات، وتقدر تحدد مبلغ مختلف. ' + (!draft.startDate ? 'ما تاريخ أول دفعة؟' : !draft.installmentCount ? 'هتقسم المبلغ على كام دفعة؟' : 'نكمل إعداد الجدول.')
         : 'تم العثور على المورد ' + draft.supplierName + '، لكن رصيد المستحقات المسجل صفر. ما إجمالي المبلغ المطلوب جدولته؟';
       pushMessage('assistant', msg);
       if (speechEnabled) speakArabic(msg);
@@ -518,8 +518,8 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
       const now=new Date().toISOString();
       const preview=dates.map((dueDate,i)=>({ id:planId+'-'+(i+1), planId, sequenceNumber:i+1, planTotalInstallments:dates.length, recurrence:draft.recurrence, recurrenceInterval:draft.intervalDays, recurrenceWeekdays:draft.weekdays, supplierId:draft.supplierId, supplierName:draft.supplierName, amount:amounts[i], amountPaid:0, dueDate, status:'scheduled' as const, notes:'إنشاء صوتي', createdAt:now, updatedAt:now }));
       draft.preview=preview; updateSupplierPlanDraft(draft);
-      const summary=preview.map(x=>x.dueDate+': '+x.amount.toLocaleString('ar-EG')+' جنيه').join('\n');
-      const msg='معاينة جدول '+draft.supplierName+' بإجمالي '+draft.totalAmount.toLocaleString('ar-EG')+' جنيه:\n'+summary+'\nهل تؤكد حفظ الجدول؟ لن تُسجل أي حركة خزينة.';
+      const summary=preview.map(x=>x.dueDate+': '+x.amount.toLocaleString('en-US')+' جنيه').join('\n');
+      const msg='معاينة جدول '+draft.supplierName+' بإجمالي '+draft.totalAmount.toLocaleString('en-US')+' جنيه:\n'+summary+'\nهل تؤكد حفظ الجدول؟ لن تُسجل أي حركة خزينة.';
       pushMessage('assistant',msg); if(speechEnabled) speakArabic('تم تجهيز المعاينة. هل تؤكد حفظ الجدول؟');
     } catch(e) { pushMessage('assistant',e instanceof Error?e.message:'تعذر إعداد الجدول.'); }
     return true;
@@ -550,7 +550,7 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
         (!requestedDate || x.dueDate === requestedDate)
       );
       const msg = schedule
-        ? `وجدت قسطاً محفوظاً للمورد ${schedule.supplierName} بتاريخ ${schedule.dueDate} بقيمة ${Number(schedule.amount - schedule.amountPaid).toLocaleString('ar-EG')} جنيه. سأفتح شاشة الموردين لتراجع البيانات وتنفذ السداد بنفسك. لم يتم تسجيل أي دفعة أو حركة خزينة.`
+        ? `وجدت قسطاً محفوظاً للمورد ${schedule.supplierName} بتاريخ ${schedule.dueDate} بقيمة ${Number(schedule.amount - schedule.amountPaid).toLocaleString('en-US')} جنيه. سأفتح شاشة الموردين لتراجع البيانات وتنفذ السداد بنفسك. لم يتم تسجيل أي دفعة أو حركة خزينة.`
         : 'سأفتح شاشة الموردين لتبحث عن المورد والقسط المطلوب وتراجع بياناته. لن يتم تسجيل أي دفعة أو حركة خزينة من خلال المساعد الصوتي.';
       setPending(null);
       pushMessage('assistant', msg);
@@ -636,7 +636,7 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
         : true;
       if (!requiredPermission) {
         const message = result.lang === 'en' ? 'Sorry, your account does not have permission for this action. Nothing was executed.' : 'عذراً، حسابك لا يملك صلاحية تنفيذ هذا الإجراء. لم يتم تنفيذ أي شيء.';
-        const denied: AICommandResult = { action: 'GENERAL_ANSWER', spokenFeedback: message, timestamp: new Date().toLocaleTimeString('ar-EG') };
+        const denied: AICommandResult = { action: 'GENERAL_ANSWER', spokenFeedback: message, timestamp: new Date().toLocaleTimeString('ar-EG-u-nu-latn') };
         setLastResult(denied);
         conversationRef.current = [...conversationRef.current, { role: 'assistant' as const, content: message }].slice(-12);
         if (speechEnabled) speakArabic(message, () => { if (continuousModeRef.current && isOpen) startListening(); });
@@ -659,7 +659,7 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
     } catch (err) {
       console.error('Error executing AI command:', err);
       const message = err instanceof Error ? err.message : 'تعذر معالجة الأمر. لم يتم تنفيذ أي شيء.';
-      setLastResult({ action: 'GENERAL_ANSWER', spokenFeedback: message, timestamp: new Date().toLocaleTimeString('ar-EG') });
+      setLastResult({ action: 'GENERAL_ANSWER', spokenFeedback: message, timestamp: new Date().toLocaleTimeString('ar-EG-u-nu-latn') });
       if (speechEnabled) speakArabic(message, () => { if (continuousModeRef.current && isOpen) startListening(); });
       else if (continuousModeRef.current && isOpen) startListening();
     } finally {

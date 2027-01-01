@@ -22,7 +22,7 @@ interface ShiftsViewProps {
 }
 
 const fmtDateTime = (iso?: string) =>
-  iso ? new Date(iso).toLocaleString('ar-EG', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  iso ? new Date(iso).toLocaleString('en-US', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 const fmtDuration = (from?: string, to?: string) => {
   if (!from) return '—';

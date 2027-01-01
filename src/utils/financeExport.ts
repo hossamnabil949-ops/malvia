@@ -21,7 +21,7 @@ const CURRENCY_LABEL: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', AED
 export const currencyLabel = (currency: string): string => CURRENCY_LABEL[(currency || '').toUpperCase()] || currency || '';
 
 const amount = (value: number): number => Math.round((Number(value) || 0) * 100) / 100;
-const money = (value: number): string => amount(value).toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (value: number): string => amount(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const headerRows = (title: string, meta: FinanceExportMeta): string[][] => [
     [title],

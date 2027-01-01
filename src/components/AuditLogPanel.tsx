@@ -16,7 +16,7 @@ const MOVE_LABEL: Record<string, string> = {
   adjustment: 'تعديل/جرد', import: 'استيراد', sales_return_delete: 'حذف مرتجع مبيعات', purchase_return_delete: 'حذف مرتجع مشتريات',
 };
 const dayOf = (iso: string) => (iso || '').slice(0, 10);
-const timeOf = (iso: string) => { try { return new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+const timeOf = (iso: string) => { try { return new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
 
 /** سجل التدقيق (من فعل ماذا) + دفتر حركات المخزون (كل زيادة/نقص بسببه). */
 export const AuditLogPanel: React.FC<{ auditLog: AuditEntry[]; stockMovements: StockMovement[] }> = ({ auditLog, stockMovements }) => {
@@ -63,7 +63,7 @@ export const AuditLogPanel: React.FC<{ auditLog: AuditEntry[]; stockMovements: S
                     <td className="p-2.5 whitespace-nowrap">{a.userName}{a.userRole ? <span className="text-[10px] text-neutral-500"> · {a.userRole}</span> : null}</td>
                     <td className="p-2.5 whitespace-nowrap font-bold text-white">{AUDIT_LABEL[a.action] || a.action}</td>
                     <td className="p-2.5">{a.summary}</td>
-                    <td className="p-2.5 font-mono">{a.amount !== undefined ? a.amount.toLocaleString('ar-EG') : ''}</td>
+                    <td className="p-2.5 font-mono">{a.amount !== undefined ? a.amount.toLocaleString('en-US') : ''}</td>
                   </tr>
                 ))}
             </tbody>

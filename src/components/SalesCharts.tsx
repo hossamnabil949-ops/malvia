@@ -149,11 +149,11 @@ export const SalesCharts: React.FC<SalesChartsProps> = ({
           <p className="font-bold text-white border-b border-neutral-800 pb-1">{label}</p>
           <div className="flex justify-between items-center text-amber-400">
             <span>إجمالي المبيعات:</span>
-            <span className="font-mono font-bold">{payload[0]?.value?.toLocaleString()} {currency}</span>
+            <span className="font-mono font-bold">{payload[0]?.value?.toLocaleString('en-US')} {currency}</span>
           </div>
           <div className="flex justify-between items-center text-emerald-400">
             <span>صافي الأرباح:</span>
-            <span className="font-mono font-bold">{payload[1]?.value?.toLocaleString()} {currency}</span>
+            <span className="font-mono font-bold">{payload[1]?.value?.toLocaleString('en-US')} {currency}</span>
           </div>
           {payload[0]?.payload?.volume !== undefined && (
             <div className="flex justify-between items-center text-neutral-400 text-[11px] pt-1 border-t border-neutral-800">
@@ -220,14 +220,14 @@ export const SalesCharts: React.FC<SalesChartsProps> = ({
               {timeframe === 'daily' ? 'مبيعات اليوم المسجلة' : 'إجمالي المبيعات المحققة'}
             </span>
             <span className="text-base font-black text-amber-400 font-mono mt-0.5 block">
-              {totalPeriodSales.toLocaleString()} {currency}
+              {totalPeriodSales.toLocaleString('en-US')} {currency}
             </span>
           </div>
 
           <div className="p-3 rounded-2xl bg-surface-1 border border-neutral-800/80">
             <span className="text-neutral-400 text-[11px] block">صافي الأرباح المحسوبة</span>
             <span className="text-base font-black text-emerald-400 font-mono mt-0.5 block">
-              {totalPeriodProfit.toLocaleString()} {currency}
+              {totalPeriodProfit.toLocaleString('en-US')} {currency}
             </span>
           </div>
 
@@ -248,7 +248,7 @@ export const SalesCharts: React.FC<SalesChartsProps> = ({
           <div className="p-3 rounded-2xl bg-surface-1 border border-neutral-800/80">
             <span className="text-neutral-400 text-[11px] block">قطع الغيار المباعة</span>
             <span className="text-base font-black text-amber-400 font-mono mt-0.5 block">
-              {totalPeriodVolume.toLocaleString()} قطعة
+              {totalPeriodVolume.toLocaleString('en-US')} قطعة
             </span>
           </div>
         </div>

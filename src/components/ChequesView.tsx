@@ -289,7 +289,7 @@ export const ChequesView: React.FC<ChequesViewProps> = ({ cheques, customers, su
                   <div>تاريخ {c.direction === 'incoming' ? 'الاستلام' : 'التحرير'}: {c.receivedDate}</div>
                   {c.history.map((h, i) => (
                     <div key={i}>
-                      {new Date(h.at).toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} — {h.status} — {h.by}{h.note ? ` — ${h.note}` : ''}
+                      {new Date(h.at).toLocaleString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} — {h.status} — {h.by}{h.note ? ` — ${h.note}` : ''}
                     </div>
                   ))}
                 </div>
@@ -313,7 +313,7 @@ export const ChequesView: React.FC<ChequesViewProps> = ({ cheques, customers, su
                 <option value="">— اختر —</option>
                 {parties.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} (رصيده: {Math.max(0, p.balance).toLocaleString()} ج.م)
+                    {p.name} (رصيده: {Math.max(0, p.balance).toLocaleString('en-US')} ج.م)
                   </option>
                 ))}
               </select>

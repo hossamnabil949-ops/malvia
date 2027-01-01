@@ -35,7 +35,7 @@ const KIND_LABEL: Record<MovementKind, { label: string; cls: string }> = {
 };
 
 const norm = (v?: string) => (v || '').trim().toLowerCase();
-const fmt = (n: number) => n.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 /** كارت الصنف: كل حركات الصنف (توريد/بيع/مرتجعات) مع الرصيد التراكمي بعد كل حركة. */
 export const StockCardModal: React.FC<StockCardModalProps> = ({

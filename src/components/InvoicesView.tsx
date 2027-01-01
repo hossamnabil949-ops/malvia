@@ -215,7 +215,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       invoiceId: returnInvoice.id,
       invoiceNumber: returnInvoice.invoiceNumber,
       date: new Date().toISOString().split('T')[0],
-      time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
       customerName: returnInvoice.customerName,
       customerId: returnInvoice.customerId,
       items: itemsToReturn,
@@ -271,9 +271,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-400 mt-1">
             <span>عدد الفواتير: <strong className="text-white font-mono">{invoices.length}</strong></span>
             <span>·</span>
-            <span>إجمالي المبيعات: <strong className="text-emerald-400 font-mono">{totalSalesRevenue.toLocaleString()} ج.م</strong></span>
+            <span>إجمالي المبيعات: <strong className="text-emerald-400 font-mono">{totalSalesRevenue.toLocaleString('en-US')} ج.م</strong></span>
             <span>·</span>
-            <span>المرتجعات المصروفة من الخزنة: <strong className="text-rose-400 font-mono">{totalRefundsFromTreasury.toLocaleString()} ج.م</strong></span>
+            <span>المرتجعات المصروفة من الخزنة: <strong className="text-rose-400 font-mono">{totalRefundsFromTreasury.toLocaleString('en-US')} ج.م</strong></span>
           </div>
         </div>
 
@@ -412,7 +412,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                               {paymentLines(inv).map((p, i) => (
                                 <div key={i} className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300 font-semibold text-[11px] flex justify-between gap-2 whitespace-nowrap">
                                   <span>{p.method}</span>
-                                  <span className="font-mono">{p.amount.toLocaleString()}</span>
+                                  <span className="font-mono">{p.amount.toLocaleString('en-US')}</span>
                                 </div>
                               ))}
                             </div>
@@ -433,7 +433,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                             </span>
                           ) : inv.status === 'مرتجع جزئي' ? (
                             <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-bold text-[10px] border border-amber-500/30">
-                              مرتجع جزئي (-{inv.returnedAmount?.toLocaleString()} ج.م)
+                              مرتجع جزئي (-{inv.returnedAmount?.toLocaleString('en-US')} ج.م)
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">
@@ -508,7 +508,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
             <div className="text-right">
               <span className="text-[11px] text-neutral-400 block">إجمالي مبالغ المرتجعات</span>
               <span className="text-lg font-black text-rose-400 font-mono">
-                {salesReturns.reduce((sum, r) => sum + r.totalRefundAmount, 0).toLocaleString()} ج.م
+                {salesReturns.reduce((sum, r) => sum + r.totalRefundAmount, 0).toLocaleString('en-US')} ج.م
               </span>
             </div>
           </div>

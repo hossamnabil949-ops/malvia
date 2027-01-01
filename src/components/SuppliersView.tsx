@@ -266,7 +266,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
       supplierId: returnModalSupplier.id,
       supplierName: returnModalSupplier.name,
       date: returnDate,
-      time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
       items: [
         {
           partNumber: 'RET-PART',
@@ -482,7 +482,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
             <BadgeAlert className="w-4 h-4 text-rose-400" />
           </div>
           <div className="text-xl sm:text-2xl font-black text-rose-400">
-            {totalDeferredDebt.toLocaleString()} <span className="text-xs text-rose-300 font-normal">ج.م</span>
+            {totalDeferredDebt.toLocaleString('en-US')} <span className="text-xs text-rose-300 font-normal">ج.م</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
             <span className="text-rose-400 font-bold">ذمم دائنة</span> علينا تسديدها
@@ -496,7 +496,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
             <Wallet className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-xl sm:text-2xl font-black text-emerald-400">
-            {totalStoreCredit.toLocaleString()} <span className="text-xs text-emerald-300 font-normal">ج.م</span>
+            {totalStoreCredit.toLocaleString('en-US')} <span className="text-xs text-emerald-300 font-normal">ج.م</span>
           </div>
           <div className="text-[11px] text-emerald-400/80 mt-1">
             ناتج عن مرتجعات بضائع بدون فواتير مؤجلة
@@ -510,7 +510,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
             <ArrowDownLeft className="w-4 h-4 text-amber-400" />
           </div>
           <div className="text-xl sm:text-2xl font-black text-amber-400">
-            {totalPurchasesSum.toLocaleString()} <span className="text-xs text-amber-300 font-normal">ج.م</span>
+            {totalPurchasesSum.toLocaleString('en-US')} <span className="text-xs text-amber-300 font-normal">ج.م</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
             قيمة جميع بضائع قطع الغيار الموردة
@@ -524,7 +524,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
             <Banknote className="w-4 h-4 text-amber-400" />
           </div>
           <div className="text-xl sm:text-2xl font-black text-amber-400">
-            {treasuryBalance.toLocaleString()} <span className="text-xs text-amber-300 font-normal">ج.م</span>
+            {treasuryBalance.toLocaleString('en-US')} <span className="text-xs text-amber-300 font-normal">ج.م</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
             خزينة المحل النقدية الجاهزة للصرف
@@ -645,14 +645,14 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     <div>
                       <span className="text-slate-400 block text-[11px]">فواتير مؤجلة (علينا):</span>
                       <span className={`font-black text-sm block mt-0.5 ${currentDebt > 0 ? 'text-rose-400' : 'text-slate-400'}`}>
-                        {currentDebt.toLocaleString()} ج.م
+                        {currentDebt.toLocaleString('en-US')} ج.م
                       </span>
                     </div>
 
                     <div>
                       <span className="text-slate-400 block text-[11px]">رصيد دائن للمحل (لنا):</span>
                       <span className={`font-black text-sm block mt-0.5 ${currentCredit > 0 ? 'text-emerald-400' : 'text-slate-500'}`}>
-                        {currentCredit.toLocaleString()} ج.م
+                        {currentCredit.toLocaleString('en-US')} ج.م
                       </span>
                     </div>
                   </div>
@@ -660,16 +660,16 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <div className="text-[11px] text-slate-400 space-y-1 mb-3">
                     <div className="flex justify-between">
                       <span>إجمالي المشتريات:</span>
-                      <span className="font-bold text-slate-200">{supplier.totalSupplied.toLocaleString()} ج.م</span>
+                      <span className="font-bold text-slate-200">{supplier.totalSupplied.toLocaleString('en-US')} ج.م</span>
                     </div>
                     <div className="flex justify-between">
                       <span>إجمالي المسدد له:</span>
-                      <span className="font-bold text-emerald-400">{supplier.totalPaid.toLocaleString()} ج.م</span>
+                      <span className="font-bold text-emerald-400">{supplier.totalPaid.toLocaleString('en-US')} ج.م</span>
                     </div>
                     {supplier.totalReturned !== undefined && (
                       <div className="flex justify-between">
                         <span>إجمالي المرتجعات:</span>
-                        <span className="font-bold text-amber-400">{supplier.totalReturned.toLocaleString()} ج.م</span>
+                        <span className="font-bold text-amber-400">{supplier.totalReturned.toLocaleString('en-US')} ج.م</span>
                       </div>
                     )}
                   </div>
@@ -753,7 +753,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     </td>
                     <td className="py-3 px-4 font-bold text-white">{p.supplierName}</td>
                     <td className="py-3 px-4 font-black text-emerald-400 text-sm">
-                      {p.amount.toLocaleString()} ج.م
+                      {p.amount.toLocaleString('en-US')} ج.م
                     </td>
                     <td className="py-3 px-4">
                       <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold text-[11px] border border-slate-700">
@@ -806,7 +806,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               <div className="flex gap-2"><button onClick={()=>{ if(!pendingScheduleRows)return; onChangeSupplierPaymentSchedules([...pendingScheduleRows,...supplierPaymentSchedules]); setPendingScheduleRows(null); setScheduleAmount(''); setScheduleNotes(''); setScheduleInvoiceId(''); setScheduleCount('1'); }} className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-black text-slate-950">تأكيد وحفظ الجدول</button><button onClick={()=>setPendingScheduleRows(null)} className="rounded-lg bg-slate-700 px-4 py-2 text-xs">إلغاء</button></div>
             </div>}
           </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead className="bg-slate-950 text-slate-400"><tr><th className="p-3">المورد</th><th className="p-3">الفاتورة</th><th className="p-3">تاريخ الاستحقاق</th><th className="p-3">القيمة / المسدد / المتبقي</th><th className="p-3">الحالة</th><th className="p-3">ملاحظات</th><th className="p-3">إجراء</th></tr></thead><tbody className="divide-y divide-slate-800">{supplierPaymentSchedules.slice().sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).map(x => { const paymentState = getSupplierSchedulePaymentState(x, supplierPayments); const today = new Date().toISOString().slice(0,10); const status = paymentState.status === 'cancelled' ? 'ملغاة' : paymentState.status === 'paid' ? 'مسددة' : paymentState.status === 'partial' ? 'مسدد جزئياً' : x.dueDate < today ? 'متأخرة' : x.dueDate === today ? 'مستحقة اليوم' : 'قادمة'; return <tr key={x.id}><td className="p-3 text-white font-bold">{x.supplierName}</td><td className="p-3">{x.purchaseInvoiceNumber || '-'}</td><td className="p-3 font-mono">{x.dueDate}</td><td className="p-3"><div className="font-black text-white">{x.amount.toLocaleString('ar-EG')} ج.م</div><div className="mt-1 text-[10px] text-emerald-400">مسدد: {paymentState.amountPaid.toLocaleString('ar-EG')} ج.م</div><div className="text-[10px] text-amber-400">متبقي: {paymentState.remainingAmount.toLocaleString('ar-EG')} ج.م</div></td><td className="p-3">{status}</td><td className="p-3">{x.notes || '-'}</td><td className="p-3">{paymentState.status !== 'cancelled' && paymentState.status !== 'paid' && <div className="flex items-center gap-2"><button onClick={() => { const supplier = suppliers.find(y => y.id === x.supplierId); if (!supplier) return; setSettleSchedule(x); setSettleModalSupplier(supplier); setSettleAmount(paymentState.remainingAmount); setSettleDate(new Date().toISOString().slice(0,10)); setSettleMethod('نقدي'); setSettleNotes('سداد الدفعة المجدولة ' + x.id); }} className="text-emerald-400 font-bold">سداد</button><button onClick={() => onChangeSupplierPaymentSchedules(supplierPaymentSchedules.map(y => y.id === x.id ? {...y,status:'cancelled',updatedAt:new Date().toISOString()} : y))} className="text-rose-400">إلغاء</button></div>}</td></tr>; })}{supplierPaymentSchedules.length===0 && <tr><td colSpan={7} className="p-8 text-center text-slate-500">لا توجد دفعات مجدولة بعد</td></tr>}</tbody></table></div></div>
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead className="bg-slate-950 text-slate-400"><tr><th className="p-3">المورد</th><th className="p-3">الفاتورة</th><th className="p-3">تاريخ الاستحقاق</th><th className="p-3">القيمة / المسدد / المتبقي</th><th className="p-3">الحالة</th><th className="p-3">ملاحظات</th><th className="p-3">إجراء</th></tr></thead><tbody className="divide-y divide-slate-800">{supplierPaymentSchedules.slice().sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).map(x => { const paymentState = getSupplierSchedulePaymentState(x, supplierPayments); const today = new Date().toISOString().slice(0,10); const status = paymentState.status === 'cancelled' ? 'ملغاة' : paymentState.status === 'paid' ? 'مسددة' : paymentState.status === 'partial' ? 'مسدد جزئياً' : x.dueDate < today ? 'متأخرة' : x.dueDate === today ? 'مستحقة اليوم' : 'قادمة'; return <tr key={x.id}><td className="p-3 text-white font-bold">{x.supplierName}</td><td className="p-3">{x.purchaseInvoiceNumber || '-'}</td><td className="p-3 font-mono">{x.dueDate}</td><td className="p-3"><div className="font-black text-white">{x.amount.toLocaleString('en-US')} ج.م</div><div className="mt-1 text-[10px] text-emerald-400">مسدد: {paymentState.amountPaid.toLocaleString('en-US')} ج.م</div><div className="text-[10px] text-amber-400">متبقي: {paymentState.remainingAmount.toLocaleString('en-US')} ج.م</div></td><td className="p-3">{status}</td><td className="p-3">{x.notes || '-'}</td><td className="p-3">{paymentState.status !== 'cancelled' && paymentState.status !== 'paid' && <div className="flex items-center gap-2"><button onClick={() => { const supplier = suppliers.find(y => y.id === x.supplierId); if (!supplier) return; setSettleSchedule(x); setSettleModalSupplier(supplier); setSettleAmount(paymentState.remainingAmount); setSettleDate(new Date().toISOString().slice(0,10)); setSettleMethod('نقدي'); setSettleNotes('سداد الدفعة المجدولة ' + x.id); }} className="text-emerald-400 font-bold">سداد</button><button onClick={() => onChangeSupplierPaymentSchedules(supplierPaymentSchedules.map(y => y.id === x.id ? {...y,status:'cancelled',updatedAt:new Date().toISOString()} : y))} className="text-rose-400">إلغاء</button></div>}</td></tr>; })}{supplierPaymentSchedules.length===0 && <tr><td colSpan={7} className="p-8 text-center text-slate-500">لا توجد دفعات مجدولة بعد</td></tr>}</tbody></table></div></div>
         </div>
       )}
 
@@ -847,12 +847,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     <td className="py-3 px-4 font-mono text-white">{r.date}</td>
                     <td className="py-3 px-4 font-bold text-white">{r.supplierName}</td>
                     <td className="py-3 px-4 font-black text-amber-400 text-sm">
-                      -{r.totalReturnAmount.toLocaleString()} ج.م
+                      -{r.totalReturnAmount.toLocaleString('en-US')} ج.م
                     </td>
                     <td className="py-3 px-4">
                       {r.deductedFromDeferredDebt && r.deductedFromDeferredDebt > 0 ? (
                         <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 font-bold border border-rose-500/25">
-                          -{r.deductedFromDeferredDebt.toLocaleString()} ج.م
+                          -{r.deductedFromDeferredDebt.toLocaleString('en-US')} ج.م
                         </span>
                       ) : (
                         <span className="text-slate-500">-</span>
@@ -861,7 +861,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     <td className="py-3 px-4">
                       {r.creditedToStoreBalance && r.creditedToStoreBalance > 0 ? (
                         <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/25">
-                          +{r.creditedToStoreBalance.toLocaleString()} ج.م رصيد للمحل
+                          +{r.creditedToStoreBalance.toLocaleString('en-US')} ج.م رصيد للمحل
                         </span>
                       ) : (
                         <span className="text-slate-500">-</span>
@@ -874,7 +874,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (window.confirm(`تسوية المرتجع ${r.returnNumber}؟ سيتم خصم ${r.totalReturnAmount.toLocaleString()} ج.م من مديونية المورد، وأي زيادة تُسجَّل رصيداً للمحل. لن يتغير المخزن.`)) {
+                            if (window.confirm(`تسوية المرتجع ${r.returnNumber}؟ سيتم خصم ${r.totalReturnAmount.toLocaleString('en-US')} ج.م من مديونية المورد، وأي زيادة تُسجَّل رصيداً للمحل. لن يتغير المخزن.`)) {
                               onSettlePurchaseReturn(r.id);
                             }
                           }}
@@ -929,13 +929,13 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               <div>
                 <span className="text-slate-400 block">فواتير مؤجلة مستحقة:</span>
                 <span className="text-base font-black text-rose-400 block mt-0.5">
-                  {(settleModalSupplier.deferredDebt ?? settleModalSupplier.balance ?? 0).toLocaleString()} ج.م
+                  {(settleModalSupplier.deferredDebt ?? settleModalSupplier.balance ?? 0).toLocaleString('en-US')} ج.م
                 </span>
               </div>
               <div>
                 <span className="text-slate-400 block">رصيد الخزينة المتاح:</span>
                 <span className="text-base font-black text-amber-400 block mt-0.5">
-                  {treasuryBalance.toLocaleString()} ج.م
+                  {treasuryBalance.toLocaleString('en-US')} ج.م
                 </span>
               </div>
             </div>
@@ -1057,13 +1057,13 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               <div>
                 <span className="text-slate-400 block">فواتير مؤجلة حالية (علينا):</span>
                 <span className="text-base font-black text-rose-400 block mt-0.5">
-                  {(returnModalSupplier.deferredDebt ?? returnModalSupplier.balance ?? 0).toLocaleString()} ج.م
+                  {(returnModalSupplier.deferredDebt ?? returnModalSupplier.balance ?? 0).toLocaleString('en-US')} ج.م
                 </span>
               </div>
               <div>
                 <span className="text-slate-400 block">رصيد دائن للمحل حالي (لنا):</span>
                 <span className="text-base font-black text-emerald-400 block mt-0.5">
-                  {(returnModalSupplier.storeCredit || 0).toLocaleString()} ج.م
+                  {(returnModalSupplier.storeCredit || 0).toLocaleString('en-US')} ج.م
                 </span>
               </div>
             </div>
@@ -1149,27 +1149,27 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-amber-300">إجمالي قيمة المرتجع المحتسب:</span>
-                  <span className="text-sm font-black text-amber-400">{(returnAllocation.totalReturn ?? 0).toLocaleString()} ج.م</span>
+                  <span className="text-sm font-black text-amber-400">{(returnAllocation.totalReturn ?? 0).toLocaleString('en-US')} ج.م</span>
                 </div>
 
                 <div className="text-[11px] text-slate-300 space-y-1 pt-1 border-t border-amber-500/20">
                   {returnAllocation.deductedFromDebt > 0 && (
                     <div className="flex items-center justify-between text-rose-300">
                       <span>✓ تخفيض مباشر من الفواتير المؤجلة:</span>
-                      <span className="font-bold">-{returnAllocation.deductedFromDebt.toLocaleString()} ج.م</span>
+                      <span className="font-bold">-{returnAllocation.deductedFromDebt.toLocaleString('en-US')} ج.م</span>
                     </div>
                   )}
 
                   {returnAllocation.creditedToStore > 0 && (
                     <div className="flex items-center justify-between text-emerald-400 font-bold">
                       <span>✓ إضافة كرصيد دائن للمحل لدى المورد:</span>
-                      <span>+{returnAllocation.creditedToStore.toLocaleString()} ج.م</span>
+                      <span>+{returnAllocation.creditedToStore.toLocaleString('en-US')} ج.م</span>
                     </div>
                   )}
 
                   {returnAllocation.deductedFromDebt === 0 && (
                     <div className="text-emerald-300 text-[10px]">
-                      * لا توجد فواتير مؤجلة للمورد، سيتم إضافة كامل قيمة المرتجع ({(returnAllocation.totalReturn ?? 0).toLocaleString()} ج.م) كرصيد دائن للمحل للاستفادة به في طلبيات قادمة.
+                      * لا توجد فواتير مؤجلة للمورد، سيتم إضافة كامل قيمة المرتجع ({(returnAllocation.totalReturn ?? 0).toLocaleString('en-US')} ج.م) كرصيد دائن للمحل للاستفادة به في طلبيات قادمة.
                     </div>
                   )}
                 </div>
@@ -1385,28 +1385,28 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               <div>
                 <span className="text-slate-400 block text-[11px]">إجمالي التوريدات:</span>
                 <p className="text-sm font-bold text-amber-400 mt-0.5">
-                  {statementSupplier.totalSupplied.toLocaleString()} ج.م
+                  {statementSupplier.totalSupplied.toLocaleString('en-US')} ج.م
                 </p>
               </div>
 
               <div>
                 <span className="text-slate-400 block text-[11px]">إجمالي المسدد له:</span>
                 <p className="text-sm font-bold text-emerald-400 mt-0.5">
-                  {statementSupplier.totalPaid.toLocaleString()} ج.م
+                  {statementSupplier.totalPaid.toLocaleString('en-US')} ج.م
                 </p>
               </div>
 
               <div>
                 <span className="text-slate-400 block text-[11px]">فواتير مؤجلة (علينا):</span>
                 <p className="text-sm font-black text-rose-400 mt-0.5">
-                  {(statementSupplier.deferredDebt ?? statementSupplier.balance ?? 0).toLocaleString()} ج.م
+                  {(statementSupplier.deferredDebt ?? statementSupplier.balance ?? 0).toLocaleString('en-US')} ج.م
                 </p>
               </div>
 
               <div>
                 <span className="text-slate-400 block text-[11px]">رصيد دائن للمحل (لنا):</span>
                 <p className="text-sm font-black text-emerald-400 mt-0.5">
-                  {(statementSupplier.storeCredit || 0).toLocaleString()} ج.م
+                  {(statementSupplier.storeCredit || 0).toLocaleString('en-US')} ج.م
                 </p>
               </div>
             </div>
@@ -1445,10 +1445,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                       </td>
                       <td className="py-2.5 px-3 font-mono text-amber-400">{rec.ref}</td>
                       <td className="py-2.5 px-3 font-bold text-amber-400">
-                        {rec.amountIn > 0 ? `${rec.amountIn.toLocaleString()} ج.م` : '-'}
+                        {rec.amountIn > 0 ? `${rec.amountIn.toLocaleString('en-US')} ج.م` : '-'}
                       </td>
                       <td className="py-2.5 px-3 font-bold text-emerald-400">
-                        {rec.amountOut > 0 ? `${rec.amountOut.toLocaleString()} ج.م` : '-'}
+                        {rec.amountOut > 0 ? `${rec.amountOut.toLocaleString('en-US')} ج.م` : '-'}
                       </td>
                       <td className="py-2.5 px-3 text-slate-300">{rec.method}</td>
                     </tr>

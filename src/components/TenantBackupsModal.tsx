@@ -25,7 +25,7 @@ const KIND_LABEL: Record<string, string> = {
 
 const formatSize = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const formatDate = (iso: string) =>
-  new Date(iso).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+  new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 
 export const TenantBackupsModal: React.FC<Props> = ({ license, onClose }) => {
   const [backups, setBackups] = useState<BackupMeta[] | null>(null);

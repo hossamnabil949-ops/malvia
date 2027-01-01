@@ -14,7 +14,7 @@ const fmt = (v: Cell | undefined, kind: ReportColumn['kind']): string => {
   if (typeof v === 'string') return v;
   if (kind === 'money') return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (kind === 'percent') return `${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
-  return v.toLocaleString();
+  return v.toLocaleString('en-US');
 };
 
 const iso = (d: Date): string => d.toISOString().slice(0, 10);

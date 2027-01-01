@@ -52,7 +52,7 @@ export const InventoryAuditModal: React.FC<InventoryAuditModalProps> = ({
   };
 
   const handleCopyAuditText = () => {
-    const text = `📋 تقرير جرد صنف معتمد (Auto Parts Audit):\n- الصنف: ${part.name}\n- الكود OEM: ${part.partNumber}\n- الماركة: ${part.brand} | المنشأ: ${part.origin}\n- مكان التخزين: ${part.shelfLocation}\n- الرصيد الحالي: ${part.stockQuantity} ${part.unit} (الحد الأدنى: ${part.minAlertStock})\n- حالة المخزون: ${isOutOfStock ? 'نفد تماماً ⚠️' : isLow ? 'منخفض وحرج ⚠️' : 'متوفر وممتاز ✅'}\n- سعر البيع: ${part.salePrice} ج.م | سعر التكلفة: ${part.costPrice} ج.م\n- إجمالي قيمة البضاعة بالمخزن: ${totalCostValue.toLocaleString()} ج.م\n- تاريخ الجرد: ${new Date().toLocaleDateString('ar-EG')} - ${new Date().toLocaleTimeString('ar-EG')}`;
+    const text = `📋 تقرير جرد صنف معتمد (Auto Parts Audit):\n- الصنف: ${part.name}\n- الكود OEM: ${part.partNumber}\n- الماركة: ${part.brand} | المنشأ: ${part.origin}\n- مكان التخزين: ${part.shelfLocation}\n- الرصيد الحالي: ${part.stockQuantity} ${part.unit} (الحد الأدنى: ${part.minAlertStock})\n- حالة المخزون: ${isOutOfStock ? 'نفد تماماً ⚠️' : isLow ? 'منخفض وحرج ⚠️' : 'متوفر وممتاز ✅'}\n- سعر البيع: ${part.salePrice} ج.م | سعر التكلفة: ${part.costPrice} ج.م\n- إجمالي قيمة البضاعة بالمخزن: ${totalCostValue.toLocaleString('en-US')} ج.م\n- تاريخ الجرد: ${new Date().toLocaleDateString('ar-EG-u-nu-latn')} - ${new Date().toLocaleTimeString('ar-EG-u-nu-latn')}`;
 
     navigator.clipboard.writeText(text);
     setCopied(true);
@@ -73,7 +73,7 @@ export const InventoryAuditModal: React.FC<InventoryAuditModalProps> = ({
                   <Sparkles className="w-3 h-3" /> جرد مخزني آلي فوري (AI Audit)
                 </span>
                 <span className="text-xs text-neutral-400 font-mono">
-                  {new Date().toLocaleTimeString('ar-EG')}
+                  {new Date().toLocaleTimeString('ar-EG-u-nu-latn')}
                 </span>
               </div>
               <h2 className="text-lg sm:text-xl font-bold text-white mt-1 print:text-black">
@@ -179,7 +179,7 @@ export const InventoryAuditModal: React.FC<InventoryAuditModalProps> = ({
               </div>
               <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/20">
                 <span className="text-xs text-amber-400 block">قيمة الرصيد الحالي</span>
-                <span className="text-base font-bold text-amber-300">{totalCostValue.toLocaleString()} ج.م</span>
+                <span className="text-base font-bold text-amber-300">{totalCostValue.toLocaleString('en-US')} ج.م</span>
               </div>
             </div>
           </div>

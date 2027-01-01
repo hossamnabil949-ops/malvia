@@ -619,7 +619,7 @@ export default function App() {
         id: `TX-SHV-${Date.now()}`,
         txNumber: uniqueTransactionNumber('TX-SV'),
         date: nowISO.split('T')[0],
-        time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
         type: isShort ? 'صرف' : 'قبض',
         category: isShort ? 'عجز درج (تسوية وردية)' : 'زيادة درج (تسوية وردية)',
         amount: amt,
@@ -1332,7 +1332,7 @@ export default function App() {
         id: `TX-CHQ-${Date.now()}`,
         txNumber: uniqueTransactionNumber('TX-Q'),
         date: todayISO(),
-        time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
         type: t.type,
         category: t.category,
         amount: t.amount,
@@ -1412,7 +1412,7 @@ export default function App() {
       id: `TRF-${Date.now()}`,
       transferNumber: `TRF-${String(stockTransfers.length + 1).padStart(4, '0')}`,
       date: todayISO(),
-      time: now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      time: now.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
       fromWarehouseId: normalizeWarehouseId(input.fromWarehouseId),
       toWarehouseId: normalizeWarehouseId(input.toWarehouseId),
       items: input.items.map(i => {
@@ -1600,7 +1600,7 @@ export default function App() {
           id: `TX-SALE-${Date.now()}-${i}`,
           txNumber: uniqueTransactionNumber('TX'),
           date: finalInvoice.date,
-          time: finalInvoice.time || new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+          time: finalInvoice.time || new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
           type: 'قبض' as const,
           category: 'مبيعات كاشير (فواتير بيع)' as const,
           amount: p.amount,
@@ -1740,7 +1740,7 @@ export default function App() {
           id: `TX-VOID-${Date.now()}-${i}`,
           txNumber: uniqueTransactionNumber('TX-V'),
           date: todayISO(),
-          time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+          time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
           type: 'صرف' as const,
           category: 'إلغاء فاتورة بيع (رد للخزنة)' as const,
           amount: r.amount,
@@ -1875,7 +1875,7 @@ export default function App() {
         id: `TX-RET-${Date.now()}`,
         txNumber: uniqueTransactionNumber('TX-R'),
         date: salesReturn.date,
-        time: salesReturn.time || new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        time: salesReturn.time || new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
         type: 'صرف',
         category: 'مرتجع مبيعات نقدي (صرف من الخزنة)',
         amount: salesReturn.totalRefundAmount,
@@ -1987,7 +1987,7 @@ export default function App() {
         id: `TX-RETDEL-${Date.now()}`,
         txNumber: uniqueTransactionNumber('TX-RD'),
         date: todayISO(),
-        time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
         type: 'قبض',
         category: 'إلغاء مرتجع مبيعات (رد للخزنة)',
         amount: ret.totalRefundAmount,
@@ -2221,7 +2221,7 @@ export default function App() {
         id: `TX-PUR-${Date.now()}`,
         txNumber: uniqueTransactionNumber('TX-P'),
         date: invoice.date,
-        time: invoice.time || new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        time: invoice.time || new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
         type: 'صرف',
         category: 'فاتورة مشتريات نقدية',
         amount: invoice.amountPaid,
@@ -2630,7 +2630,7 @@ export default function App() {
         id: `TX-PRDEL-${Date.now()}`,
         txNumber: uniqueTransactionNumber('TX-PD'),
         date: todayISO(),
-        time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
         type: 'صرف',
         category: 'إلغاء مرتجع مشتريات (عكس الاسترداد)',
         amount: cashRefund,
@@ -3005,7 +3005,7 @@ export default function App() {
       id: `TX-EXP-${Date.now()}`,
       txNumber: uniqueTransactionNumber('TX-EX'),
       date: expense.date,
-      time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
       type: 'صرف',
       category: 'مصروفات تشغيلية',
       amount: expense.amount,
@@ -3051,7 +3051,7 @@ export default function App() {
     }
     const tx: TreasuryTransaction = {
       id: `TX-OI-${input.id}`, txNumber: uniqueTransactionNumber('TX-OI'),
-      date: input.date, time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      date: input.date, time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
       type: 'قبض', category: 'إيرادات أخرى', amount: input.amount, paymentMethod: input.paymentMethod,
       bankAccountId: input.bankAccountId, balanceAfter: treasuryBalance + input.amount,
       referenceId: input.id, description: `إيراد آخر: ${input.title.trim()}`,
@@ -3070,7 +3070,7 @@ export default function App() {
     if (!linkedTx) { window.alert('تعذر العثور على سند الصرف المرتبط؛ لم يتم تعديل المصروف.'); return; }
     const now = new Date();
     const date = todayISO();
-    const time = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const time = now.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
     const oldBankEntryId = original.bankLedgerEntryId || (requiresSpecificBankAccount(original.paymentMethod) ? `expense:${original.id}` : undefined);
     let nextBankEntries = [...bankLedgerEntries];
     if (oldBankEntryId) {
@@ -3127,7 +3127,7 @@ export default function App() {
     const linkedTx = treasury.find(tx => tx.referenceId === expenseId && tx.category === 'مصروفات تشغيلية');
     if (!linkedTx) { window.alert('تعذر العثور على سند الصرف المرتبط؛ لم يتم الحذف.'); return; }
     const date = todayISO();
-    const time = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const time = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
     const reversalTx: TreasuryTransaction = {
       id: `TX-EXP-DEL-${Date.now()}`, txNumber: uniqueTransactionNumber('TX-EXD'),
       date, time, type: 'قبض', category: 'عكس مصروفات تشغيلية', amount: original.amount,
@@ -3223,7 +3223,7 @@ export default function App() {
     };
     const sourceBalance = railBalance(input.sourceMethod, sourceRail, input.sourceBankAccountId);
     if (sourceBalance + 0.005 < amount) {
-      return { ok: false, message: 'الرصيد المتاح في الحساب المصدر غير كافٍ. الرصيد الحالي: ' + sourceBalance.toLocaleString('ar-EG') + ' ج.م' };
+      return { ok: false, message: 'الرصيد المتاح في الحساب المصدر غير كافٍ. الرصيد الحالي: ' + sourceBalance.toLocaleString('en-US') + ' ج.م' };
     }
     const now = new Date();
     const by = currentUser?.employeeName || 'غير معروف';
@@ -3233,7 +3233,7 @@ export default function App() {
       id: 'FIN-TRF:' + input.id + ':' + suffix,
       txNumber: uniqueTransactionNumber('TX-TRF'),
       date: input.date,
-      time: now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      time: now.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
       type, category: 'تحويل بين الحسابات المالية', amount,
       paymentMethod: method, balanceAfter: round2(balanceAfter),
       referenceId: input.id,
@@ -3298,7 +3298,7 @@ export default function App() {
     }, ...expenses] : expenses;
     // قيّدان في دفتر الخزينة: إقفال إجمالي مستحقات الفيزا وإيداع الصافي بالبنك.
     // الفرق بينهما هو عمولة البنك، المسجلة كمصروف مستقل أعلاه.
-    const settlementTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const settlementTime = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
     const visaClearingTx: TreasuryTransaction = {
       id: `TX-VISA-CLEAR-${batch.id}`,
       txNumber: uniqueTransactionNumber('TX-VSC'),
@@ -3795,7 +3795,7 @@ export default function App() {
               const receiptNumber = uniqueTransactionNumber('RCPT');
               const collectedAt = new Date();
               const collectedDate = todayISO();
-              const collectedTime = collectedAt.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+              const collectedTime = collectedAt.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
               const customerReceipt: CustomerPayment = {
                 id: receiptNumber, receiptNumber, customerId, customerName: cust.name,
                 amount, paymentDate: collectedDate, paymentMethod,
@@ -3848,7 +3848,7 @@ export default function App() {
                 id: `TX-CUST-${Date.now()}`,
                 txNumber: receiptNumber,
                 date: todayISO(),
-                time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+                time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
                 type: 'قبض',
                 category: 'تحصيل من عميل / ورشة',
                 amount,
@@ -3942,7 +3942,7 @@ export default function App() {
               if (!postAccountingDocument('supplier.payment', paymentRecord)) return reject('تعذر ترحيل سداد المورد محاسبياً؛ لم يتم اعتماد السداد.');
               const tx: TreasuryTransaction = {
                 id: txId, txNumber: uniqueTransactionNumber('TX-S'), date: paymentDate,
-                time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+                time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
                 type: 'صرف', category: 'سداد دفعة لمورد', amount, paymentMethod: paymentMethod as PaymentMethod,
                 balanceAfter: treasuryBalance - amount, referenceId: paymentId,
                 bankAccountId, description: 'سداد مورد #' + supplierId + ': ' + notes,
@@ -4239,7 +4239,7 @@ export default function App() {
                 ? summarizeBankAccount(bankAccount!, bankLedgerEntries)
                 : (treasurySummary.accounts.find(account => account.key === accountKey)?.balance || 0);
               if (direction === 'out' && record.amount > available + 0.005) {
-                window.alert(`الرصيد المتاح في ${isBank ? 'الحساب البنكي' : isWallet ? 'المحفظة الإلكترونية' : 'درج الخزينة'} غير كافٍ. المتاح ${available.toLocaleString()} ج.م.`);
+                window.alert(`الرصيد المتاح في ${isBank ? 'الحساب البنكي' : isWallet ? 'المحفظة الإلكترونية' : 'درج الخزينة'} غير كافٍ. المتاح ${available.toLocaleString('en-US')} ج.م.`);
                 return false;
               }
 
@@ -4266,7 +4266,7 @@ export default function App() {
                 id: record.treasuryTransactionId,
                 txNumber: uniqueTransactionNumber('TX-PCA'),
                 date: record.date,
-                time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+                time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
                 type: direction === 'in' ? 'قبض' : 'صرف',
                 category: PARTNER_CURRENT_ACCOUNT_CATEGORIES[record.type],
                 amount: record.amount,
@@ -4318,7 +4318,7 @@ export default function App() {
                 setPartners(nextPartners); persistChanges({ partners: nextPartners });
               }
               if (!requiresSpecificBankAccount(record.paymentMethod)) {
-                const tx: TreasuryTransaction = { id: `TX-PW-${record.id}`, txNumber: uniqueTransactionNumber('TX-PW'), date: record.date, time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), type: 'صرف', category: 'مسحوبات شريك', amount: record.amount, paymentMethod: 'نقدي', balanceAfter: treasuryBalance - record.amount, referenceId: record.id, description: `${record.kind === 'advance' ? 'سلفة على' : 'مسحوبات'} الشريك ${target.name}`, recordedBy: currentUser?.employeeName || 'المحاسب' };
+                const tx: TreasuryTransaction = { id: `TX-PW-${record.id}`, txNumber: uniqueTransactionNumber('TX-PW'), date: record.date, time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }), type: 'صرف', category: 'مسحوبات شريك', amount: record.amount, paymentMethod: 'نقدي', balanceAfter: treasuryBalance - record.amount, referenceId: record.id, description: `${record.kind === 'advance' ? 'سلفة على' : 'مسحوبات'} الشريك ${target.name}`, recordedBy: currentUser?.employeeName || 'المحاسب' };
                 const nextTreasury = [tx, ...treasury]; setTreasury(nextTreasury); persistChanges({ treasuryTransactions: nextTreasury });
               }
               if (bankEntry) { const nextEntries = [bankEntry, ...bankLedgerEntries]; setBankLedgerEntries(nextEntries); persistChanges({ bankLedgerEntries: nextEntries }); }
@@ -4358,7 +4358,7 @@ export default function App() {
               const nextSettlements = partnerExitSettlements.map(s => s.id === settlement.id ? { ...s, status: totalPaid + 0.0001 >= s.netPayable ? 'paid' as const : 'partially_paid' as const } : s);
               setPartnerExitSettlements(nextSettlements); persistChanges({ partnerExitSettlements: nextSettlements });
               if (!requiresSpecificBankAccount(payment.paymentMethod)) {
-                const tx: TreasuryTransaction = { id: `TX-PX-${payment.id}`, txNumber: uniqueTransactionNumber('TX-PX'), date: payment.date, time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), type: 'صرف', category: 'سداد مستحقات شريك متخارج', amount: payment.amount, paymentMethod: 'نقدي', balanceAfter: treasuryBalance - payment.amount, referenceId: settlement.id, description: `سداد دفعة ${payment.receiptNumber} للشريك ${settlement.partnerName}`, recordedBy: currentUser?.employeeName || 'المحاسب' };
+                const tx: TreasuryTransaction = { id: `TX-PX-${payment.id}`, txNumber: uniqueTransactionNumber('TX-PX'), date: payment.date, time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }), type: 'صرف', category: 'سداد مستحقات شريك متخارج', amount: payment.amount, paymentMethod: 'نقدي', balanceAfter: treasuryBalance - payment.amount, referenceId: settlement.id, description: `سداد دفعة ${payment.receiptNumber} للشريك ${settlement.partnerName}`, recordedBy: currentUser?.employeeName || 'المحاسب' };
                 const nextTreasury = [tx, ...treasury]; setTreasury(nextTreasury); persistChanges({ treasuryTransactions: nextTreasury });
               }
               if (bankEntry) { const nextEntries = [bankEntry, ...bankLedgerEntries]; setBankLedgerEntries(nextEntries); persistChanges({ bankLedgerEntries: nextEntries }); }
@@ -4393,7 +4393,7 @@ export default function App() {
                 id: `TX-PARTNER-${newPartner.id}`,
                 txNumber: uniqueTransactionNumber('TX-CAP'),
                 date: newPartner.joinDate,
-                time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+                time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
                 type: 'قبض',
                 category: 'ضخ رأس مال من شريك',
                 amount: newPartner.initialCapital,
@@ -4459,7 +4459,7 @@ export default function App() {
                 id: capitalTxId,
                 txNumber: uniqueTransactionNumber('TX-CAP'),
                 date: todayISO(),
-                time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+                time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
                 type: 'قبض',
                 category: 'ضخ رأس مال من شريك',
                 amount,
@@ -4509,7 +4509,7 @@ export default function App() {
                 id: txId,
                 txNumber: uniqueTransactionNumber('TX-D'),
                 date: record.date,
-                time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+                time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
                 type: 'صرف',
                 amount: record.netProfit,
                 description: `توزيع أرباح: ${record.period}`,
@@ -4781,7 +4781,7 @@ export default function App() {
               id: `INV-V-${Date.now()}`,
               invoiceNumber: nextSalesInvoiceNumber(invoices),
               date: cairoDateKey(new Date()),
-              time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }),
+              time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }),
               customerName: custName,
               customerType: 'تجزئة',
               items: [{

@@ -165,7 +165,7 @@ export const PhotoSharingModal: React.FC<PhotoSharingModalProps> = ({
               </span>
             </div>
             <div className="text-left rtl:text-right font-mono font-black text-base text-emerald-400">
-              {currentPart.salePrice.toLocaleString()} ج.م
+              {currentPart.salePrice.toLocaleString('en-US')} ج.م
             </div>
           </div>
 

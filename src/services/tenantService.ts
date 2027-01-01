@@ -711,7 +711,7 @@ export async function authenticateShopUser(
     employeeName: matchedEmp.name,
     role: matchedEmp.role,
     permissions: matchedEmp.permissions,
-    loginTime: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+    loginTime: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
     serverSessionToken,
     serverSessionExpiresAt,
   };

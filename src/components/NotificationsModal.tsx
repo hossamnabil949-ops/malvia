@@ -116,7 +116,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   };
 
   const handleCopySupplierRequisition = () => {
-    const dateStr = new Date().toLocaleDateString('ar-EG');
+    const dateStr = new Date().toLocaleDateString('ar-EG-u-nu-latn');
     let text = `📦 *طلب توريد ونواقص قطع غيار - ${dateStr}*\n`;
     text += `إجمالي الأصناف المطلوبة: ${orderParts.length} صنف\n`;
     text += `------------------------------------\n`;
@@ -220,7 +220,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               <div>
                 <h2 className="text-xl font-bold">أمر شراء ونواقص مستودع قطع الغيار</h2>
                 <p className="text-xs text-neutral-600 mt-1">
-                  تاريخ الإصدار: {new Date().toLocaleDateString('ar-EG')} - {new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                  تاريخ الإصدار: {new Date().toLocaleDateString('ar-EG-u-nu-latn')} - {new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}
                 </p>
               </div>
               <div className="text-left">
@@ -261,7 +261,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                         {needed} {p.unit}
                       </td>
                       <td className="p-2 text-left font-mono">
-                        {(needed * p.costPrice).toLocaleString()} ج.م
+                        {(needed * p.costPrice).toLocaleString('en-US')} ج.م
                       </td>
                     </tr>
                   );
@@ -271,7 +271,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                 <tr className="bg-neutral-100 font-bold border-t-2 border-neutral-800">
                   <td colSpan={7} className="p-2.5 text-right">الإجمالي التقديري لطلب الشراء:</td>
                   <td className="p-2.5 text-center text-amber-800">{totalDeficitUnits} قطعة</td>
-                  <td className="p-2.5 text-left font-mono text-emerald-800">{estimatedRestockCost.toLocaleString()} ج.م</td>
+                  <td className="p-2.5 text-left font-mono text-emerald-800">{estimatedRestockCost.toLocaleString('en-US')} ج.م</td>
                 </tr>
               </tfoot>
             </table>
@@ -326,7 +326,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                   <Truck className="w-4 h-4 text-emerald-400" />
                 </div>
                 <div className="text-xl font-black text-emerald-400 font-mono mt-1">
-                  {estimatedRestockCost.toLocaleString()}{' '}
+                  {estimatedRestockCost.toLocaleString('en-US')}{' '}
                   <span className="text-xs font-normal text-neutral-400">ج.م</span>
                 </div>
               </div>

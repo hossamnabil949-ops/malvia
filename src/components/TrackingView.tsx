@@ -174,7 +174,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({ parts, batches, unit
             ].map((k) => (
               <div key={k.label} className="p-3 rounded-2xl bg-surface-1 border border-neutral-800">
                 <div className="text-[11px] text-neutral-400">{k.label}</div>
-                <div className={`font-mono font-black text-base ${k.color}`}>{k.q.toLocaleString()} وحدة</div>
+                <div className={`font-mono font-black text-base ${k.color}`}>{k.q.toLocaleString('en-US')} وحدة</div>
                 <div className="text-[10px] text-neutral-500">{k.n} دفعة</div>
               </div>
             ))}

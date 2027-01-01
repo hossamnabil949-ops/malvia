@@ -71,7 +71,7 @@ export const HardwareSettingsPanel: React.FC<{ tenantKey: string }> = ({ tenantK
     const copiesHtml = Array.from({ length: copies }, (_, index) => `
       <section class="receipt">
         <h2>MALVIA</h2><p>اختبار توصيل الطابعة</p><hr>
-        <p>الورق: ${width}</p><p>التاريخ: ${new Date().toLocaleString('ar-EG')}</p>
+        <p>الورق: ${width}</p><p>التاريخ: ${new Date().toLocaleString('en-US')}</p>
         <p>هذه فاتورة تجريبية — ليست عملية بيع</p><hr>
         <strong>تم تجهيز نموذج الطباعة بنجاح</strong>
         <small>نسخة ${index + 1} من ${copies}</small>

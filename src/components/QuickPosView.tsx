@@ -535,7 +535,7 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
         DISCOUNT_EXCEEDS_SUBTOTAL: 'الخصم أكبر من قيمة الفاتورة',
         PAYMENT_MISMATCH: 'مجموع المدفوعات لا يساوي إجمالي الفاتورة',
         CREDIT_REQUIRES_CUSTOMER: 'البيع الآجل يتطلب اختيار عميل أو كتابة اسمه',
-        CREDIT_LIMIT_EXCEEDED: `البيع الآجل يتجاوز حد ائتمان العميل (الحد ${(selectedCustomer?.creditLimit ?? 0).toLocaleString()} ج.م، مديونيته الحالية ${Math.max(0, selectedCustomer?.balance ?? 0).toLocaleString()} ج.م)`,
+        CREDIT_LIMIT_EXCEEDED: `البيع الآجل يتجاوز حد ائتمان العميل (الحد ${(selectedCustomer?.creditLimit ?? 0).toLocaleString('en-US')} ج.م، مديونيته الحالية ${Math.max(0, selectedCustomer?.balance ?? 0).toLocaleString('en-US')} ج.م)`,
         EMPTY_CART: 'السلة فارغة',
       };
       setSaleError(messages[code] || 'تعذّر إتمام الفاتورة');
@@ -556,7 +556,7 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
       invoiceNumber: nextSalesInvoiceNumber(invoices),
       warehouseId: saleWarehouseId === MAIN_WAREHOUSE_ID ? undefined : saleWarehouseId,
       date: saleInvoiceDate,
-      time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }),
+      time: new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }),
       customerName: finalCustomerName,
       customerPhone: phone,
       customerId: selectedCustomerId !== 'cash' ? selectedCustomerId : undefined,
@@ -782,7 +782,7 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
                   <div className="mt-3 pt-2.5 border-t border-neutral-800/80 flex items-center justify-between">
                     <div>
                       <div className="text-sm font-black text-white font-mono flex items-baseline gap-1">
-                        {part.salePrice.toLocaleString()} <span className="text-[10px] font-bold text-amber-400">ج.م</span>
+                        {part.salePrice.toLocaleString('en-US')} <span className="text-[10px] font-bold text-amber-400">ج.م</span>
                       </div>
                       <span className="text-[10px] text-neutral-400">
                         {part.origin} · {part.shelfLocation}
@@ -935,7 +935,7 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
               <div className="p-2 rounded-lg bg-surface-1 text-[11px] text-amber-300 flex justify-between">
                 <span>رصيد الحساب الآجل (شكك):</span>
                 <span className="font-bold">
-                  {customers.find((c) => c.id === selectedCustomerId)?.balance.toLocaleString()} ج.م
+                  {customers.find((c) => c.id === selectedCustomerId)?.balance.toLocaleString('en-US')} ج.م
                 </span>
               </div>
             )}
@@ -943,7 +943,7 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
               <div className="p-2 rounded-lg bg-surface-1 text-[11px] text-sky-300 flex justify-between">
                 <span>حد الائتمان / المتاح:</span>
                 <span className="font-bold font-mono">
-                  {((selectedCustomer.creditLimit ?? 0) > 0 ? selectedCustomer.creditLimit as number : 5000).toLocaleString()} / {Math.max(0, ((selectedCustomer.creditLimit ?? 0) > 0 ? selectedCustomer.creditLimit as number : 5000) - Math.max(0, selectedCustomer.balance) - (selectedCustomer.chequesPending ?? 0)).toLocaleString()} ج.م
+                  {((selectedCustomer.creditLimit ?? 0) > 0 ? selectedCustomer.creditLimit as number : 5000).toLocaleString('en-US')} / {Math.max(0, ((selectedCustomer.creditLimit ?? 0) > 0 ? selectedCustomer.creditLimit as number : 5000) - Math.max(0, selectedCustomer.balance) - (selectedCustomer.chequesPending ?? 0)).toLocaleString('en-US')} ج.م
                 </span>
               </div>
             )}
@@ -1204,15 +1204,15 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
           </div>
           {cart.length > 0 && (
             <div className="text-[10px] text-neutral-500 -mt-1">
-              الحد الأقصى المسموح للخصم: {maxInvoiceDiscount.toLocaleString()} ج.م ({maxDiscountPercent}% كحد أقصى، ولا يقل عن التكلفة)
+              الحد الأقصى المسموح للخصم: {maxInvoiceDiscount.toLocaleString('en-US')} ج.م ({maxDiscountPercent}% كحد أقصى، ولا يقل عن التكلفة)
             </div>
           )}
 
           {loyaltyCfg.enabled && selectedCustomer && cart.length > 0 && (
             <div className="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-1.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-sky-300">نقاط الولاء: {customerPoints.toLocaleString()} نقطة</span>
-                <span className="text-[10px] text-neutral-400">≈ {pointsValue(customerPoints, loyaltyCfg.pointValueEgp).toLocaleString()} ج.م</span>
+                <span className="font-bold text-sky-300">نقاط الولاء: {customerPoints.toLocaleString('en-US')} نقطة</span>
+                <span className="text-[10px] text-neutral-400">≈ {pointsValue(customerPoints, loyaltyCfg.pointValueEgp).toLocaleString('en-US')} ج.م</span>
               </div>
               {maxPts > 0 ? (
                 <div className="flex items-center gap-2">
@@ -1441,8 +1441,8 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
               {salesDrafts.length === 0 ? <p className="text-sm text-neutral-400 text-center py-8">لا توجد فواتير معلقة.</p> : salesDrafts.map(draft => (
                 <div key={draft.id} className="rounded-xl border border-neutral-700 bg-surface-2 p-3 space-y-2">
                   <div className="flex justify-between gap-2">
-                    <div><div className="font-bold text-sm text-white">{draft.customerName}</div><div className="text-[11px] text-neutral-400">{draft.items.length} صنف · آخر حفظ {new Date(draft.updatedAt).toLocaleString('ar-EG')}</div></div>
-                    <div className="font-black text-amber-300 text-sm">{draft.items.reduce((sum,item)=>sum+(item.customPrice ?? item.part.salePrice)*item.quantity,0).toLocaleString('ar-EG')} ج.م</div>
+                    <div><div className="font-bold text-sm text-white">{draft.customerName}</div><div className="text-[11px] text-neutral-400">{draft.items.length} صنف · آخر حفظ {new Date(draft.updatedAt).toLocaleString('en-US')}</div></div>
+                    <div className="font-black text-amber-300 text-sm">{draft.items.reduce((sum,item)=>sum+(item.customPrice ?? item.part.salePrice)*item.quantity,0).toLocaleString('en-US')} ج.م</div>
                   </div>
                   <div className="flex gap-2">
                     <button type="button" onClick={() => onResumeSalesDraft?.(draft)} className="flex-1 min-h-10 rounded-lg bg-sky-600 text-white text-xs font-bold">استكمال الفاتورة</button>
@@ -1454,7 +1454,7 @@ export const QuickPosView: React.FC<QuickPosViewProps> = ({
           </div>
         </div>
       )}
-      {mobileCartOpen && <button type="button" aria-label="إغلاق الفاتورة" onClick={() => setMobileCartOpen(false)} className="lg:hidden fixed inset-0 z-50 bg-black/60" />}<div className="lg:hidden fixed bottom-[4.5rem] inset-x-0 z-40 p-2.5 bg-surface-1/95 backdrop-blur border-t border-neutral-700 shadow-2xl"><button type="button" onClick={() => setMobileCartOpen(true)} className="w-full min-h-14 rounded-2xl bg-amber-500 text-neutral-950 px-4 flex items-center justify-between shadow-xl"><span className="flex items-center gap-2 font-black"><Receipt className="w-5 h-5" /> الفاتورة · {cart.reduce((sum, item) => sum + item.quantity, 0)} قطعة</span><span className="font-black">{grandTotal.toLocaleString()} ج.م · عرض وإتمام</span></button></div>
+      {mobileCartOpen && <button type="button" aria-label="إغلاق الفاتورة" onClick={() => setMobileCartOpen(false)} className="lg:hidden fixed inset-0 z-50 bg-black/60" />}<div className="lg:hidden fixed bottom-[4.5rem] inset-x-0 z-40 p-2.5 bg-surface-1/95 backdrop-blur border-t border-neutral-700 shadow-2xl"><button type="button" onClick={() => setMobileCartOpen(true)} className="w-full min-h-14 rounded-2xl bg-amber-500 text-neutral-950 px-4 flex items-center justify-between shadow-xl"><span className="flex items-center gap-2 font-black"><Receipt className="w-5 h-5" /> الفاتورة · {cart.reduce((sum, item) => sum + item.quantity, 0)} قطعة</span><span className="font-black">{grandTotal.toLocaleString('en-US')} ج.م · عرض وإتمام</span></button></div>
       {showLossWarning && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4" dir="rtl">
           <div role="alertdialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-surface-1 border border-rose-500/50 p-5 space-y-4">

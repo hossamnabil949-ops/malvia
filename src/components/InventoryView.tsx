@@ -470,11 +470,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
                 <div className="rounded-xl bg-surface-1 p-2 min-w-0">
                   <span className="block text-neutral-500">سعر البيع</span>
-                  <strong className="text-white">{part.salePrice.toLocaleString()} ج.م</strong>
+                  <strong className="text-white">{part.salePrice.toLocaleString('en-US')} ج.م</strong>
                 </div>
                 <div className="rounded-xl bg-surface-1 p-2 min-w-0">
                   <span className="block text-neutral-500">سعر الشراء</span>
-                  <strong className="text-neutral-200">{part.costPrice.toLocaleString()} ج.م</strong>
+                  <strong className="text-neutral-200">{part.costPrice.toLocaleString('en-US')} ج.م</strong>
                 </div>
                 <div className="col-span-2 rounded-xl bg-surface-1 p-2 min-w-0">
                   <span className="text-neutral-500">مكان الرف: </span>
@@ -571,10 +571,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         <div className="flex items-center gap-2">
                           <div>
                             <div className="font-black text-white font-mono text-xs">
-                              بيع: {part.salePrice.toLocaleString()} <span className="text-[10px] text-amber-400">ج.م</span>
+                              بيع: {part.salePrice.toLocaleString('en-US')} <span className="text-[10px] text-amber-400">ج.م</span>
                             </div>
                             <div className="text-[10px] text-neutral-400 font-mono">
-                              شراء: {part.costPrice.toLocaleString()} ج.م
+                              شراء: {part.costPrice.toLocaleString('en-US')} ج.م
                             </div>
                           </div>
 

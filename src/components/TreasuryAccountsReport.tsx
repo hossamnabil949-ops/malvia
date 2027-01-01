@@ -14,7 +14,7 @@ const ICONS: Record<TreasuryAccountKey, React.ComponentType<{ className?: string
   bank: Landmark,
 };
 
-const fmt = (n: number) => n.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 interface TreasuryAccountsReportProps {
   transactions: TreasuryTransaction[];

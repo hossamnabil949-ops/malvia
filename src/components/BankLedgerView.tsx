@@ -13,7 +13,7 @@ interface BankLedgerViewProps {
 }
 
 const today = () => todayISO();
-const money = (n: number) => `${n.toLocaleString('ar-EG', { maximumFractionDigits: 2 })} ج.م`;
+const money = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 2 })} ج.م`;
 const inputClass = 'w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white text-xs';
 
 export const BankLedgerView: React.FC<BankLedgerViewProps> = ({

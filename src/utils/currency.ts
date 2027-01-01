@@ -74,7 +74,7 @@ export function currencyLabel(value?: string): string {
 export function formatMoney(value: number, currencyValue?: string): string {
     const currency = currencyDefinition(currencyValue);
     const amount = Number(value) || 0;
-    return `${amount.toLocaleString('ar-EG', { minimumFractionDigits: currency.decimals, maximumFractionDigits: currency.decimals })} ${currency.symbol}`;
+    return `${amount.toLocaleString('en-US', { minimumFractionDigits: currency.decimals, maximumFractionDigits: currency.decimals })} ${currency.symbol}`;
 }
 
 export function isKnownCurrency(value?: string): boolean {

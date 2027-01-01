@@ -53,7 +53,7 @@ export const LowStockView: React.FC<LowStockViewProps> = ({ parts, canManage, on
     const lines = visible.map(
       (p, i) => `${i + 1}. [${p.partNumber}] ${p.name} — المتوفر: ${p.stockQuantity} ${p.unit} (الحد الأدنى: ${p.minAlertStock})`
     );
-    const text = `📦 *المخزون الحرج - ${new Date().toLocaleDateString('ar-EG')}*\n${lines.join('\n')}`;
+    const text = `📦 *المخزون الحرج - ${new Date().toLocaleDateString('ar-EG-u-nu-latn')}*\n${lines.join('\n')}`;
     navigator.clipboard?.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);

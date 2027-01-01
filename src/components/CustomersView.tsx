@@ -207,7 +207,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
           </div>
           <div className="flex justify-between items-center text-amber-400">
             <span>مشتريات هذا الشهر:</span>
-            <span className="font-mono font-bold">{data.amount.toLocaleString()} ج.م</span>
+            <span className="font-mono font-bold">{data.amount.toLocaleString('en-US')} ج.م</span>
           </div>
           <div className="flex justify-between items-center text-neutral-300 text-[11px]">
             <span>عدد الفواتير المسجلة:</span>
@@ -234,7 +234,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
         <div className="p-2.5 rounded-xl bg-surface-1 border border-neutral-700 shadow-xl text-xs space-y-1">
           <p className="font-bold text-white">{data.name}</p>
           <div className="flex items-center gap-2 text-amber-400 font-mono">
-            <span>{Number(data.value).toLocaleString()} ج.م</span>
+            <span>{Number(data.value).toLocaleString('en-US')} ج.م</span>
             <span className="text-neutral-400">({percentage}%)</span>
           </div>
         </div>
@@ -255,7 +255,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
           <div className="flex items-center gap-4 text-xs text-neutral-400 mt-1">
             <span>إجمالي الورش والعملاء: <strong className="text-white font-mono">{customerRows.length}</strong></span>
             <span>·</span>
-            <span>إجمالي المبالغ الآجلة المستحقة: <strong className="text-rose-400 font-mono">{totalOutstandingCredit.toLocaleString()} ج.م</strong></span>
+            <span>إجمالي المبالغ الآجلة المستحقة: <strong className="text-rose-400 font-mono">{totalOutstandingCredit.toLocaleString('en-US')} ج.م</strong></span>
           </div>
         </div>
 
@@ -290,7 +290,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
           <div className="flex items-center gap-2 self-start sm:self-auto bg-surface-1 px-3 py-1.5 rounded-xl border border-neutral-800 text-xs">
             <span className="text-neutral-400">إجمالي مشتريات الخمسة الأوائل:</span>
             <span className="font-mono font-bold text-amber-400">
-              {totalTop5MonthlySpend.toLocaleString()} ج.م
+              {totalTop5MonthlySpend.toLocaleString('en-US')} ج.م
             </span>
           </div>
         </div>
@@ -415,7 +415,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   <div className="mt-2.5">
                     <span className="text-[10px] text-neutral-400 block">مشتريات الشهر:</span>
                     <span className="text-sm font-black text-amber-400 font-mono">
-                      {cust.amount.toLocaleString()} ج.م
+                      {cust.amount.toLocaleString('en-US')} ج.م
                     </span>
                   </div>
                 </div>
@@ -482,19 +482,19 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 <div className="flex justify-between">
                   <span className="text-neutral-400">مشتريات هذا الشهر:</span>
                   <span className="font-mono font-bold text-amber-400">
-                    {(c.monthlyPurchases || 0).toLocaleString()} ج.م
+                    {(c.monthlyPurchases || 0).toLocaleString('en-US')} ج.م
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-neutral-400">الرصيد الآجل المستحق:</span>
                   <span className={`font-mono font-bold ${c.balance > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                    {c.balance < 0 ? `رصيد له: ${Math.abs(c.balance).toLocaleString()}` : c.balance.toLocaleString()} ج.م
+                    {c.balance < 0 ? `رصيد له: ${Math.abs(c.balance).toLocaleString('en-US')}` : c.balance.toLocaleString('en-US')} ج.م
                   </span>
                 </div>
                 {(c.chequesPending ?? 0) > 0 && (
                   <div className="flex justify-between">
                     <span className="text-neutral-400">شيكات واردة تحت التحصيل:</span>
-                    <span className="font-mono font-bold text-indigo-300">{(c.chequesPending ?? 0).toLocaleString()} ج.م</span>
+                    <span className="font-mono font-bold text-indigo-300">{(c.chequesPending ?? 0).toLocaleString('en-US')} ج.م</span>
                   </div>
                 )}
                 <div className="flex justify-between items-center">
@@ -502,7 +502,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   <span className="flex items-center gap-2">
                     <span className="font-mono font-bold text-sky-300">
                       {c.creditLimit && c.creditLimit > 0
-                        ? `${c.creditLimit.toLocaleString()} ج.م (المتاح ${Math.max(0, c.creditLimit - Math.max(0, c.balance) - (c.chequesPending ?? 0)).toLocaleString()})`
+                        ? `${c.creditLimit.toLocaleString('en-US')} ج.م (المتاح ${Math.max(0, c.creditLimit - Math.max(0, c.balance) - (c.chequesPending ?? 0)).toLocaleString('en-US')})`
                         : 'الحد الافتراضي 5,000 ج.م'}
                     </span>
                     {onUpdateCreditLimit && (
@@ -520,7 +520,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   <div className="flex justify-between items-center">
                     <span className="text-neutral-400">نقاط الولاء:</span>
                     <span className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-sky-300">{(c.loyaltyPoints || 0).toLocaleString()} نقطة</span>
+                      <span className="font-mono font-bold text-sky-300">{(c.loyaltyPoints || 0).toLocaleString('en-US')} نقطة</span>
                       <button
                         type="button"
                         onClick={() => setHistoryCustomer(c)}
@@ -543,7 +543,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 <div className="flex justify-between">
                   <span className="text-neutral-400">إجمالي المشتريات التراكمية:</span>
                   <span className="font-mono text-white">
-                    {c.totalPurchases.toLocaleString()} ج.م
+                    {c.totalPurchases.toLocaleString('en-US')} ج.م
                   </span>
                 </div>
                 <div className="flex justify-between text-[10px] text-neutral-500">
@@ -593,7 +593,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
 
               <div>
                 <span className="text-neutral-400">المبلغ الآجل الإجمالي:</span>
-                <p className="font-bold font-mono text-rose-400">{settleModalCustomer.balance.toLocaleString()} ج.م</p>
+                <p className="font-bold font-mono text-rose-400">{settleModalCustomer.balance.toLocaleString('en-US')} ج.م</p>
               </div>
 
               <div>
@@ -634,7 +634,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               onClick={handleConfirmSettle}
               className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-black text-xs shadow-md"
             >
-              تأكيد استلام {settleAmount.toLocaleString()} ج.م
+              تأكيد استلام {settleAmount.toLocaleString('en-US')} ج.م
             </button>
           </div>
         </div>
@@ -760,7 +760,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
           >
             <h4 className="font-black text-white text-sm">حد الائتمان — {limitModalCustomer.name}</h4>
             <p className="text-neutral-400">
-              المديونية الحالية: {Math.max(0, limitModalCustomer.balance).toLocaleString()} ج.م. أي بيع آجل يتجاوز الحد سيُرفض في الكاشير. اكتب 0 لاستخدام الحد الافتراضي 5,000 ج.م.
+              المديونية الحالية: {Math.max(0, limitModalCustomer.balance).toLocaleString('en-US')} ج.م. أي بيع آجل يتجاوز الحد سيُرفض في الكاشير. اكتب 0 لاستخدام الحد الافتراضي 5,000 ج.م.
             </p>
             <input
               type="number"
@@ -790,7 +790,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
           >
             <h4 className="font-black text-white text-sm">تعديل نقاط الولاء — {pointsModalCustomer.name}</h4>
             <p className="text-neutral-400">
-              الرصيد الحالي: {(pointsModalCustomer.loyaltyPoints || 0).toLocaleString()} نقطة. اكتب رقماً موجباً للإضافة أو سالباً للخصم، مع سبب واضح (يُسجَّل في سجل التدقيق).
+              الرصيد الحالي: {(pointsModalCustomer.loyaltyPoints || 0).toLocaleString('en-US')} نقطة. اكتب رقماً موجباً للإضافة أو سالباً للخصم، مع سبب واضح (يُسجَّل في سجل التدقيق).
             </p>
             <input
               type="number"
@@ -828,8 +828,8 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
         const nowISO = new Date().toISOString();
         const an = analyzeLoyalty(mine, nowISO);
         const rows = withRunningBalance(mine).reverse();
-        const fmt = (iso: string) => new Date(iso).toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-        const day = (iso: string) => new Date(iso).toLocaleDateString('ar-EG');
+        const fmt = (iso: string) => new Date(iso).toLocaleString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const day = (iso: string) => new Date(iso).toLocaleDateString('ar-EG-u-nu-latn');
         return (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setHistoryCustomer(null)}>
             <div className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl bg-surface-1 border border-neutral-700 text-xs" onClick={(e) => e.stopPropagation()}>
@@ -840,11 +840,11 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               <div className="p-4 grid grid-cols-3 gap-3 border-b border-neutral-800">
                 <div className="p-2 rounded-xl bg-surface-2 text-center">
                   <div className="text-[10px] text-neutral-400">الرصيد القابل للاستبدال</div>
-                  <div className="font-mono font-black text-sky-300 text-base">{an.available.toLocaleString()}</div>
+                  <div className="font-mono font-black text-sky-300 text-base">{an.available.toLocaleString('en-US')}</div>
                 </div>
                 <div className="p-2 rounded-xl bg-surface-2 text-center">
                   <div className="text-[10px] text-neutral-400">تنتهي خلال 30 يوماً</div>
-                  <div className="font-mono font-black text-amber-300 text-base">{an.expiringWithin(30).toLocaleString()}</div>
+                  <div className="font-mono font-black text-amber-300 text-base">{an.expiringWithin(30).toLocaleString('en-US')}</div>
                 </div>
                 <div className="p-2 rounded-xl bg-surface-2 text-center">
                   <div className="text-[10px] text-neutral-400">أقرب انتهاء</div>
@@ -872,9 +872,9 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                           {e.expiresAt && e.points > 0 && <div className="text-[10px] font-normal text-neutral-500">تنتهي {day(e.expiresAt)}</div>}
                         </td>
                         <td className={`p-2 text-center font-mono font-black ${e.points > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          {e.points > 0 ? '+' : ''}{e.points.toLocaleString()}
+                          {e.points > 0 ? '+' : ''}{e.points.toLocaleString('en-US')}
                         </td>
-                        <td className="p-2 text-center font-mono text-neutral-200">{e.balanceAfter.toLocaleString()}</td>
+                        <td className="p-2 text-center font-mono text-neutral-200">{e.balanceAfter.toLocaleString('en-US')}</td>
                         <td className="p-2 text-neutral-400">{[e.refNumber, e.note].filter(Boolean).join(' · ') || '—'}</td>
                         <td className="p-2 text-neutral-500">{e.userName}</td>
                       </tr>

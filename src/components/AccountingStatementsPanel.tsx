@@ -12,7 +12,7 @@ interface Props {
   canManage: boolean;
   onSave: (updates: { periods?: AccountingPeriod[] }) => boolean;
 }
-const money = (value: number) => value.toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
 
 export const AccountingStatementsPanel: React.FC<Props> = ({
