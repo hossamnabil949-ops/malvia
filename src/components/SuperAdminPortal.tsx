@@ -69,6 +69,8 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   const [newSubscriptionPrice, setNewSubscriptionPrice] = useState<number>(0);
   const [editingLicense, setEditingLicense] = useState<TenantLicense | null>(null);
   const [newMaxEmployees, setNewMaxEmployees] = useState<number>(5);
+  const [newBranchLimit, setNewBranchLimit] = useState<number>(1);
+  const [newUserLimit, setNewUserLimit] = useState<number>(5);
   const [newNotes, setNewNotes] = useState('');
 
   const [features, setFeatures] = useState({
@@ -170,6 +172,8 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       startDate: startDate.toISOString().split('T')[0],
       expiryDate: expiryDate.toISOString().split('T')[0],
       maxEmployees: newMaxEmployees,
+      branchLimit: Math.max(1, Number(newBranchLimit) || 1),
+      userLimit: Math.max(1, Number(newUserLimit) || newMaxEmployees),
       status: 'نشط',
       devicesCount: 1,
       lastActiveDate: 'تم الإنشاء للتو',
@@ -218,7 +222,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
     event.preventDefault();
     if (!editingLicense) return;
     if (!editingLicense.companyName.trim() || !editingLicense.ownerName.trim() || !editingLicense.phone.trim()) return;
-    const normalized = { ...editingLicense, companyName: editingLicense.companyName.trim(), ownerName: editingLicense.ownerName.trim(), phone: editingLicense.phone.trim(), city: editingLicense.city.trim(), subscriptionPrice: Math.max(0, Number(editingLicense.subscriptionPrice) || 0), maxEmployees: Math.max(1, Number(editingLicense.maxEmployees) || 1), allowedFeatures: { ...editingLicense.allowedFeatures } };
+    const normalized = { ...editingLicense, companyName: editingLicense.companyName.trim(), ownerName: editingLicense.ownerName.trim(), phone: editingLicense.phone.trim(), city: editingLicense.city.trim(), subscriptionPrice: Math.max(0, Number(editingLicense.subscriptionPrice) || 0), maxEmployees: Math.max(1, Number(editingLicense.maxEmployees) || 1), branchLimit: Math.max(1, Number(editingLicense.branchLimit) || 1), userLimit: Math.max(1, Number(editingLicense.userLimit) || Number(editingLicense.maxEmployees) || 1), allowedFeatures: { ...editingLicense.allowedFeatures } };
     onUpdateLicenses(licenses.map(item => item.id === normalized.id ? normalized : item));
     setEditingLicense(null);
   };
@@ -667,6 +671,29 @@ ${window.location.origin}`;
                       className="w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white font-mono"
                     />
                   </div>
+                  <div>
+                    <label className="text-neutral-300 font-bold block mb-1">عدد الفروع المسموح</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      value={newBranchLimit}
+                      onChange={(e) => setNewBranchLimit(Number(e.target.value))}
+                      className="w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-neutral-300 font-bold block mb-1">عدد المستخدمين المسموح</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="200"
+                      value={newUserLimit}
+                      onChange={(e) => setNewUserLimit(Number(e.target.value))}
+                      className="w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white font-mono"
+                    />
+                    <p className="mt-1 text-[10px] text-neutral-500">الافتراضي = عدد الموظفين المسموح</p>
+                  </div>
                 </div>
 
                 <div className="p-3 rounded-2xl bg-surface-1 border border-neutral-800 space-y-2">
@@ -784,6 +811,8 @@ ${window.location.origin}`;
                 <label className="text-xs text-neutral-300">بداية الاشتراك<input type="date" value={editingLicense.startDate} onChange={e => setEditingLicense({...editingLicense,startDate:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
                 <label className="text-xs text-neutral-300">نهاية الاشتراك<input type="date" value={editingLicense.expiryDate} onChange={e => setEditingLicense({...editingLicense,expiryDate:e.target.value})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
                 <label className="text-xs text-neutral-300">الحد الأقصى للموظفين<input type="number" min="1" value={editingLicense.maxEmployees} onChange={e => setEditingLicense({...editingLicense,maxEmployees:Math.max(1,Number(e.target.value)||1)})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">حد الفروع<input type="number" min="1" value={editingLicense.branchLimit ?? 1} onChange={e => setEditingLicense({...editingLicense,branchLimit:Math.max(1,Number(e.target.value)||1)})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
+                <label className="text-xs text-neutral-300">حد المستخدمين<input type="number" min="1" value={editingLicense.userLimit ?? editingLicense.maxEmployees} onChange={e => setEditingLicense({...editingLicense,userLimit:Math.max(1,Number(e.target.value)||1)})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white" /></label>
                 <label className="text-xs text-neutral-300">حالة الاشتراك<select value={editingLicense.status} onChange={e => setEditingLicense({...editingLicense,status:e.target.value as TenantStatus})} className="mt-1 w-full h-10 px-3 rounded-xl bg-surface-1 border border-neutral-700 text-white"><option value="نشط">نشط</option><option value="معلق مؤقتاً">معلق مؤقتاً</option><option value="منتهي الصلاحية">منتهي الصلاحية</option><option value="في انتظار التفعيل">في انتظار التفعيل</option><option value="ملغي">ملغي</option></select></label>
               </div>
               <div className="p-3 rounded-2xl bg-surface-1 border border-neutral-800 space-y-2"><span className="text-[11px] font-bold text-amber-400">الصلاحيات والميزات</span><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
