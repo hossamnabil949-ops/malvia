@@ -294,6 +294,19 @@ export type ExpenseCategory =
   | 'رسوم وتراخيص حكومية'
   | 'عمولات ورسوم بنكية';
 
+/**
+ * سجل اعتماد مستند مالي (مصروف أو سند). الحقول كلها اختيارية على المستند نفسه
+ * عشان المستندات القديمة تفضل صالحة من غير أي ترحيل.
+ */
+export interface DocumentApproval {
+  status: 'pending' | 'approved' | 'rejected';
+  requestedBy: string;
+  requestedAt: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  note?: string;
+}
+
 export interface Expense {
   id: string;
   title: string;
@@ -305,6 +318,7 @@ export interface Expense {
   bankAccountId?: string;
   bankLedgerEntryId?: string; // القيد البنكي الحالي المرتبط بالمصروف لتسهيل عكسه دون حذف التاريخ
   recordedBy: string;
+  approval?: DocumentApproval;
 }
 
 export type CapitalTransactionType = 
@@ -699,6 +713,7 @@ export interface TreasuryTransaction {
   recordedBy: string;
   at?: string;       // وقت التسجيل الفعلي (ISO) — يُختم تلقائياً للحركات الجديدة
   shiftId?: string;  // الوردية المفتوحة وقت الحركة (إن وجدت)
+  approval?: DocumentApproval; // اعتماد المدير للسندات اللي فوق الحد
 }
 
 // ---------- الورديات وجرد الدرج ----------
