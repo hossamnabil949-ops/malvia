@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { buildFinancialStatements, closeAccountingPeriod } from '../utils/accountingCore';
+import { downloadStatementsExcel, printStatements, type FinanceExportMeta } from '../utils/financeExport';
 import type { AccountingContext, AccountingPeriod, JournalEntry, LedgerAccount } from '../utils/accountingCore';
 
 interface Props {
@@ -36,6 +37,7 @@ export const AccountingStatementsPanel: React.FC<Props> = ({
     const next = periods.map(period => period.id === result.period?.id ? result.period as AccountingPeriod : period);
     setNotice(onSave({ periods: next }) ? 'تم إقفال الفترة بعد فحص توازن قيودها.' : 'فشل حفظ حالة الإقفال.');
   };
+  const exportMeta: FinanceExportMeta = { branchId: context.branchId, currency: context.currency, from, to, printedBy: currentUserName };
   const renderLines = (rows: { accountId: string; code: string; name: string; amount: number }[]) =>
     rows.map(row => <div key={row.accountId} className="flex justify-between gap-3 text-xs text-slate-400"><span>{row.code} — {row.name}</span><span>{money(row.amount)}</span></div>);
 
@@ -48,6 +50,8 @@ export const AccountingStatementsPanel: React.FC<Props> = ({
       <div className="flex flex-wrap items-center gap-2">
         {periods.length > 0 && <select value={selectedPeriod?.id || ''} onChange={event => setPeriodId(event.target.value)} className="rounded-lg border border-slate-600 bg-slate-800 p-2 text-sm text-white">{periods.map(period => <option key={period.id} value={period.id}>{period.name} — {period.status === 'open' ? 'مفتوحة' : 'مغلقة'}</option>)}</select>}
         {selectedPeriod?.status === 'open' && selectedPeriod.endDate <= today() && canManage && <button onClick={closeSelectedPeriod} className="rounded-lg bg-amber-600 px-3 py-2 text-sm text-white">إقفال الفترة</button>}
+        <button type="button" onClick={() => downloadStatementsExcel(statements, exportMeta)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-200">تصدير إكسيل</button>
+        <button type="button" onClick={() => printStatements(statements, exportMeta)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-200">طباعة / PDF</button>
       </div>
     </div>
     {notice && <div role="status" className="rounded-lg border border-slate-600 bg-slate-800 p-3 text-sm text-slate-200">{notice}</div>}
