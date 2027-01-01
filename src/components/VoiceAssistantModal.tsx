@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { currencyCode, currencySymbol } from '../utils/currency';
 import { 
   X, 
   Mic, 
@@ -52,10 +53,12 @@ interface VoiceAssistantModalProps {
   suppliers?: Supplier[];
   supplierPaymentSchedules?: Array<{ id: string; supplierId: string; supplierName: string; amount: number; amountPaid: number; dueDate: string; status: string; notes?: string }>;
   shopName?: string;
+  currency?: string;
   allowedActions: { sale: boolean; inventory: boolean; treasury: boolean; purchases: boolean };
 }
 
 export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
+  currency,
   isOpen,
   onClose,
   parts,
@@ -77,6 +80,9 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
   shopName,
   allowedActions,
 }) => {
+  // عملة المحل من الإعدادات بدل «جنيه / EGP» المثبتة في النصوص.
+  const shopCurrencyCode = currencyCode(currency);
+  const shopCurrencySymbol = currencySymbol(currency);
   const [isListening, setIsListening] = useState(false);
   const [continuousMode, setContinuousMode] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -256,9 +262,9 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
       const pay = r.paymentMethod || (en ? 'cash' : 'نقدي');
       return {
         question: en
-          ? `Sell ${qty} ${part.unit} of "${part.name}" at ${part.salePrice} each, total ${total} EGP — ${who} — ${pay}`
-          : `بيع ${qty} ${part.unit} من «${part.name}» بسعر ${part.salePrice} للوحدة، الإجمالي ${total} ج.م — ${who} — ${pay}`,
-        done: en ? `Sold ${qty} ${part.unit} of ${part.name}, total ${total} EGP.` : `تم بيع ${qty} ${part.unit} من ${part.name} بإجمالي ${total} جنيه.`,
+          ? `Sell ${qty} ${part.unit} of "${part.name}" at ${part.salePrice} each, total ${total} ${shopCurrencyCode} — ${who} — ${pay}`
+          : `بيع ${qty} ${part.unit} من «${part.name}» بسعر ${part.salePrice} للوحدة، الإجمالي ${total} ${shopCurrencySymbol} — ${who} — ${pay}`,
+        done: en ? `Sold ${qty} ${part.unit} of ${part.name}, total ${total} ${shopCurrencyCode}.` : `تم بيع ${qty} ${part.unit} من ${part.name} بإجمالي ${total} ${shopCurrencySymbol}.`,
         warning: qty > part.stockQuantity ? (en ? `Warning: only ${part.stockQuantity} in stock.` : `تنبيه: الرصيد المتاح ${part.stockQuantity} فقط.`) : undefined,
       };
     }
@@ -271,20 +277,20 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
     if (r.action === 'ADD_EXPENSE') {
       const title = r.expenseTitle || (en ? 'General expense' : 'مصروف عام');
       return {
-        question: en ? `Record expense "${title}" of ${r.expenseAmount} EGP` : `تسجيل مصروف «${title}» بمبلغ ${r.expenseAmount} ج.م`,
-        done: en ? `Expense of ${r.expenseAmount} EGP recorded: ${title}.` : `تم تسجيل مصروف ${r.expenseAmount} جنيه: ${title}.`,
+        question: en ? `Record expense "${title}" of ${r.expenseAmount} ${shopCurrencyCode}` : `تسجيل مصروف «${title}» بمبلغ ${r.expenseAmount} ${shopCurrencySymbol}`,
+        done: en ? `Expense of ${r.expenseAmount} ${shopCurrencyCode} recorded: ${title}.` : `تم تسجيل مصروف ${r.expenseAmount} ${shopCurrencySymbol}: ${title}.`,
       };
     }
     if (r.action === 'SETTLE_SUPPLIER') {
       return {
-        question: en ? `Pay ${r.supplierPaymentAmount} EGP to supplier "${r.supplierName}"` : `سداد ${r.supplierPaymentAmount} ج.م للمورد «${r.supplierName}»`,
-        done: en ? `Paid ${r.supplierPaymentAmount} EGP to ${r.supplierName}.` : `تم سداد ${r.supplierPaymentAmount} جنيه للمورد ${r.supplierName}.`,
+        question: en ? `Pay ${r.supplierPaymentAmount} ${shopCurrencyCode} to supplier "${r.supplierName}"` : `سداد ${r.supplierPaymentAmount} ${shopCurrencySymbol} للمورد «${r.supplierName}»`,
+        done: en ? `Paid ${r.supplierPaymentAmount} ${shopCurrencyCode} to ${r.supplierName}.` : `تم سداد ${r.supplierPaymentAmount} ${shopCurrencySymbol} للمورد ${r.supplierName}.`,
       };
     }
     if (r.action === 'COLLECT_CUSTOMER') {
       return {
-        question: en ? `Collect ${r.customerCollectionAmount} EGP from "${r.customerName}"` : `تحصيل ${r.customerCollectionAmount} ج.م من «${r.customerName}»`,
-        done: en ? `Collected ${r.customerCollectionAmount} EGP from ${r.customerName}.` : `تم تحصيل ${r.customerCollectionAmount} جنيه من ${r.customerName}.`,
+        question: en ? `Collect ${r.customerCollectionAmount} ${shopCurrencyCode} from "${r.customerName}"` : `تحصيل ${r.customerCollectionAmount} ${shopCurrencySymbol} من «${r.customerName}»`,
+        done: en ? `Collected ${r.customerCollectionAmount} ${shopCurrencyCode} from ${r.customerName}.` : `تم تحصيل ${r.customerCollectionAmount} ${shopCurrencySymbol} من ${r.customerName}.`,
       };
     }
     if (r.action === 'ADD_PURCHASE') {

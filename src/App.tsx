@@ -4757,6 +4757,7 @@ export default function App() {
       {/* 9. Voice Assistant Modal */}
       {showVoiceAssistant && (
         <VoiceAssistantModal
+          currency={settings?.currency}
           isOpen={showVoiceAssistant}
           onClose={() => setShowVoiceAssistant(false)}
           parts={parts}
