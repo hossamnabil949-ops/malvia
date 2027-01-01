@@ -4,10 +4,11 @@ import {
   type LedgerAccount, type AccountingPeriod, type JournalEntry, type AccountType,
 } from '../utils/accountingCore';
 import { AccountingStatementsPanel } from './AccountingStatementsPanel';
+import { currencyCode } from '../utils/currency';
 import { downloadTrialBalanceExcel, printTrialBalance, downloadJournalExcel, printJournal, type FinanceExportMeta } from '../utils/financeExport';
 
 interface Props {
-  tenantId: string; branchId?: string; currentUserName: string; canManage: boolean; licenseKey: string;
+  tenantId: string; branchId?: string; currency?: string; currentUserName: string; canManage: boolean; licenseKey: string;
   accounts: LedgerAccount[]; periods: AccountingPeriod[]; entries: JournalEntry[];
   onSave: (updates: { accounts?: LedgerAccount[]; periods?: AccountingPeriod[]; entries?: JournalEntry[] }) => boolean;
 }
@@ -15,8 +16,9 @@ const money = (n: number) => n.toLocaleString('ar-EG', { minimumFractionDigits: 
 const today = () => new Date().toISOString().slice(0, 10);
 const typeLabel: Record<AccountType, string> = { asset: 'أصول', liability: 'التزامات', equity: 'حقوق ملكية', revenue: 'إيرادات', expense: 'مصروفات' };
 
-export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MAIN', currentUserName, canManage, licenseKey, accounts, periods, entries, onSave }) => {
-  const currency = 'EGP';
+export const AccountingLedgerView: React.FC<Props> = ({ tenantId, branchId = 'MAIN', currency: currencyProp, currentUserName, canManage, licenseKey, accounts, periods, entries, onSave }) => {
+  // كود ISO مشتق من اسم العملة في الإعدادات؛ أي قيمة غريبة ترجع EGP بدل ما تفسد مقارنة القيود.
+  const currency = currencyCode(currencyProp);
   const [from, setFrom] = useState(today().slice(0, 4) + '-01-01');
   const [to, setTo] = useState(today().slice(0, 4) + '-12-31');
   const [memo, setMemo] = useState('');

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { currencyCode } from './utils/currency';
 import { 
   loadTenantLicenses, 
   saveTenantLicenses, 
@@ -166,6 +167,8 @@ export default function App() {
   const [treasury, setTreasury] = useState<TreasuryTransaction[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [settings, setSettings] = useState<ShopSettings>(INITIAL_SHOP_SETTINGS);
+  // كود العملة المشتق من إعدادات المحل: القيود بتتقارن بكود ISO، والإعدادات بتخزن اسم العملة.
+  const accountingCurrency = currencyCode(settings?.currency);
   const [salesReturns, setSalesReturns] = useState<SalesReturn[]>([]);
   const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoice[]>([]);
   const [purchaseReturns, setPurchaseReturns] = useState<PurchaseReturn[]>([]);
@@ -418,7 +421,7 @@ export default function App() {
   ): boolean => {
     const tenantId = activeTenant?.tenantId || '';
     if (!tenantId) return false;
-    const context = { tenantId, branchId: 'MAIN', currency: 'EGP' };
+    const context = { tenantId, branchId: 'MAIN', currency: accountingCurrency };
     const documentDate = options.chequeLifecycle?.eventDate
       || ('voidedAt' in document ? document.voidedAt?.slice(0, 10) || '' : '')
       || ('receivedAt' in document ? document.receivedAt?.slice(0, 10) || '' : '')
@@ -444,7 +447,7 @@ export default function App() {
         const prefix = rail === 'wallet' ? '1021-' : '1022-';
         const count = nextAccounts.filter(account => account.systemKey?.startsWith(rail + ':')).length + 1;
         nextAccounts.push({
-          ...context, currency: 'EGP', id: tenantId + ':MAIN:' + systemKey,
+          ...context, currency: accountingCurrency, id: tenantId + ':MAIN:' + systemKey,
           code: prefix + String(count).padStart(3, '0'),
           name: (rail === 'wallet' ? 'محفظة — ' : 'إنستاباي — ') + method,
           type: 'asset', normalBalance: 'debit', systemKey, active: true,
@@ -456,7 +459,7 @@ export default function App() {
       const systemKey = 'bank:' + bank.id;
       if (!nextAccounts.some(account => account.systemKey === systemKey)) {
         nextAccounts.push({
-          ...context, currency: 'EGP', id: tenantId + ':MAIN:' + systemKey,
+          ...context, currency: accountingCurrency, id: tenantId + ':MAIN:' + systemKey,
           code: '101-' + String(index + 1).padStart(3, '0'),
           name: 'البنك — ' + bank.name, type: 'asset', normalBalance: 'debit',
           systemKey, active: true,
@@ -4003,6 +4006,7 @@ export default function App() {
             accountingTenantId={activeTenant?.tenantId || ''}
             accountingLicenseKey={activeTenant?.licenseKey || ''}
             accountingBranchId="MAIN"
+            accountingCurrency={accountingCurrency}
             accountingAccounts={accountingAccounts}
             accountingPeriods={accountingPeriods}
             accountingJournalEntries={accountingJournalEntries}
@@ -4026,7 +4030,7 @@ export default function App() {
               const alreadyApproved = openingBalances.find(item => item.status === 'approved');
               if (alreadyApproved) {
                 if (alreadyApproved.id !== record.id) { window.alert('يوجد سجل افتتاحي معتمد مختلف. تم إيقاف الإصلاح لحماية البيانات.'); return false; }
-                const accountingContext = { tenantId: activeTenant.tenantId, branchId: 'MAIN', currency: 'EGP' };
+                const accountingContext = { tenantId: activeTenant.tenantId, branchId: 'MAIN', currency: accountingCurrency };
                 const defaults = createDefaultChartOfAccounts(accountingContext);
                 const accounts = [...accountingAccounts];
                 const ensure = (systemKey: string, code: string, name: string, type: 'asset' | 'liability' | 'equity', normalBalance: 'debit' | 'credit') => {
@@ -4106,7 +4110,7 @@ export default function App() {
               const audit: AuditEntry = { id: record.id + ':AUDIT', at: record.approvedAt || new Date().toISOString(), userId: currentUser.employeeId, userName: currentUser.employeeName, userRole: currentUser.role, action: 'capital.opening.create', entityId: record.id, summary: 'اعتماد الأرصدة الافتتاحية بتاريخ ' + record.cutoverDate, amount: record.originalCapital };
               const nextAudit = [audit, ...auditLog];
               // Create one immutable, idempotent opening journal in the same approval transaction.
-              const accountingContext = { tenantId: activeTenant.tenantId, branchId: 'MAIN', currency: 'EGP' };
+              const accountingContext = { tenantId: activeTenant.tenantId, branchId: 'MAIN', currency: accountingCurrency };
               const defaultAccounts = createDefaultChartOfAccounts(accountingContext);
               const mergedAccounts = [...accountingAccounts];
               const ensureAccount = (systemKey: string, code: string, name: string, type: 'asset' | 'liability' | 'equity', normalBalance: 'debit' | 'credit') => {
@@ -4576,7 +4580,7 @@ export default function App() {
               bankAccounts, bankLedgerEntries, accountingJournalEntries, stockMovements,
               parts, supplierPayments, expenses, cheques, openingBalances,
               accountingAccounts, accountingPeriods,
-              accountingContext: { tenantId: activeTenant?.tenantId || '', branchId: 'MAIN', currency: 'EGP' },
+              accountingContext: { tenantId: activeTenant?.tenantId || '', branchId: 'MAIN', currency: accountingCurrency },
             }}
             onUpdateSettings={(newSettings: ShopSettings) => {
               const merged = { ...newSettings, carBrands: settings.carBrands ?? newSettings.carBrands };

@@ -1,3 +1,4 @@
+import { currencyCode } from '../utils/currency';
 import { createHash, randomUUID } from 'node:crypto';
 import { commitSyncBatch, getAuthenticatedEmployee, getOne } from '../../api/_db.js';
 import { clientIp, findLicense, isBackupLicenseActive, rateLimit } from '../../api/_security.js';
@@ -45,7 +46,9 @@ export default async function handler(req: any, res: any) {
     let responseJournalEntry: any = null;
 
     if (action === 'create') {
-      const { date, memo, debitAccountId, creditAccountId, amount, branchId = 'MAIN', currency = 'EGP' } = body;
+      const { date, memo, debitAccountId, creditAccountId, amount, branchId = 'MAIN' } = body;
+      // العملة من الطلب، وإلا من عملة فترات/حسابات المحل، مش EGP مثبتة.
+      const currency = currencyCode(body.currency || periods[0]?.currency || accounts[0]?.currency);
       const value = Number(amount);
       const parsedDate = typeof date === 'string' ? new Date(date + 'T00:00:00.000Z') : new Date(NaN);
       const dateOk = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === date;

@@ -1,3 +1,4 @@
+import { currencyCode } from '../utils/currency';
 import { createHash } from 'node:crypto';
 import { commitSyncBatch, getAuthenticatedEmployee, getOne } from '../../api/_db.js';
 import { clientIp, findLicense, isBackupLicenseActive, rateLimit } from '../../api/_security.js';
@@ -24,7 +25,8 @@ async function loadRepairContext(tenant: string) {
   const accountingJournalEntries = Array.isArray(docs.accountingJournalEntries.data) ? docs.accountingJournalEntries.data : [];
   const openingBalances = Array.isArray(docs.openingBalances.data) ? docs.openingBalances.data : [];
   const bankAccounts = Array.isArray(docs.bankAccounts.data) ? docs.bankAccounts.data : [];
-  const context = { tenantId: tenant, branchId: 'MAIN', currency: 'EGP' };
+  // العملة من بيانات المحل نفسها (الحسابات أو الفترات) مش قيمة مثبتة.
+  const context = { tenantId: tenant, branchId: 'MAIN', currency: currencyCode(accountingAccounts[0]?.currency || accountingPeriods[0]?.currency) };
   const preview = buildAccountingRepairPreview({
     context, invoices, salesReturns, accountingAccounts, accountingPeriods,
     accountingJournalEntries, openingBalances, bankAccounts,

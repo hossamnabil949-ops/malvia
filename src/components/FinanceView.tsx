@@ -138,6 +138,7 @@ interface FinanceViewProps {
   accountingTenantId?: string;
   accountingLicenseKey?: string;
   accountingBranchId?: string;
+  accountingCurrency?: string;
   accountingAccounts?: LedgerAccount[];
   accountingPeriods?: AccountingPeriod[];
   accountingJournalEntries?: JournalEntry[];
@@ -189,7 +190,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   partnerCurrentAccountTransactions = [], onRecordPartnerCurrentAccount,
   onUpdatePartnerProfile, onRecordPartnerWithdrawal, onCreatePartnerExitSettlement, onApprovePartnerExitSettlement, onRecordPartnerSettlementPayment,
   openingBalances = [], onApproveOpeningBalances, canManageOpeningBalances = false, currentUserName = 'المدير العام',
-  accountingTenantId = '', accountingLicenseKey = '', accountingBranchId = 'MAIN', accountingAccounts = [], accountingPeriods = [], accountingJournalEntries = [], canManageAccounting = false, onSaveAccounting,
+  accountingTenantId = '', accountingLicenseKey = '', accountingBranchId = 'MAIN', accountingCurrency = 'EGP', accountingAccounts = [], accountingPeriods = [], accountingJournalEntries = [], canManageAccounting = false, onSaveAccounting,
 }) => {
   type FinanceTab = 'income' | 'equity' | 'treasury' | 'expenses' | 'audit' | 'bankLedger' | 'partnerCurrentAccount' | 'accounting';
   const [activeFinanceTab, setActiveFinanceTab] = useState<FinanceTab>(canManagePartners ? 'equity' : canManageTreasury ? 'treasury' : 'expenses');
@@ -754,7 +755,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       </div>}
 
       {activeFinanceTab === 'accounting' && canManageAccounting && onSaveAccounting && accountingTenantId && (
-        <AccountingLedgerView tenantId={accountingTenantId} licenseKey={accountingLicenseKey} branchId={accountingBranchId} currentUserName={currentUserName} canManage={canManageAccounting} accounts={accountingAccounts} periods={accountingPeriods} entries={accountingJournalEntries} onSave={onSaveAccounting} />
+        <AccountingLedgerView tenantId={accountingTenantId} licenseKey={accountingLicenseKey} branchId={accountingBranchId} currency={accountingCurrency} currentUserName={currentUserName} canManage={canManageAccounting} accounts={accountingAccounts} periods={accountingPeriods} entries={accountingJournalEntries} onSave={onSaveAccounting} />
       )}
       {activeFinanceTab === 'partnerCurrentAccount' && canManagePartners && canManageTreasury && onRecordPartnerCurrentAccount && (
         <PartnerCurrentAccountPanel
