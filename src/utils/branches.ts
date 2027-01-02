@@ -92,10 +92,10 @@ export function branchMetrics(data: BranchData, from: string, to: string): Branc
     const rows = branches.map(branch => {
         const salesInvoices = data.invoices.filter(invoice =>
             branchOfDocument(invoice, data.warehouses) === branch.id && inRange(invoice.date, from, to));
-        const sales = salesInvoices.reduce((sum, invoice) => sum + num(invoice.total), 0);
+        const sales = salesInvoices.reduce((sum, invoice) => sum + num(invoice.grandTotal), 0);
         const purchases = data.purchaseInvoices
             .filter(purchase => branchOfDocument(purchase, data.warehouses) === branch.id && inRange(purchase.date, from, to))
-            .reduce((sum, purchase) => sum + num(purchase.total), 0);
+            .reduce((sum, purchase) => sum + num(purchase.grandTotal), 0);
         const expenses = data.expenses
             .filter(expense => branchOfDocument(expense, data.warehouses) === branch.id && inRange(expense.date, from, to))
             .reduce((sum, expense) => sum + num(expense.amount), 0);
@@ -141,11 +141,11 @@ export function branchMetrics(data: BranchData, from: string, to: string): Branc
             || data.warehouses.find(w => w.id === level.warehouseId && !w.branchId));
         const mainSales = data.invoices.filter(i => branchOfDocument(i, data.warehouses) === MAIN_BRANCH_ID && inRange(i.date, from, to));
         const mainExpenses = data.expenses.filter(e => branchOfDocument(e, data.warehouses) === MAIN_BRANCH_ID && inRange(e.date, from, to));
-        const sales = mainSales.reduce((sum, i) => sum + num(i.total), 0);
+        const sales = mainSales.reduce((sum, i) => sum + num(i.grandTotal), 0);
         const expenses = mainExpenses.reduce((sum, e) => sum + num(e.amount), 0);
         rows.push({
             branchId: MAIN_BRANCH_ID, branchName: 'الفرع الرئيسي',
-            sales, purchases: data.purchaseInvoices.filter(p => branchOfDocument(p, data.warehouses) === MAIN_BRANCH_ID && inRange(p.date, from, to)).reduce((sum, p) => sum + num(p.total), 0),
+            sales, purchases: data.purchaseInvoices.filter(p => branchOfDocument(p, data.warehouses) === MAIN_BRANCH_ID && inRange(p.date, from, to)).reduce((sum, p) => sum + num(p.grandTotal), 0),
             expenses, profit: sales - expenses,
             cash: data.treasury.filter(t => branchOfDocument(t, data.warehouses) === MAIN_BRANCH_ID && t.date?.slice(0,10) <= to).reduce((sum, t) => sum + num(t.amount), 0),
             stockValue: mainLevels.reduce((sum, level) => { const part = data.parts.find(item => item.id === level.partId); return sum + num(level.quantity) * num(part?.costPrice ?? part?.salePrice ?? 0); }, 0),

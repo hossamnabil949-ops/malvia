@@ -45,7 +45,7 @@ export function canAddUser(license: TenantLicense | null | undefined, currentUse
     const used = Math.max(0, Math.floor(currentUsers));
     const current = usage(used, limit);
     if (!license) return { allowed: false, reason: 'مفيش ترخيص نشط، مش ممكن إضافة مستخدم.', usage: current };
-    if (license.status !== 'نشط' && license.status !== 'تجريبي') {
+    if (license.status !== 'نشط') {
         return { allowed: false, reason: `الترخيص حالته «${license.status}»، مش ممكن إضافة مستخدم.`, usage: current };
     }
     if (used >= limit) {
@@ -59,7 +59,7 @@ export function canAddBranch(license: TenantLicense | null | undefined, currentB
     const used = Math.max(0, Math.floor(currentBranches));
     const current = usage(used, limit);
     if (!license) return { allowed: false, reason: 'مفيش ترخيص نشط، مش ممكن إضافة فرع.', usage: current };
-    if (license.status !== 'نشط' && license.status !== 'تجريبي') {
+    if (license.status !== 'نشط') {
         return { allowed: false, reason: `الترخيص حالته «${license.status}»، مش ممكن إضافة فرع.`, usage: current };
     }
     if (used >= limit) {
