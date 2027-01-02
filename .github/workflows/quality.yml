@@ -3,8 +3,9 @@ name: MALVIA Quality Gate
 on:
   push:
     branches:
-      - ai/response-speed-phase1
       - malvia-web
+      - 'finance/**'
+      - ai/response-speed-phase1
       - fix/financial-integrity-fin2-fin18
       - commercial-v1-fin18-next
       - feat/accounting-erp-integration-audit-20261124
@@ -20,8 +21,6 @@ on:
       - 'tsconfig.json'
       - '.github/workflows/quality.yml'
   pull_request:
-    branches:
-      - malvia-web
   workflow_dispatch:
 
 permissions:
@@ -33,7 +32,7 @@ concurrency:
 
 jobs:
   quality:
-    name: TypeScript and Production Build
+    name: TypeScript, tests and production build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,6 +42,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
+          # Vite 8 وTypeScript 7 في هذا الريبو بيحتاجوا Node 22
           node-version: 22
           cache: npm
 
@@ -54,5 +54,6 @@ jobs:
 
       - name: Financial and regression tests
         run: npm test
+
       - name: Production build
-        run: npm run build
+        run: npx vite build
