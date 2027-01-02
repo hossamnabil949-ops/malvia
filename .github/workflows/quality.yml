@@ -57,3 +57,10 @@ jobs:
 
       - name: Production build
         run: npx vite build
+
+      - name: Upload build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
