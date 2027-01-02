@@ -74,6 +74,8 @@ import type { AuditEntry, StockMovement, InvoicePayment, Warehouse, StockLevel, 
 import { MAIN_WAREHOUSE_ID, normalizeWarehouseId, availableIn, adjustLevel, adjustLevels, validateTransfer, applyTransfer, TransferError } from './utils/warehouseLogic';
 import { WarehousesView } from './components/WarehousesView';
 import { hasTabAccess, firstAllowedTab, isSimpleCashier, SIMPLE_MODE_TABS } from './utils/permissions';
+import { BranchConsole } from './components/BranchConsole';
+import { MAIN_BRANCH_ID } from './utils/branches';
 import { resolveLoyalty, earnedPoints, loyaltyAfterReturn, addMonths, availableBalances, pendingExpiryEntries } from './utils/loyaltyLogic';
 import type { LoyaltyEntry, LoyaltyEntryType } from './utils/loyaltyLogic';
 import { ChequesView, NewChequeInput } from './components/ChequesView';
@@ -3407,6 +3409,41 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // صفحة صاحب المحل: كل الفروع / فرع واحد / مقارنة. بتفتح للمالك بس،
+  // وبتقرا نفس بيانات النظام من غير أي نسخة تانية.
+  if (window.location.pathname.replace(/\/$/, '') === '/branches') {
+    const ownerOnly = effectiveRole === 'مدير عام';
+    const branchMap = new Map<string, { id: string; name: string; active: boolean; createdAt: string }>();
+    warehouses.forEach(warehouse => {
+      const id = warehouse.branchId || MAIN_BRANCH_ID;
+      if (!branchMap.has(id)) {
+        branchMap.set(id, { id, name: id === MAIN_BRANCH_ID ? 'الفرع الرئيسي' : (warehouse.branch || warehouse.name), active: true, createdAt: warehouse.createdAt });
+      }
+    });
+    if (!branchMap.has(MAIN_BRANCH_ID)) branchMap.set(MAIN_BRANCH_ID, { id: MAIN_BRANCH_ID, name: 'الفرع الرئيسي', active: true, createdAt: '' });
+    const branchList = [...branchMap.values()];
+    const branchLimit = Number(activeTenant?.branchLimit) || 1;
+    return <div className="min-h-screen bg-slate-950 p-4">
+      {ownerOnly
+        ? <BranchConsole
+            branches={branchList}
+            warehouses={warehouses}
+            invoices={invoices}
+            purchaseInvoices={purchaseInvoices}
+            expenses={expenses}
+            treasury={treasury}
+            stockLevels={stockLevels}
+            parts={parts}
+            canSeeAllBranches={branchList.length > 1 && branchLimit > 1}
+            currency={accountingCurrency}
+          />
+        : <div className="mx-auto mt-16 max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 text-center text-slate-200">
+            <p className="text-sm">صفحة صاحب المحل متاحة للمالك فقط.</p>
+            <a href="/" className="mt-4 inline-block rounded-lg bg-sky-600 px-4 py-2 text-sm text-white">رجوع للنظام</a>
+          </div>}
+    </div>;
+  }
+
   if (window.location.pathname.replace(/\/$/, '') === '/owner') {
     return (
       <SuperAdminPortal
@@ -3518,6 +3555,13 @@ export default function App() {
           <div className="p-6 rounded-2xl bg-surface-1 border border-rose-500/30 text-sm text-rose-300 font-bold">
             ليس لديك صلاحية فتح هذه الشاشة. تواصل مع المدير لتعديل صلاحياتك.
           </div>
+        )}
+
+        {viewTab === 'dashboard' && effectiveRole === 'مدير عام' && (
+          <a href="/branches" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-500/40 bg-sky-950/30 p-4 text-sm text-sky-100">
+            <span>صفحة صاحب المحل — كل الفروع، فرع واحد، ومقارنة بينهم</span>
+            <span className="rounded-lg bg-sky-600 px-3 py-1.5 font-bold text-white">افتح</span>
+          </a>
         )}
 
         {viewTab === 'dashboard' && (
