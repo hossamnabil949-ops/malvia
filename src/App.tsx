@@ -75,6 +75,7 @@ import { MAIN_WAREHOUSE_ID, normalizeWarehouseId, availableIn, adjustLevel, adju
 import { WarehousesView } from './components/WarehousesView';
 import { hasTabAccess, firstAllowedTab, isSimpleCashier, SIMPLE_MODE_TABS } from './utils/permissions';
 import { BranchConsole } from './components/BranchConsole';
+import { demoBranchData } from './demo/branchDemoData';
 import { MAIN_BRANCH_ID } from './utils/branches';
 import { resolveLoyalty, earnedPoints, loyaltyAfterReturn, addMonths, availableBalances, pendingExpiryEntries } from './utils/loyaltyLogic';
 import type { LoyaltyEntry, LoyaltyEntryType } from './utils/loyaltyLogic';
@@ -3411,29 +3412,38 @@ export default function App() {
 
   // صفحة صاحب المحل: كل الفروع / فرع واحد / مقارنة. بتفتح للمالك بس،
   // وبتقرا نفس بيانات النظام من غير أي نسخة تانية.
+  // ?demo=1 بيعرض نفس الشاشات ببيانات وهمية محلية، من غير أي اتصال بقاعدة بيانات.
   if (window.location.pathname.replace(/\/$/, '') === '/branches') {
-    const ownerOnly = effectiveRole === 'مدير عام';
+    const demoMode = new URLSearchParams(window.location.search).get('demo') === '1';
+    const source = demoMode ? demoBranchData : { branches: null, warehouses, invoices, purchaseInvoices, expenses, treasury, stockLevels, parts };
     const branchMap = new Map<string, { id: string; name: string; active: boolean; createdAt: string }>();
-    warehouses.forEach(warehouse => {
-      const id = warehouse.branchId || MAIN_BRANCH_ID;
-      if (!branchMap.has(id)) {
-        branchMap.set(id, { id, name: id === MAIN_BRANCH_ID ? 'الفرع الرئيسي' : (warehouse.branch || warehouse.name), active: true, createdAt: warehouse.createdAt });
-      }
-    });
-    if (!branchMap.has(MAIN_BRANCH_ID)) branchMap.set(MAIN_BRANCH_ID, { id: MAIN_BRANCH_ID, name: 'الفرع الرئيسي', active: true, createdAt: '' });
+    (source.branches || []).forEach(branch => branchMap.set(branch.id, branch));
+    if (!demoMode) {
+      warehouses.forEach(warehouse => {
+        const id = warehouse.branchId || MAIN_BRANCH_ID;
+        if (!branchMap.has(id)) {
+          branchMap.set(id, { id, name: id === MAIN_BRANCH_ID ? 'الفرع الرئيسي' : (warehouse.branch || warehouse.name), active: true, createdAt: warehouse.createdAt });
+        }
+      });
+      if (!branchMap.has(MAIN_BRANCH_ID)) branchMap.set(MAIN_BRANCH_ID, { id: MAIN_BRANCH_ID, name: 'الفرع الرئيسي', active: true, createdAt: '' });
+    }
     const branchList = [...branchMap.values()];
-    const branchLimit = Number(activeTenant?.branchLimit) || 1;
+    const branchLimit = demoMode ? branchList.length : Number(activeTenant?.branchLimit) || 1;
+    const ownerOnly = demoMode || effectiveRole === 'مدير عام';
     return <div className="min-h-screen bg-slate-950 p-4">
+      {demoMode && <div className="mx-auto mb-3 max-w-6xl rounded-xl border border-amber-600/40 bg-amber-950/20 p-3 text-xs text-amber-200">
+        نسخة عرض ببيانات وهمية — مش بيانات محل حقيقي، ومفيش أي اتصال بقاعدة بيانات.
+      </div>}
       {ownerOnly
         ? <BranchConsole
             branches={branchList}
-            warehouses={warehouses}
-            invoices={invoices}
-            purchaseInvoices={purchaseInvoices}
-            expenses={expenses}
-            treasury={treasury}
-            stockLevels={stockLevels}
-            parts={parts}
+            warehouses={source.warehouses}
+            invoices={source.invoices}
+            purchaseInvoices={source.purchaseInvoices}
+            expenses={source.expenses}
+            treasury={source.treasury}
+            stockLevels={source.stockLevels}
+            parts={source.parts}
             canSeeAllBranches={branchList.length > 1 && branchLimit > 1}
             currency={accountingCurrency}
           />
