@@ -318,6 +318,7 @@ export interface Expense {
   bankAccountId?: string;
   bankLedgerEntryId?: string; // القيد البنكي الحالي المرتبط بالمصروف لتسهيل عكسه دون حذف التاريخ
   recordedBy: string;
+  branchId?: string; // الفرع اللي اتصرف منه (غير موجود = الافتراضي)
   approval?: DocumentApproval;
 }
 
@@ -713,6 +714,7 @@ export interface TreasuryTransaction {
   recordedBy: string;
   at?: string;       // وقت التسجيل الفعلي (ISO) — يُختم تلقائياً للحركات الجديدة
   shiftId?: string;  // الوردية المفتوحة وقت الحركة (إن وجدت)
+  branchId?: string; // الفرع اللي الحركة تخصه (غير موجود = الافتراضي)
   approval?: DocumentApproval; // اعتماد المدير للسندات اللي فوق الحد
 }
 
@@ -877,7 +879,8 @@ export interface TenantLicense {
 // فلا تتأثر أي شاشة قديمة: stockQuantity يظل «إجمالي الرصيد في كل المخازن».
 export interface Warehouse {
   id: string;
-  name: string;      // مثال: فرع مدينة نصر
+  name: string;      // مثال: مخزن فرع مدينة نصر
+  branchId?: string; // الفرع التابع له المخزن (غير موجود = مركزي/الافتراضي)
   branch?: string;   // وصف/عنوان اختياري
   active: boolean;
   createdAt: string;
